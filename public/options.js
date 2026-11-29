@@ -620,8 +620,8 @@ function render() {
     if (m.legs.length) {
       a = analyzeExpiry(m);
       out += summaryHtml(m, a, greeks(m));
-      out += chartCard(m, a);
       out += tableCard(m, a);
+      out += chartCard(m, a);
     }
   }
   cur = { m, a };
