@@ -23,7 +23,6 @@ export const TABS = {
   insiders: 'Insider buys by company',
   purchases: 'Insider buys by person',
   congress: 'Congress trades by member',
-  scorecard: 'Congress scorecard',
 };
 
 // ---------- grouping ----------
@@ -286,6 +285,8 @@ const freshState = (tab) => ({ q: '', min: 0, csuite: false, cluster: false, typ
 
 export function tabFromHash(hash) {
   const m = String(hash || '').match(/^#\/trades\/(\w+)/);
+  // The scorecard is a section under the Congress tab; old links land there.
+  if (m && m[1] === 'scorecard') return 'congress';
   return m && TABS[m[1]] ? m[1] : 'insiders';
 }
 
@@ -308,12 +309,6 @@ export async function renderTrades(app, api) {
   const tab = tabFromHash(location.hash);
   document.title = 'Insider and Congress trades · Mokosveri';
   const hero = `<section class="hero"><h1>Insider and Congress trades</h1><p>Every open market insider purchase made with the insider's own cash (SEC Form 4, code P, at a real price; grants, bonuses, option exercises and RSU conversions are left out) and every Congress trade disclosed under the STOCK Act in the window, one row per company, insider or member. Tap a row to see its trades, a ticker to open its breakdown, or a column to sort.</p>`;
-  if (tab === 'scorecard') {
-    // Its own data (/api/congress/board); the tab counts are left off here.
-    const tabs = `<nav class="tr-tabs" aria-label="Trade lists">${Object.entries(TABS).map(([k, l]) => `<a href="#/trades/${k}"${k === tab ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav>`;
-    const sc = await import('/scorecard.js');
-    return sc.renderScorecard(app, api, { hero: hero.replace(/<p>[\s\S]*<\/p>/, '<p>Which members of Congress can you actually copy? Each member\'s disclosed buys are scored as if made on the trade date and again on the disclosure date, the first day anyone could follow them, against the S&amp;P 500 over the same dates. Tap a member for the reasons behind their score.</p>'), tabs });
-  }
   app.innerHTML = `${hero}</section><div class="loading"><div class="spinner"></div>Loading every insider purchase and Congress trade…</div>`;
   let d;
   try {
@@ -339,7 +334,17 @@ export async function renderTrades(app, api) {
     <div class="tr-more" id="trMore"></div>
     ${tab === 'congress' && (d.congress || []).some((r) => r.older) ? '<p class="small muted">Few members disclosed trades in the window, so older disclosures are included to show more people.</p>' : ''}
     ${tab === 'congress' && d.status && d.status.congress !== 'ok' ? `<p class="small muted">Congressional trade feed is unavailable right now (${esc(d.status.congress)}).</p>` : ''}
-    <p class="small muted">${tab === 'congress' ? 'Members of Congress have up to 45 days to disclose a trade, and amounts are reported as ranges. Totals add up the low end of each range.' : 'Sources: our SEC Form 4 store, checked every 10 minutes, plus OpenInsider for filings not yet ingested. A purchase reported on several lines of one filing is shown once with the total.'}</p>`;
+    <p class="small muted">${tab === 'congress' ? 'Members of Congress have up to 45 days to disclose a trade, and amounts are reported as ranges. Totals add up the low end of each range.' : 'Sources: our SEC Form 4 store, checked every 10 minutes, plus OpenInsider for filings not yet ingested. A purchase reported on several lines of one filing is shown once with the total.'}</p>
+    <section class="sc-section" id="scSection"></section>`;
+
+  // Congress scorecard at the bottom of every tab, loaded on its own.
+  const scEl = app.querySelector('#scSection');
+  import('/scorecard.js')
+    .then((sc) => sc.renderScorecard(scEl, api))
+    .then(() => {
+      if (/^#\/trades\/scorecard/.test(location.hash) && scEl.isConnected) scEl.scrollIntoView({ block: 'start' });
+    })
+    .catch(() => {});
 
   const tableEl = app.querySelector('#trTable');
   const countEl = app.querySelector('#trCount');
