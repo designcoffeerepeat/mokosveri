@@ -3,10 +3,11 @@
 // Run: node test/breakout.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setupFacts, recentRun, insiderPart, congressPart, socialPart, setupScore, pickCandidates, buildBreakout, MAX_RUN_PCT } from '../src/breakout.js';
-import { breakoutHtml, sparkWithTrigger } from '../public/breakout.js';
+import { setupFacts, recentRun, insiderPart, congressPart, socialPart, setupScore, pickCandidates, buildBreakout, MAX_RUN_PCT, pastBreakouts, reliability, MIN_SCORE } from '../src/breakout.js';
+import { breakoutHtml, sparkWithTrigger, trackHtml } from '../public/breakout.js';
+import { spellOutcome, summarize, horizonStats, nyDay } from '../src/botrack.js';
 
-for (const f of ['src/breakout.js', 'public/breakout.js', 'public/breakout.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
+for (const f of ['src/breakout.js', 'src/botrack.js', 'public/breakout.js', 'public/breakout.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
 
 const dAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 // Daily bars from a close function f(i) over n days.
@@ -137,7 +138,10 @@ const d = await buildBreakout(env);
 const got = d.picks.map((p) => p.ticker);
 assert.equal(got[0], 'ACME', `ACME leads (${got.join(', ')})`);
 for (const t of ['RUNR', 'BNCE', 'PNNY', 'FUND']) assert.ok(!got.includes(t), `${t} is filtered out`);
-assert.ok(got.includes('CNGR') && got.includes('SOCL'), `congress and social names make the list (${got.join(', ')})`);
+assert.ok(!got.includes('SOCL'), 'social chatter alone does not make the list');
+assert.ok(d.leftOff.weak >= 1, `weak names are counted as left off (${JSON.stringify(d.leftOff)})`);
+assert.ok(d.picks.every((p) => p.score >= MIN_SCORE && p.reliability && p.reliability.grade !== 'D'), 'every pick clears the score and grade bar');
+assert.ok(d.picks.every((p) => p.reliability.checks.length >= 3 && p.onList && p.history), 'every pick carries its evidence');
 assert.ok(d.status.skipped.ran >= 2 && d.status.skipped.etf >= 1 && d.status.skipped.thin >= 1, JSON.stringify(d.status.skipped));
 const acme = d.picks[0];
 assert.ok(acme.reasons.some((r) => /Cluster buy: 3 insiders/.test(r)), acme.reasons.join(' | '));
@@ -153,5 +157,104 @@ assert.ok(html.includes('href="#/t/ACME"'));
 assert.ok(!/not financial advice|risk/i.test(html), 'no warnings in the panels');
 assert.ok(breakoutHtml({ picks: [] }).includes('No stock passes'));
 assert.ok(sparkWithTrigger([1, 2, 3], 4).includes('bo-trig'));
+
+
+// --- past breakouts: one that sticks, one that fails
+const stepBars = (n, f) => toBars(series(n, f));
+const sticks = pastBreakouts(stepBars(300, (i) => (i < 100 ? 10 + wiggle(i) * 0.2 : i < 200 ? 13 + wiggle(i) * 0.2 : 16 + wiggle(i) * 0.2)), null);
+assert.ok(sticks.n >= 2 && sticks.held === sticks.n, `step ups count as held breakouts (${JSON.stringify(sticks)})`);
+const fails = pastBreakouts(stepBars(300, (i) => (i % 100 > 70 && i % 100 < 74 ? 12 : 10 + wiggle(i) * 0.1)), null);
+assert.ok(fails.n >= 2 && fails.held === 0, `pops that fade count as failed (${JSON.stringify(fails)})`);
+
+// --- reliability grade
+const goodTech = { price: 20, sma50: 19, sma200: 18, relVolume5: 1.5, obvTrend: 0.2, relStrength3m: 4, rsi14: 58 };
+const badTech = { price: 20, sma50: 22, sma200: 23, relVolume5: 0.8, obvTrend: -0.1, relStrength3m: -6, rsi14: 40 };
+const goodHist = { n: 5, held: 4, beat: 4, avgExcess20: 3.1, years: 2, recent: null };
+const strong = reliability({ parts: { insider: { pts: 30 } }, tech: goodTech, hist: goodHist, daysOnList: 4 });
+assert.equal(strong.grade, 'A', JSON.stringify(strong));
+assert.equal(reliability({ parts: { social: { pts: 10 } }, tech: badTech, hist: { n: 1, held: 0, years: 2 }, daysOnList: 1 }).grade, 'D', 'hype only on a weak chart is graded D');
+assert.equal(reliability({ parts: { insider: { pts: 30 } }, tech: goodTech, hist: { n: 1, held: 1, years: 2 }, daysOnList: 4 }).grade, 'B', 'no usable history caps the grade at B');
+const prone = reliability({ parts: { insider: { pts: 30 } }, tech: goodTech, hist: { n: 5, held: 1, beat: 1, avgExcess20: -4, years: 2 }, daysOnList: 4 });
+assert.ok(prone.checks.some((c) => c.ok === false && /False breakout prone/.test(c.text)) && prone.grade !== 'A', JSON.stringify(prone));
+const faded = reliability({ parts: { insider: { pts: 30 } }, tech: goodTech, hist: { ...goodHist, recent: { daysAgo: 6, level: 21, holding: false } }, daysOnList: 4 });
+assert.ok(faded.checks.some((c) => /fallen back/.test(c.text)) && faded.points < strong.points);
+
+// --- track record: outcomes from bars
+const t0 = Date.parse('2026-10-01T20:00:00Z') / 1000;
+const fwdBars = Array.from({ length: 30 }, (_, i) => ({ t: t0 + i * 86400, c: 100 + i, h: 100 + i, l: 100 + i, v: 1 }));
+const spyFwd = fwdBars.map((b) => ({ ...b, c: 500 }));
+const o = spellOutcome({ first_day: nyDay(t0 * 1000), entry_px: 100, entry_spy: 500, trigger_px: 110 }, fwdBars, spyFwd);
+assert.equal(o.r5, 5);
+assert.equal(o.s5, 0);
+assert.equal(o.r20, 20);
+assert.equal(o.broke, 1);
+assert.equal(o.done, 1);
+const early = spellOutcome({ first_day: nyDay((t0 + 26 * 86400) * 1000), entry_px: 100, entry_spy: 500, trigger_px: 200 }, fwdBars, spyFwd);
+assert.deepEqual(early, {}, 'nothing to score until 5 trading days pass');
+assert.deepEqual(horizonStats([{ r5: 4, s5: 1 }, { r5: -2, s5: 1 }], 5), { n: 2, avg: 1, spy: 1, excess: 0, medianExcess: 0, beat: 1, up: 1 });
+const sum = summarize([
+  { ticker: 'AAA', first_day: '2026-10-01', last_day: '2026-10-03', grade: 'A', r5: 4, s5: 1, r20: 9, s20: 2, broke: 1, done: 1 },
+  { ticker: 'BBB', first_day: '2026-10-02', last_day: '2026-10-02', grade: 'C', r5: -3, s5: 1, r20: -5, s20: 2, broke: 0, done: 1 },
+  { ticker: 'CCC', first_day: '2026-11-27', last_day: nyDay(), grade: 'B', r5: null, s5: null, r20: null, s20: null, broke: null, done: 0 },
+]);
+assert.equal(sum.picks, 3);
+assert.equal(sum.since, '2026-10-01');
+assert.equal(sum.waiting, 1);
+assert.equal(sum.active, 1);
+assert.deepEqual(sum.brokeOut, { n: 2, yes: 1 });
+assert.equal(sum.byGrade.strong.h20.n, 1);
+const th = trackHtml(sum);
+assert.ok(/Too early to call/.test(th), 'small samples are called out');
+assert.ok(/Does the grade mean anything/.test(th));
+assert.ok(/Logging started/.test(trackHtml({ picks: 0 })));
+
+// --- list length follows what qualifies
+const fake = (n) => ({ picks: Array.from({ length: n }, (_, i) => ({ ...d.picks[0], ticker: `T${i}` })), rules: { maxRunPct: 20, minScore: 30 }, updated: new Date().toISOString(), leftOff: { weak: 2, lowScore: 1 } });
+const h8 = breakoutHtml(fake(8));
+assert.equal((h8.match(/class="bo-card card"/g) || []).length, 6, 'six shown first');
+assert.ok(h8.includes('Show 2 more'));
+assert.equal((breakoutHtml(fake(8), 12).match(/class="bo-card card"/g) || []).length, 8, 'show more reveals the rest');
+const h3 = breakoutHtml(fake(3));
+assert.equal((h3.match(/class="bo-card card"/g) || []).length, 3, 'fewer qualify, fewer shown');
+assert.ok(!h3.includes('data-bo-more') && /3 stocks qualify/.test(h3) && /3 other candidates were left off/.test(h3));
+assert.ok(/Last rebuilt/.test(h3) && /every hour/.test(h3));
+assert.ok(!/—/.test(h8 + th), 'no em dashes in the panels');
+
+// --- D1 round trip: log, extend a spell, score it, summarize
+let sqlite = null;
+try {
+  sqlite = await import('node:sqlite');
+} catch {}
+if (sqlite) {
+  const { openSpells, logPicks, evalPicks, trackSummary } = await import('../src/botrack.js');
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../migrations/0007_breakout_picks.sql', import.meta.url), 'utf8'));
+  db.exec('CREATE TABLE cache (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)');
+  const stmt = (sql) => {
+    let args = [];
+    const o = { bind: (...a) => ((args = a), o), first: async () => db.prepare(sql).get(...args) ?? null, all: async () => ({ results: db.prepare(sql).all(...args) }), run: async () => db.prepare(sql).run(...args) };
+    return o;
+  };
+  const denv = { ...env, DB: { prepare: (sql) => stmt(sql), batch: async (l) => Promise.all(l.map((x) => x.run())) } };
+  const pick = { ticker: 'ACME', price: 20, trigger: 21, score: 70, reliability: { grade: 'B' } };
+  await logPicks(denv, [pick], 500, await openSpells(denv, '2026-10-01'), '2026-10-01');
+  await logPicks(denv, [pick], 500, await openSpells(denv, '2026-10-01'), '2026-10-01');
+  await logPicks(denv, [pick], 501, await openSpells(denv, '2026-10-02'), '2026-10-02');
+  let rows = db.prepare('SELECT * FROM breakout_picks').all();
+  assert.equal(rows.length, 1, 'same stock on later days extends one spell');
+  assert.equal(rows[0].days_seen, 2);
+  await logPicks(denv, [pick], 510, await openSpells(denv, '2026-10-20'), '2026-10-20');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM breakout_picks').get().n, 2, 'back after a gap starts a new spell');
+  // Mocked ACME chart ends today, so a pick dated 40 days ago has 20+ forward bars.
+  db.prepare('UPDATE breakout_picks SET first_day = ? WHERE id = 1').run(nyDay(Date.now() - 60 * 864e5));
+  const ev = await evalPicks(denv);
+  assert.ok(ev.evaluated >= 1, JSON.stringify(ev));
+  rows = db.prepare('SELECT * FROM breakout_picks WHERE id = 1').all();
+  assert.ok(rows[0].r5 != null && rows[0].r20 != null && rows[0].done === 1, JSON.stringify(rows[0]));
+  const ts = await trackSummary(denv);
+  assert.equal(ts.picks, 2);
+  assert.equal(ts.h20.n, 2, "both spells are old enough to score");
+  assert.equal(ts.brokeOut.n, 2);
+}
 
 console.log(`breakout: ok (${got.join(', ')}; scores ${d.picks.map((p) => p.score).join(', ')})`);
