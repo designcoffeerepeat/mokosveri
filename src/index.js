@@ -105,12 +105,14 @@ async function runDaily(env) {
 // It also gets the first slot of every hour on the 10 minute cron (instead of
 // the ingest and buzz jobs) so picks are logged even when nobody visits; every
 // fourth hour that slot scores the track record instead.
-// The Congress scorecard (backfill, prices, scores) runs every 15 minutes on
-// its own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their
-// own subrequest budget, and from scorecard page visits when that is late.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 10 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3 };
+// The Congress scorecard (backfill, prices, scores) runs hourly on its own cron
+// (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their own
+// subrequest budget, and from scorecard page visits when that is late. It was
+// every 10 to 15 minutes, and its full-table scans of congress_tx used up
+// D1's free 5 million daily row reads, which took logins down with it.
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3 };
 const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar };
-export const CBOARD_CRON = '4,19,34,49 * * * *';
+export const CBOARD_CRON = '4 * * * *';
 async function runCboard(env) {
   const r = await runCongressBoard(env);
   await logJob(env, 'cboard', r);
@@ -455,6 +457,11 @@ async function handleApi(request, env, ctx, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+// D1's free plan stops every read for the rest of the UTC day once the account
+// passes 5 million rows read. Say so plainly instead of a generic error.
+export const D1_LIMIT_RE = /exceeded D1's free tier daily|D1_ERROR.*daily row read limit/i;
+export const D1_LIMIT_MSG = "The site's database reached its free daily read limit. It resets at midnight UTC (7 PM New York time in winter, 8 PM in summer). Please try again then.";
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -462,7 +469,9 @@ export default {
       try {
         return await handleApi(request, env, ctx, url);
       } catch (e) {
-        return json({ error: 'Something went wrong while fetching data.', detail: String(e && e.message ? e.message : e) }, 500);
+        const msg = String(e && e.message ? e.message : e);
+        if (D1_LIMIT_RE.test(msg)) return json({ error: D1_LIMIT_MSG, detail: msg }, 503);
+        return json({ error: 'Something went wrong while fetching data.', detail: msg }, 500);
       }
     }
     return env.ASSETS.fetch(request);

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
 const crons = JSON.parse(toml.match(/^crons\s*=\s*(\[.*\])/m)[1]);
-const { default: worker, EVENTS_CRON, nyHour, cronJobsAt } = await import('../src/index.js');
+const { default: worker, EVENTS_CRON, CBOARD_CRON, nyHour, cronJobsAt } = await import('../src/index.js');
 // The 10 minute cron gives its first slot each hour to the breakout watch (and
 // every fourth hour to scoring its track record) in its own invocation.
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T15:00:00Z')), ['breakout']);
@@ -16,6 +16,13 @@ assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:10:00Z')), ['radar'], 'Und
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:20:00Z')), ['ingest', 'buzz', 'daily']);
 assert.ok(crons.includes(EVENTS_CRON), 'events cron is listed in wrangler.toml');
 assert.ok(crons.length <= 5, 'Workers Free allows 5 crons per account');
+assert.ok(crons.includes(CBOARD_CRON), 'scorecard cron is listed in wrangler.toml');
+assert.equal(CBOARD_CRON.split(' ')[0].split(',').length, 1, 'scorecard runs hourly, not every 15 minutes (D1 daily read limit)');
+{
+  const r = await worker.fetch(new Request('https://x/api/auth/config'), { DB: { prepare: () => { throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."); } }, CACHE: null }, { waitUntil() {} });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /daily read limit/, 'login page shows a plain message when D1 is out of reads');
+}
 
 const kv = new Map();
 const env = {

@@ -4,7 +4,7 @@
 // Run: node test/scorecard.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation } from '../src/congressboard.js';
+import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation, BOARD_EVERY_MS, BOARD_KEY } from '../src/congressboard.js';
 import { filterMembers, sortMembers, tableHtml, freshState, coverageNote, pctFmt, verdict, checkHtml } from '../public/scorecard.js';
 
 for (const f of ['src/congressboard.js', 'public/scorecard.js', 'migrations/0006_congress_scorecard.sql', 'public/trades.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
@@ -195,6 +195,9 @@ if (!sqlite) {
   assert.equal(r2.prices.priced, 0);
   assert.equal(r2.prices.refreshed, 1, 'stale latest close refreshed');
   assert.equal(r2.sync.pages, 2, 'backfill finished, only fresh pages');
+  assert.equal(r1.board, 'rebuilt');
+  assert.equal(r2.board, 'kept', 'the board is not rebuilt every run (D1 daily read limit)');
+  db.exec(`UPDATE cache SET exp = exp - ${BOARD_EVERY_MS + 1000} WHERE k = '${BOARD_KEY}'`);
 
   // A ticker with no price history is marked and skipped for a week.
   trades.push({ _txId: 999, _politicianId: 'S', politician: { firstName: 'Sam', lastName: 'Smart' }, issuer: { issuerTicker: 'ZZZ:US' }, txType: 'buy', value: 1000, txDate: day(20), pubDate: day(10) });

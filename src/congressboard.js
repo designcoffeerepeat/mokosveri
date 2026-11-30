@@ -22,6 +22,11 @@ export const MIN_BUYS = 5;
 const CUTOFF_DAYS = YEARS * 365 + 30;
 const FRESH_PAGES = 2;
 const BACKFILL_PAGES = 5;
+// The board query set scans congress_tx about seven times. Rebuilding it every
+// run blew through D1's free 5 million daily row reads, so it is rebuilt at
+// most every BOARD_EVERY_MS (trades are disclosed weeks late anyway).
+export const BOARD_EVERY_MS = 6 * 3600e3;
+const BOARD_TTL_MS = 7 * 864e5;
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 const CT_H = { ...H, Origin: 'https://www.capitoltrades.com', Referer: 'https://www.capitoltrades.com/' };
 
@@ -463,9 +468,13 @@ export async function buildBoard(env) {
 export async function runCongressBoard(env) {
   const sync = await settle(syncTrades(env));
   const px = await settle(priceTrades(env, parseInt(env.CBOARD_TICKERS || '20', 10)));
+  const prev = await env.DB.prepare('SELECT exp FROM cache WHERE k = ?').bind(BOARD_KEY).first();
+  const builtAt = prev ? Number(prev.exp) - BOARD_TTL_MS : 0;
+  const sum = { sync: sync.ok ? sync.value : sync.error, prices: px.ok ? px.value : px.error };
+  if (Date.now() - builtAt < BOARD_EVERY_MS) return { ...sum, board: 'kept', builtAt: new Date(builtAt).toISOString() };
   const board = await buildBoard(env);
-  if (board) await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(BOARD_KEY, JSON.stringify(board), Date.now() + 7 * 864e5).run();
-  return { sync: sync.ok ? sync.value : sync.error, prices: px.ok ? px.value : px.error, members: board ? board.members.length : 0, scored: board ? board.members.filter((m) => m.score).length : 0 };
+  if (board) await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(BOARD_KEY, JSON.stringify(board), Date.now() + BOARD_TTL_MS).run();
+  return { ...sum, board: 'rebuilt', members: board ? board.members.length : 0, scored: board ? board.members.filter((m) => m.score).length : 0 };
 }
 
 export async function readBoard(env) {
