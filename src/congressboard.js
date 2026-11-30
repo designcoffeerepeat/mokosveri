@@ -21,14 +21,14 @@ export const YEARS = 3;
 export const MIN_BUYS = 5;
 const CUTOFF_DAYS = YEARS * 365 + 30;
 const FRESH_PAGES = 2;
-const BACKFILL_PAGES = 3;
+const BACKFILL_PAGES = 5;
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 const CT_H = { ...H, Origin: 'https://www.capitoltrades.com', Referer: 'https://www.capitoltrades.com/' };
 
 // ---------- trades ----------
 const nameKey = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).join(' ');
 const cleanT = (t) => String(t || '').toUpperCase().replace(/:[A-Z]+$/, '');
-const NOT_SHARES = /option|bond|fund|crypto|note|cd\b|future|warrant/i;
+const NOT_SHARES = /option|bond|fund|crypto|note|cd\b|future|warrant|municipal/i;
 
 // One Capitol Trades row to a congress_tx row, or null when it is not a stock
 // or ETF buy or sale with a usable ticker and dates.
@@ -59,7 +59,7 @@ export function fromCapitolTrades(x) {
 }
 
 async function ctPage(page) {
-  const d = await getJSON(`https://bff.capitoltrades.com/trades?per_page=100&page=${page}&sortBy=-pubDate`, { headers: CT_H });
+  const d = await getJSON(`https://bff.capitoltrades.com/trades?per_page=100&pageSize=100&page=${page}&sortBy=-pubDate`, { headers: CT_H });
   return d.data || [];
 }
 
@@ -83,7 +83,7 @@ async function insertTrades(env, rows) {
 // primary key drops the repeats.
 export async function syncTrades(env) {
   const cutoff = daysAgo(CUTOFF_DAYS);
-  const state = await kvGet(env, 'cboard:backfill', { page: FRESH_PAGES + 1, done: false });
+  const state = await kvGet(env, 'cboard:backfill:v2', { page: FRESH_PAGES + 1, done: false });
   const pages = Array.from({ length: FRESH_PAGES }, (_, i) => i + 1);
   if (!state.done) for (let i = 0; i < BACKFILL_PAGES; i++) pages.push(state.page + i);
   const got = await Promise.all(pages.map((p) => settle(ctPage(p))));
@@ -105,7 +105,7 @@ export async function syncTrades(env) {
   if (!state.done) {
     const okBackfill = got.slice(FRESH_PAGES).every((g) => g.ok);
     const next = okBackfill ? { page: state.page + BACKFILL_PAGES, done: emptyBackfill || (oldest && oldest < cutoff), oldest: oldest || state.oldest || null } : state;
-    await kvSet(env, 'cboard:backfill', next).run();
+    await kvSet(env, 'cboard:backfill:v2', next).run();
   }
   return { pages: pages.length, failed: got.filter((g) => !g.ok).length, added, backfill: state.done ? 'done' : state.page };
 }
@@ -364,7 +364,7 @@ export async function buildBoard(env) {
     )
       .bind(since3)
       .first(),
-    kvGet(env, 'cboard:backfill', { done: false }),
+    kvGet(env, 'cboard:backfill:v2', { done: false }),
   ]);
   const top = new Map();
   for (const h of holds.results || []) (top.get(h.mkey) || top.set(h.mkey, []).get(h.mkey)).push(h);
