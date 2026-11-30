@@ -98,6 +98,7 @@ const rss = (items) => `<rss><channel>${items.map(([t, h, src]) => `<item><title
 globalThis.fetch = async (url) => {
   const u = String(url);
   const ok = (body, type = 'text/xml') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200, headers: { 'content-type': type } });
+  if (u.includes('bing.com')) return new Response('down', { status: 503 }); // Google fallback path
   if (u.includes('site%3Areuters.com')) return ok(rss([['Wall Street rises as Treasury yields fall before jobs data - Reuters', 1, 'Reuters']]));
   if (u.includes('site%3Abloomberg.com')) return new Response('nope', { status: 503 });
   if (u.includes('upgrades')) return ok(rss([['JPMorgan upgrades Nvidia (NVDA) to overweight - Barron\'s', 3, "Barron's"]]));

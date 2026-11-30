@@ -11,11 +11,11 @@
 // still show. Stories are tagged with a market theme and ranked by how
 // market moving the theme is, how new the story is and how many outlets
 // carry it.
-import { getJSON, getText, BROWSER_UA, settle, withBudget, cached } from './util.js';
+import { getJSON, getText, BROWSER_UA, settle, withBudget, cached, pool } from './util.js';
 import { parseRss, lexiconTone, decode } from './sources/news.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
 
-export const NEWS_KEY = 'mnews:v3';
+export const NEWS_KEY = 'mnews:v4';
 export const FRESH_MS = 15 * 60e3;
 export const STALE_MS = 12 * 3600e3;
 const H = { 'User-Agent': BROWSER_UA };
@@ -23,8 +23,7 @@ const gn = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}
 const bing = (q) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=en-US&cc=US`;
 
 // kind: news | analyst. `pub` names the publisher for single outlet feeds.
-// Search feeds (q) try Google News first and Bing News when Google refuses,
-// which it often does for cloud servers.
+// Search feeds (q) use Bing News, and Google News when Bing fails.
 export const FEEDS = [
   { id: 'reuters', kind: 'news', label: 'Reuters', q: 'site:reuters.com (stocks OR markets OR Fed OR economy OR earnings)', when: '1d' },
   { id: 'bloomberg', kind: 'news', label: 'Bloomberg', q: 'site:bloomberg.com (stocks OR markets OR Fed OR economy)', when: '1d' },
@@ -158,14 +157,15 @@ async function readFeed(f) {
       .slice(0, 40)
       .map((i) => ({ title: i.title, publisher: f.pub, link: i.link, time: i.time, via: f.label }));
   }
+  // Bing first: Google News usually refuses Cloudflare's servers (HTTP 503).
   let items;
-  let via = 'Google News';
+  let via = 'Bing News';
   try {
-    items = parseRss(await getText(gn(`${f.q} when:${f.when}`), { headers: H }, 6000)).map((i) => ({ ...i, ...splitPublisher(i.title, i.source) }));
+    items = parseBing(await getText(bing(f.bq || f.q), { headers: H }, 7000)).map((i) => ({ ...i, publisher: i.source }));
     if (!items.length) throw new Error('empty');
   } catch {
-    via = 'Bing News';
-    items = parseBing(await getText(bing(f.bq || f.q), { headers: H }, 6000)).map((i) => ({ ...i, publisher: i.source }));
+    via = 'Google News';
+    items = parseRss(await getText(gn(`${f.q} when:${f.when}`), { headers: H }, 6000)).map((i) => ({ ...i, ...splitPublisher(i.title, i.source) }));
   }
   return items.slice(0, 40).map((i) => ({ title: i.title, publisher: i.publisher || f.label, link: i.link, time: i.time, via }));
 }
@@ -192,7 +192,7 @@ async function stocktwitsStream(path = 'trending') {
 async function redditTop(sub) {
   const H2 = { 'User-Agent': 'web:mokosveri-research:v1 (market news)', Accept: 'application/json' };
   let d = null;
-  for (const host of ['www.reddit.com', 'old.reddit.com']) {
+  for (const host of ['www.reddit.com']) {
     const r = await settle(getJSON(`https://${host}/r/${sub}/top.json?t=day&limit=25`, { headers: H2 }, 6000));
     if (r.ok) {
       d = r.value;
@@ -230,9 +230,9 @@ export function parseRedditAtom(xml, sub) {
     .filter((p) => p.title && /^https:\/\/(www\.|old\.)?reddit\.com\//.test(p.link));
 }
 
-// Bluesky's public search: the most liked posts about the market today.
+// Bluesky's public search: the most liked posts today that tag $SPY.
 async function blueskyTop() {
-  const d = await getJSON(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent('stock market')}&sort=top&lang=en&limit=25&since=${new Date(Date.now() - 864e5).toISOString()}`, { headers: { ...H, Accept: 'application/json' } }, 6000);
+  const d = await getJSON(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent('$SPY')}&sort=top&lang=en&limit=25&since=${new Date(Date.now() - 864e5).toISOString()}`, { headers: { ...H, Accept: 'application/json' } }, 6000);
   return (d.posts || [])
     .map((p) => {
       const text = String((p.record && p.record.text) || '').replace(/\s+/g, ' ').trim();
@@ -240,7 +240,7 @@ async function blueskyTop() {
       const id = String(p.uri || '').split('/').pop();
       return { kind: 'social', platform: 'Bluesky', title: text.slice(0, 240), user: handle, likes: p.likeCount || 0, comments: p.replyCount || 0, tickers: tickersIn(text), time: (p.record && p.record.createdAt) || p.indexedAt || null, link: handle && id ? `https://bsky.app/profile/${handle}/post/${id}` : 'https://bsky.app/' };
     })
-    .filter((p) => p.likes >= 5);
+    .filter((p) => p.likes >= 3 && p.tickers.length);
 }
 
 // Social posts worth showing: people with reach or posts with traction,
@@ -307,7 +307,7 @@ async function aiBrief(env, items) {
 export async function buildMarketNews(env, opts = {}) {
   const now = opts.now || Date.now();
   const feeds = {};
-  const results = await Promise.all(FEEDS.map((f) => settle(readFeed(f))));
+  const results = await pool(FEEDS, 5, (f) => settle(readFeed(f)));
   FEEDS.forEach((f, i) => (feeds[f.id] = results[i].ok ? { ok: true, label: f.label, count: results[i].value.length } : { ok: false, label: f.label, note: results[i].error }));
   const of = (kind) => FEEDS.map((f, i) => (f.kind === kind && results[i].ok ? results[i].value : [])).filter((l) => l.length);
 
@@ -317,7 +317,7 @@ export async function buildMarketNews(env, opts = {}) {
   const news = mergeHeadlines(newsLists.map((l) => l.filter((n) => !isCall(n))), { now, maxAgeH: 36, kind: 'news' })
     .filter((n) => n.themes.length || MARKET.test(n.title))
     .slice(0, 30);
-  const analyst = mergeHeadlines([...of('analyst').map((l) => l.filter(isCall)), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
+  const analyst = mergeHeadlines([...FEEDS.map((f, i) => (f.kind === 'analyst' && results[i].ok ? results[i].value.filter((n) => (f.pub ? isCall(n) : n.title.split(' ').length >= 5)) : [])), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
 
   const [st, wsb, stocks, ape, trend, stSpy, stQqq, sky] = await Promise.all([settle(stocktwitsStream()), settle(redditTop('wallstreetbets')), settle(redditTop('stocks')), settle(apeWisdom(env)), settle(stocktwitsTrending(env)), settle(stocktwitsStream('symbol/SPY')), settle(stocktwitsStream('symbol/QQQ')), settle(blueskyTop())]);
   feeds.stocktwits = st.ok ? { ok: true, label: 'StockTwits', count: st.value.length } : { ok: false, label: 'StockTwits', note: st.error };
