@@ -3,7 +3,7 @@ import { json, cleanTicker, cached, settle, isIndex, INDEX_ALIASES, INDEX_NAMES 
 import { analyzeTicker } from './analyze.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
-import { ingestForm4, refreshTickerTable, pruneOld } from './sources/sec.js';
+import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
 import { congressRecent, congressAll } from './sources/congress.js';
 import { searchSymbols } from './sources/yahoo.js';
 import { optionChain } from './sources/options.js';
@@ -66,19 +66,21 @@ async function runRadar(env) {
   return d;
 }
 
-// Track record summary for one list, straight from D1, kept 10 minutes.
+// Track record summary for one list, straight from D1, kept an hour (picks
+// are scored every few hours, so a shorter cache only cost D1 reads).
 async function trackPage(env, list) {
   const key = `track:${list}:v1`;
   const hit = await env.CACHE.get(key, 'json').catch(() => null);
   if (hit) return hit;
   const t = await trackSummary(env, list);
-  await env.CACHE.put(key, JSON.stringify(t), { expirationTtl: 600 }).catch(() => {});
+  await env.CACHE.put(key, JSON.stringify(t), { expirationTtl: 3600 }).catch(() => {});
   return t;
 }
 
 async function runIngest(env) {
-  const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM tickers').first();
-  if (!cnt || !cnt.n) {
+  // LIMIT 1, not COUNT(*): a count reads every row (~10k), every 10 minutes.
+  const any = await env.DB.prepare('SELECT 1 AS x FROM tickers LIMIT 1').first();
+  if (!any) {
     const r = await settle(refreshTickerTable(env));
     await logJob(env, 'tickers', r);
   }
@@ -148,8 +150,14 @@ async function runEvents(env) {
   return feeds;
 }
 
+// Every API request checks whether ingest and daily are due. Remember the
+// answer in this isolate for a minute so a page load (a dozen API calls)
+// costs one D1 read per job, not a dozen.
+const notDueUntil = new Map();
 async function claimJob(env, name) {
   const now = Date.now();
+  if ((notDueUntil.get(name) || 0) > now) return false;
+  notDueUntil.set(name, now + 60e3);
   const row = await env.DB.prepare('SELECT v FROM kvstate WHERE k = ?').bind(`last:${name}`).first();
   if (row && now - Number(JSON.parse(row.v)) < JOB_EVERY[name]) return false;
   await env.DB.prepare('INSERT OR REPLACE INTO kvstate (k, v) VALUES (?, ?)').bind(`last:${name}`, JSON.stringify(now)).run();
@@ -373,10 +381,9 @@ async function handleApi(request, env, ctx, url) {
     }
     out.splice(3);
     try {
-      const r = await env.DB.prepare('SELECT ticker, name FROM tickers WHERE ticker LIKE ? OR name LIKE ? ORDER BY CASE WHEN ticker = ? THEN 0 WHEN ticker LIKE ? THEN 1 ELSE 2 END, length(ticker) LIMIT 8')
-        .bind(`${q.toUpperCase()}%`, `%${q}%`, q.toUpperCase(), `${q.toUpperCase()}%`)
-        .all();
-      for (const x of r.results || []) {
+      // Searched in memory from the KV ticker list: the old LIKE '%q%' query
+      // read the whole tickers table from D1 on every keystroke.
+      for (const x of searchTickerList(await tickerList(env), q)) {
         seen.add(x.ticker);
         out.push({ symbol: x.ticker, name: x.name, type: 'EQUITY' });
       }
@@ -431,11 +438,13 @@ async function handleApi(request, env, ctx, url) {
     const names = ['buzz', 'breakout', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
-    let counts = null;
-    try {
+    // The row counts scan whole tables, so they are kept 10 minutes in KV.
+    let counts = await env.CACHE.get('status:counts', 'json').catch(() => null);
+    if (!counts) try {
       counts = await env.DB.prepare(
         "SELECT (SELECT COUNT(*) FROM insider_tx) AS insider_rows, (SELECT COUNT(*) FROM insider_tx WHERE code='P') AS buys, (SELECT COUNT(*) FROM processed) AS filings, (SELECT COUNT(*) FROM tickers) AS tickers, (SELECT MAX(filed_date) FROM insider_tx) AS newest"
       ).first();
+      await env.CACHE.put('status:counts', JSON.stringify(counts), { expirationTtl: 600 }).catch(() => {});
     } catch (e) {
       counts = { error: String(e.message) };
     }
@@ -479,6 +488,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    notDueUntil.clear(); // the cron always checks D1 itself
     if (event.cron === EVENTS_CRON) {
       if (!EVENTS_HOURS_ET.includes(nyHour(event.scheduledTime ?? Date.now()))) return;
       ctx.waitUntil(runEvents(env).catch((e) => logJob(env, 'events', { error: String(e && e.message ? e.message : e) })));
