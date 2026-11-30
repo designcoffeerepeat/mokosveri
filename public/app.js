@@ -147,10 +147,15 @@ async function renderHome() {
   breakEl.className = 'breakout';
   breakEl.setAttribute('aria-label', 'Breakout watch');
   import('/breakout.js').then((m) => m.mountBreakout(breakEl));
+  // Market moving news sits right below the breakout watch, also on its own.
+  const newsEl = document.createElement('section');
+  newsEl.className = 'mnews';
+  newsEl.setAttribute('aria-label', 'What is moving the market');
+  import('/marketnews.js').then((m) => m.mountMarketNews(newsEl));
   const placeLists = () => {
     const main = document.createElement('div');
     main.className = 'home-main';
-    main.append(breakEl, ...app.childNodes);
+    main.append(breakEl, newsEl, ...app.childNodes);
     const grid = document.createElement('div');
     grid.className = 'home-grid';
     grid.append(main, listsEl);
