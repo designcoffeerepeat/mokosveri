@@ -6,7 +6,8 @@
 // 2. Analysts: rating changes, price targets and strategist outlooks from the
 //    big banks, found through Google News searches.
 // 3. Social: StockTwits' trending stream and symbols, ApeWisdom (Reddit)
-//    mention spikes, and top posts on r/stocks and r/wallstreetbets.
+//    mention spikes, Bluesky posts that tag $SPY, and (optionally) top posts
+//    on r/stocks and r/wallstreetbets.
 // Every feed is optional: one that fails is listed in `feeds` and the rest
 // still show. Stories are tagged with a market theme and ranked by how
 // market moving the theme is, how new the story is and how many outlets
@@ -15,7 +16,7 @@ import { getJSON, getText, BROWSER_UA, settle, withBudget, cached, pool } from '
 import { parseRss, lexiconTone, decode } from './sources/news.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
 
-export const NEWS_KEY = 'mnews:v4';
+export const NEWS_KEY = 'mnews:v5';
 export const FRESH_MS = 15 * 60e3;
 export const STALE_MS = 12 * 3600e3;
 const H = { 'User-Agent': BROWSER_UA };
@@ -319,10 +320,15 @@ export async function buildMarketNews(env, opts = {}) {
     .slice(0, 30);
   const analyst = mergeHeadlines([...FEEDS.map((f, i) => (f.kind === 'analyst' && results[i].ok ? results[i].value.filter((n) => (f.pub ? isCall(n) : n.title.split(' ').length >= 5)) : [])), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
 
-  const [st, wsb, stocks, ape, trend, stSpy, stQqq, sky] = await Promise.all([settle(stocktwitsStream()), settle(redditTop('wallstreetbets')), settle(redditTop('stocks')), settle(apeWisdom(env)), settle(stocktwitsTrending(env)), settle(stocktwitsStream('symbol/SPY')), settle(stocktwitsStream('symbol/QQQ')), settle(blueskyTop())]);
+  // Reddit's own API refuses Cloudflare's servers (HTTP 404 and 429), so
+  // Reddit shows up through ApeWisdom's mention counts. Set REDDIT_POSTS=1
+  // to try the top posts directly.
+  const tryReddit = env.REDDIT_POSTS === '1';
+  const skip = Promise.resolve({ ok: false, error: 'off' });
+  const [st, wsb, stocks, ape, trend, stSpy, stQqq, sky] = await Promise.all([settle(stocktwitsStream()), tryReddit ? settle(redditTop('wallstreetbets')) : skip, tryReddit ? settle(redditTop('stocks')) : skip, settle(apeWisdom(env)), settle(stocktwitsTrending(env)), settle(stocktwitsStream('symbol/SPY')), settle(stocktwitsStream('symbol/QQQ')), settle(blueskyTop())]);
   feeds.stocktwits = st.ok ? { ok: true, label: 'StockTwits', count: st.value.length } : { ok: false, label: 'StockTwits', note: st.error };
-  feeds.wsb = wsb.ok ? { ok: true, label: 'r/wallstreetbets', count: wsb.value.length } : { ok: false, label: 'r/wallstreetbets', note: wsb.error };
-  feeds.rstocks = stocks.ok ? { ok: true, label: 'r/stocks', count: stocks.value.length } : { ok: false, label: 'r/stocks', note: stocks.error };
+  if (tryReddit) feeds.wsb = wsb.ok ? { ok: true, label: 'r/wallstreetbets', count: wsb.value.length } : { ok: false, label: 'r/wallstreetbets', note: wsb.error };
+  if (tryReddit) feeds.rstocks = stocks.ok ? { ok: true, label: 'r/stocks', count: stocks.value.length } : { ok: false, label: 'r/stocks', note: stocks.error };
   feeds.apewisdom = ape.ok ? { ok: true, label: 'ApeWisdom' } : { ok: false, label: 'ApeWisdom', note: ape.error };
   // StockTwits' trending stream is mostly small accounts: keep posts from
   // people with a following or posts that drew likes, at most 8.

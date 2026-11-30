@@ -113,7 +113,7 @@ globalThis.fetch = async (url) => {
   if (u.includes('apewisdom')) return ok({ results: [{ ticker: 'GME', name: 'GameStop', rank: 1, mentions: 500, mentions_24h_ago: 100 }] }, 'application/json');
   return new Response('?', { status: 404 });
 };
-const env = { AI: { run: async () => ({ response: 'Stocks are rising as rate cut bets build ahead of Friday’s jobs data — while oil slides.' }) } };
+const env = { REDDIT_POSTS: '1', AI: { run: async () => ({ response: 'Stocks are rising as rate cut bets build ahead of Friday’s jobs data — while oil slides.' }) } };
 const d = await buildMarketNews(env, { now: NOW });
 assert.equal(d.feeds.bloomberg.ok, false);
 assert.equal(d.feeds.rstocks.ok, false);
