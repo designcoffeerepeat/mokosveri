@@ -186,11 +186,12 @@ export function priceTicker(rows, px, spy) {
       spyd_out: exit ? r4(priceOn(spy, outD)) : null,
       is_open: exit ? 0 : 1,
       sameday: exit && exit.filed_date === r.filed_date ? 1 : 0,
+      exit_filed: outD,
     };
   });
 }
 
-const PCOLS = ['priced', 'px_in', 'px_out', 'pxd_in', 'pxd_out', 'spy_in', 'spy_out', 'spyd_in', 'spyd_out', 'is_open', 'sameday'];
+const PCOLS = ['priced', 'px_in', 'px_out', 'pxd_in', 'pxd_out', 'spy_in', 'spy_out', 'spyd_in', 'spyd_out', 'is_open', 'sameday', 'exit_filed'];
 const same = (a, b) => PCOLS.every((c) => (a[c] ?? null) === (b[c] ?? null));
 
 async function spySeries(env) {
@@ -233,7 +234,7 @@ export async function priceTrades(env, budget = 20) {
       }
       const byK = new Map(rows.map((r) => [r.k, r]));
       for (const p of priceTicker(rows, s.value, spy)) {
-        const full = { priced: 1, px_in: null, px_out: null, pxd_in: null, pxd_out: null, spy_in: null, spy_out: null, spyd_in: null, spyd_out: null, is_open: 0, sameday: 0, ...p };
+        const full = { priced: 1, px_in: null, px_out: null, pxd_in: null, pxd_out: null, spy_in: null, spy_out: null, spyd_in: null, spyd_out: null, is_open: 0, sameday: 0, exit_filed: null, ...p };
         if (same(byK.get(p.k), full)) continue;
         stmts.push(upd.bind(...PCOLS.map((c) => full[c]), p.k));
         out.writes++;
@@ -289,8 +290,9 @@ export function copyScore(s) {
 const pct = (gain, base) => (base > 0 ? (gain / base) * 100 : null);
 
 // Per member totals for buys made on or after `since`. `spyLast` values still
-// open SPY legs at today's price.
-async function windowStats(env, since, spyLast) {
+// open SPY legs at today's price. `until` (optional) keeps only buys made
+// before it whose sale was also disclosed before it: what was known that day.
+async function windowStats(env, since, spyLast, until = null) {
   const r = await env.DB.prepare(
     `SELECT t.mkey, MAX(t.member) AS member, MAX(t.chamber) AS chamber, MAX(t.party) AS party, COUNT(*) AS buys, SUM(t.value) AS invested,
        SUM(t.value * (COALESCE(t.px_out, p.last) / t.px_in - 1)) AS gain,
@@ -304,9 +306,10 @@ async function windowStats(env, since, spyLast) {
      FROM congress_tx t JOIN congress_px p ON p.ticker = t.ticker AND p.status = 'ok'
      WHERE t.type = 'buy' AND t.priced = 1 AND t.tx_date >= ?2 AND t.value > 0
        AND t.px_in > 0 AND t.pxd_in > 0 AND t.spy_in > 0 AND t.spyd_in > 0 AND p.last > 0
+       ${until ? 'AND t.tx_date < ?3 AND t.is_open = 0 AND t.exit_filed < ?3' : ''}
      GROUP BY t.mkey`
   )
-    .bind(spyLast, since)
+    .bind(...(until ? [spyLast, since, until] : [spyLast, since]))
     .all();
   const m = new Map();
   for (const x of r.results || []) {
@@ -330,6 +333,63 @@ async function windowStats(env, since, spyLast) {
   return m;
 }
 
+// Out of sample check: members scored only on what was public 12 months
+// ago, then their buys disclosed since, bought on the disclosure date, against
+// SPY over the same dates. Grouped by that earlier score.
+export const BUCKETS = [
+  ['high', 'Scored 4 or 5', (s) => s >= 4],
+  ['mid', 'Scored 3', (s) => s === 3],
+  ['low', 'Scored 1 or 2', (s) => s && s <= 2],
+  ['all', 'Every member', () => true],
+];
+
+export function bucketValidation(prior, after) {
+  const out = BUCKETS.map(([key, label]) => ({ key, label, members: 0, buys: 0, invested: 0, gain: 0, spy: 0, hits: 0 }));
+  for (const [mkey, a] of after) {
+    const sc = prior.get(mkey);
+    BUCKETS.forEach(([, , test], i) => {
+      if (i < 3 && !sc) return;
+      if (!test(sc ? sc.score : null)) return;
+      const b = out[i];
+      b.members++;
+      b.buys += a.buys;
+      b.invested += a.invested;
+      b.gain += a.gain;
+      b.spy += a.spy;
+      b.hits += a.hits;
+    });
+  }
+  return out.map((b) => ({
+    key: b.key,
+    label: b.label,
+    members: b.members,
+    buys: b.buys,
+    ret: b.invested > 0 ? Math.round((b.gain / b.invested) * 1000) / 10 : null,
+    spy: b.invested > 0 ? Math.round((b.spy / b.invested) * 1000) / 10 : null,
+    excess: b.invested > 0 ? Math.round(((b.gain - b.spy) / b.invested) * 1000) / 10 : null,
+    hitRate: b.buys ? Math.round((b.hits / b.buys) * 100) : null,
+  }));
+}
+
+async function validation(env, spyLast) {
+  const cutoff = daysAgo(365);
+  const prior = await windowStats(env, daysAgo(YEARS * 365), spyLast, cutoff);
+  const scores = new Map([...prior.entries()].map(([k, s]) => [k, copyScore(s)]).filter(([, v]) => v));
+  const r = await env.DB.prepare(
+    `SELECT t.mkey, COUNT(*) AS buys, SUM(t.value) AS invested,
+       SUM(t.value * (COALESCE(t.pxd_out, p.last) / t.pxd_in - 1)) AS gain,
+       SUM(t.value * (COALESCE(t.spyd_out, ?1) / t.spyd_in - 1)) AS spy,
+       SUM(CASE WHEN COALESCE(t.pxd_out, p.last) / t.pxd_in > COALESCE(t.spyd_out, ?1) / t.spyd_in THEN 1 ELSE 0 END) AS hits
+     FROM congress_tx t JOIN congress_px p ON p.ticker = t.ticker AND p.status = 'ok'
+     WHERE t.type = 'buy' AND t.priced = 1 AND t.filed_date >= ?2 AND t.value > 0 AND t.pxd_in > 0 AND t.spyd_in > 0 AND p.last > 0
+     GROUP BY t.mkey`
+  )
+    .bind(spyLast, cutoff)
+    .all();
+  const after = new Map((r.results || []).map((x) => [x.mkey, x]));
+  return { cutoff, scoredThen: scores.size, buckets: bucketValidation(scores, after) };
+}
+
 const round1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 10) / 10);
 const slim = (s) =>
   s && {
@@ -349,7 +409,7 @@ export async function buildBoard(env) {
   if (!spyRow || !spyRow.last) return null;
   const since3 = daysAgo(YEARS * 365);
   const since1 = daysAgo(365);
-  const [y3, y1, holds, cov, bf] = await Promise.all([
+  const [y3, y1, holds, cov, bf, check] = await Promise.all([
     windowStats(env, since3, spyRow.last),
     windowStats(env, since1, spyRow.last),
     env.DB.prepare(
@@ -365,6 +425,7 @@ export async function buildBoard(env) {
       .bind(since3)
       .first(),
     kvGet(env, 'cboard:backfill:v2', { done: false }),
+    validation(env, spyRow.last),
   ]);
   const top = new Map();
   for (const h of holds.results || []) (top.get(h.mkey) || top.set(h.mkey, []).get(h.mkey)).push(h);
@@ -393,6 +454,7 @@ export async function buildBoard(env) {
     years: YEARS,
     minBuys: MIN_BUYS,
     coverage: { ...cov, backfillDone: !!bf.done, backfilledTo: bf.oldest || null },
+    check,
     members,
   };
 }

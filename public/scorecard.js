@@ -109,6 +109,35 @@ export function coverageNote(d) {
   return parts.join('; ') + '.';
 }
 
+// Out of sample check: does a good score a year ago pick better buys since?
+export const MIN_CHECK_BUYS = 30;
+export function verdict(check) {
+  const b = Object.fromEntries(((check && check.buckets) || []).map((x) => [x.key, x]));
+  const hi = b.high;
+  const lo = b.low;
+  if (!hi || !lo || hi.buys < MIN_CHECK_BUYS || lo.buys < MIN_CHECK_BUYS || hi.excess == null || lo.excess == null)
+    return { ok: null, text: `Not enough trades yet to judge. This needs at least ${MIN_CHECK_BUYS} later buys from both the high and low scorers, which comes once the full history has loaded.` };
+  const d = hi.excess - lo.excess;
+  if (d > 0 && hi.excess > 0)
+    return { ok: true, text: `So far the score has held up: buys disclosed since then by members who scored 4 or 5 beat the S&P by ${hi.excess.toFixed(1)} points, ${d.toFixed(1)} points better than members who scored 1 or 2.` };
+  if (d > 0)
+    return { ok: null, text: `Mixed: high scorers did ${d.toFixed(1)} points better than low scorers on later buys, but still trailed the S&P (${hi.excess.toFixed(1)} points). Copying them would not have beaten an index fund.` };
+  return { ok: false, text: `The score has not held up: since then, high scorers' buys did ${Math.abs(d).toFixed(1)} points worse against the S&P than low scorers'. Treat it as a description of the past, not a signal.` };
+}
+
+export function checkHtml(check) {
+  if (!check) return '';
+  const v = verdict(check);
+  const rows = (check.buckets || [])
+    .map((b) => `<tr${b.key === 'all' ? ' class="muted"' : ''}><td>${esc(b.label)}</td><td class="num">${b.members}</td><td class="num">${b.buys}</td><td class="num">${pctCell(b.ret)}</td><td class="num">${pctFmt(b.spy)}</td><td class="num">${pctCell(b.excess).replace('%', ' pts')}</td><td class="num">${b.hitRate == null ? '' : `${b.hitRate}%`}</td></tr>`)
+    .join('');
+  return `<section class="card sc-check"><h3>Does the score work?</h3>
+    <p class="small muted">Members were scored using only trades that were closed and public by ${esc(shortDate(check.cutoff))} (${check.scoredThen} members had a score then). Below is how their buys disclosed after that date did if bought on the disclosure date, against the S&amp;P 500 over the same dates. None of these later trades went into the score, so this is a fair test.</p>
+    <p class="sc-verdict ${v.ok === true ? 'up' : v.ok === false ? 'down' : ''}">${esc(v.text)}</p>
+    <div class="tbl-wrap"><table class="gp-sub"><thead><tr><th>Score a year ago</th><th class="num">Members</th><th class="num">Later buys</th><th class="num">Return from disclosure</th><th class="num">S&amp;P, same dates</th><th class="num">vs S&amp;P</th><th class="num">Beat S&amp;P</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small muted">Recalculated with every update. One year is a short test and a few big trades can swing it, so check how it holds over time.</p></section>`;
+}
+
 const STORE = 'mk:scorecard:v1';
 const load = () => {
   try {
@@ -154,6 +183,7 @@ export async function renderScorecard(app, api, { hero, tabs }) {
   const years = d.years || 3;
   app.innerHTML = `${hero}<div class="meta-line">Updated ${esc(new Date(d.updated).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))} · Buys from the last ${years} years</div></section>${tabs}
     ${HOW}
+    ${checkHtml(d.check)}
     <div class="ev-bar tr-bar">
       <label class="tr-search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="scQ" type="search" placeholder="Member or ticker held" value="${esc(st.q)}" autocomplete="off" aria-label="Search members" /></label>
       <div class="ev-seg" role="group" data-k="win">${[['3y', `${years} years`], ['1y', '12 months']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.win === v}">${l}</button>`).join('')}</div>

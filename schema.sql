@@ -118,7 +118,8 @@ CREATE TABLE IF NOT EXISTS congress_tx (
   px_in REAL, px_out REAL, pxd_in REAL, pxd_out REAL,
   spy_in REAL, spy_out REAL, spyd_in REAL, spyd_out REAL,
   is_open INTEGER NOT NULL DEFAULT 0,
-  sameday INTEGER NOT NULL DEFAULT 0 -- the sale that closed it was disclosed the same day as the buy
+  sameday INTEGER NOT NULL DEFAULT 0, -- the sale that closed it was disclosed the same day as the buy
+  exit_filed TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ctx_ticker ON congress_tx(ticker, priced);
 CREATE INDEX IF NOT EXISTS idx_ctx_member ON congress_tx(type, tx_date, mkey);

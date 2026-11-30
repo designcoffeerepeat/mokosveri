@@ -79,3 +79,8 @@
   .sc-detail { position: sticky; left: 0; max-width: calc(100vw - 72px); }
   .sc-detail .gp-sub { display: block; overflow-x: auto; width: 100%; }
 }
+.sc-check { margin: 0 0 14px; padding: 14px 16px; display: grid; gap: 8px; }
+.sc-check h3 { margin: 0; font-size: 15px; }
+.sc-check p { margin: 0; }
+.sc-verdict { font-weight: 600; font-size: 14px; }
+.sc-check .gp-sub { margin: 0; width: 100%; }

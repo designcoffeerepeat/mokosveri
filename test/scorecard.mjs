@@ -4,8 +4,8 @@
 // Run: node test/scorecard.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard } from '../src/congressboard.js';
-import { filterMembers, sortMembers, tableHtml, freshState, coverageNote, pctFmt } from '../public/scorecard.js';
+import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation } from '../src/congressboard.js';
+import { filterMembers, sortMembers, tableHtml, freshState, coverageNote, pctFmt, verdict, checkHtml } from '../public/scorecard.js';
 
 for (const f of ['src/congressboard.js', 'public/scorecard.js', 'migrations/0006_congress_scorecard.sql', 'public/trades.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
 
@@ -82,6 +82,24 @@ assert.ok(html.includes('5/5') && html.includes('Too few trades') && html.includ
 assert.equal(pctFmt(12.345), '+12.3%');
 assert.ok(coverageNote({ coverage: { trades: 1200, members: 80, oldest: '2023-12-01', backfillDone: false, backfilledTo: '2025-01-01', waiting: 30 } }).includes('still being loaded'));
 assert.ok(!tableHtml(list, st({})).includes('—'));
+
+// ---------- out of sample check ----------
+const prior = new Map([['a', { score: 5 }], ['b', { score: 4 }], ['c', { score: 1 }]]);
+const later = new Map([
+  ['a', { buys: 20, invested: 100, gain: 30, spy: 10, hits: 15 }],
+  ['b', { buys: 20, invested: 100, gain: 10, spy: 10, hits: 8 }],
+  ['c', { buys: 40, invested: 200, gain: 0, spy: 20, hits: 10 }],
+  ['new', { buys: 5, invested: 50, gain: 5, spy: 5, hits: 2 }],
+]);
+const vb = Object.fromEntries(bucketValidation(prior, later).map((b) => [b.key, b]));
+assert.deepEqual([vb.high.members, vb.high.buys, vb.high.ret, vb.high.spy, vb.high.excess, vb.high.hitRate], [2, 40, 20, 10, 10, 57]);
+assert.deepEqual([vb.low.members, vb.low.excess, vb.mid.members], [1, -10, 0]);
+assert.equal(vb.all.members, 4, 'members without an earlier score still count in the baseline');
+assert.equal(verdict({ buckets: Object.values(vb) }).ok, true);
+assert.equal(verdict({ buckets: [{ ...vb.high, excess: -12 }, vb.low] }).ok, false);
+assert.equal(verdict({ buckets: [{ ...vb.high, buys: 5 }, vb.low] }).ok, null, 'too few later buys');
+assert.ok(checkHtml({ cutoff: '2025-11-30', scoredThen: 3, buckets: Object.values(vb) }).includes('held up'));
+assert.ok(!checkHtml({ cutoff: '2025-11-30', scoredThen: 3, buckets: Object.values(vb) }).includes('—'));
 
 // ---------- full run against an in-memory D1 ----------
 let sqlite = null;
@@ -165,6 +183,9 @@ if (!sqlite) {
   assert.equal(smart.y3.spyD, 0, 'flat S&P');
   assert.ok(smart.y3.openValue > 300000 && smart.holdings[0].ticker === 'AAA');
   assert.equal(b.coverage.backfillDone, true);
+  assert.equal(b.check.buckets.length, 4);
+  assert.ok(b.check.buckets.find((x) => x.key === 'all').buys > 0, 'later buys counted in the check');
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM congress_tx WHERE type = 'sell' OR is_open = 1 OR exit_filed IS NOT NULL").get().n === trades.length, 'closed buys keep their exit date');
   assert.equal(b.coverage.waiting, 0);
 
   // A second run writes nothing new: unchanged prices are not rewritten.
