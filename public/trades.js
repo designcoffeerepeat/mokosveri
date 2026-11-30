@@ -23,6 +23,7 @@ export const TABS = {
   insiders: 'Insider buys by company',
   purchases: 'Insider buys by person',
   congress: 'Congress trades by member',
+  scorecard: 'Congress scorecard',
 };
 
 // ---------- grouping ----------
@@ -307,6 +308,12 @@ export async function renderTrades(app, api) {
   const tab = tabFromHash(location.hash);
   document.title = 'Insider and Congress trades · Mokosveri';
   const hero = `<section class="hero"><h1>Insider and Congress trades</h1><p>Every open market insider purchase made with the insider's own cash (SEC Form 4, code P, at a real price; grants, bonuses, option exercises and RSU conversions are left out) and every Congress trade disclosed under the STOCK Act in the window, one row per company, insider or member. Tap a row to see its trades, a ticker to open its breakdown, or a column to sort.</p>`;
+  if (tab === 'scorecard') {
+    // Its own data (/api/congress/board); the tab counts are left off here.
+    const tabs = `<nav class="tr-tabs" aria-label="Trade lists">${Object.entries(TABS).map(([k, l]) => `<a href="#/trades/${k}"${k === tab ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav>`;
+    const sc = await import('/scorecard.js');
+    return sc.renderScorecard(app, api, { hero: hero.replace(/<p>[\s\S]*<\/p>/, '<p>Which members of Congress can you actually copy? Each member\'s disclosed buys are scored as if made on the trade date and again on the disclosure date, the first day anyone could follow them, against the S&amp;P 500 over the same dates. Tap a member for the reasons behind their score.</p>'), tabs });
+  }
   app.innerHTML = `${hero}</section><div class="loading"><div class="spinner"></div>Loading every insider purchase and Congress trade…</div>`;
   let d;
   try {
@@ -325,7 +332,7 @@ export async function renderTrades(app, api) {
   const total = viewGroups(tab, d, freshState(tab)).length;
 
   app.innerHTML = `${hero}<div class="meta-line">Updated ${esc(new Date(d.updated).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))} · ${span}</div></section>
-    <nav class="tr-tabs" aria-label="Trade lists">${Object.entries(TABS).map(([k, l]) => `<a href="#/trades/${k}"${k === tab ? ' aria-current="page"' : ''}>${esc(l)} <span class="tr-n">${counts[k]}</span></a>`).join('')}</nav>
+    <nav class="tr-tabs" aria-label="Trade lists">${Object.entries(TABS).map(([k, l]) => `<a href="#/trades/${k}"${k === tab ? ' aria-current="page"' : ''}>${esc(l)}${counts[k] != null ? ` <span class="tr-n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>
     <div class="ev-bar tr-bar">${controls(tab, st)}</div>
     <div class="tr-count small muted" id="trCount"></div>
     <div class="card tbl-wrap" id="trTable"></div>

@@ -19,6 +19,7 @@ To connect it (one time, in the Cloudflare dashboard): Workers & Pages, open `mo
 **Scheduled jobs.** Cron Triggers in `wrangler.toml` run the Worker's `scheduled()` handler; they are deployed with the Worker, so nothing else needs setting up.
 
 - `*/10 * * * *`: Form 4 insider ingest (every 10 min), buzz list (every 30 min), ticker table and cleanup (daily).
+- `4,19,34,49 * * * *`: Congress scorecard (new trades, a slice of prices, then the scores).
 - `5 10,11,16,17,22,23 * * 1-5`: market events refresh at 6:05 AM, 12:05 PM and 6:05 PM New York time on weekdays (the UTC list covers daylight and standard time; the code skips the off hour). Pulls the live calendars into the D1 cache so `/api/events` loads full on the first visit.
 
 Last run of each job: `/api/status`. Run one by hand (needs the `ADMIN_TOKEN` secret): `POST /api/admin/{ingest|buzz|daily|events}` with header `x-admin-token`. Cron runs are also listed in the dashboard under the Worker's Settings, Trigger events, and in its logs.
@@ -53,6 +54,11 @@ Each stock page has six AI lenses (stress test my thesis, margin trends, earning
 
 ## Watchlist columns
 Each watchlist picks its own columns with the Columns button (saved per list in `watchlists.columns`, migration 0005). The catalog, groups and defaults live in `public/wlcols.js`, shared by the page and the Worker. Price, returns, YTD, RSI, moving average gaps and the 52 week range come from the 1 year chart; P/E, forward P/E, P/B, market cap, analyst rating, EPS, next earnings date, dividend yield, ex-dividend date and volume come from one batched Yahoo quote call (`src/sources/quotestats.js`, cached 30 minutes, only fetched when one of those columns is shown); beta is worked out from a year of daily returns against SPY.
+
+## Congress scorecard
+The Congress scorecard tab (#/trades/scorecard, API /api/congress/board) asks whether a member's trades can still be copied once they are disclosed. Every disclosed buy from the last 3 years is priced two ways: at the close on the trade date (total return) and at the close on the disclosure date (delay-adjusted return), each held until the member's next disclosed sale of that stock or today, weighted by the middle of the reported dollar range, and the same cash flows are run through SPY. The gap between the two drives a 1 to 5 copyability score (rules in `copyScore` in `src/congressboard.js`), capped for members who disclose buys and sales together and lowered for late filers. Filters: beats the S&P after the delay, estimated holdings of $1M or more, score 4 or 5.
+
+Trades come from the Capitol Trades feed and are backfilled into D1 (`congress_tx`, migration 0006) a few pages per run; prices are Yahoo daily closes (`congress_px`). The `cboard` job runs every 15 minutes on its own cron (`4,19,34,49 * * * *`) and from scorecard visits when late, so the first members show up within the hour and the full 3 years fill in over a day or so. Run it by hand with `POST /api/admin/cboard`.
 
 ## Under the radar
 The Under the radar page (#/radar, API /api/radar) ranks small and mid caps that look ready to break out. Candidates come from open market insider buys (30 days), congressional buys (45 days), Reddit names whose mentions are climbing from a low base (the 15 most mentioned are skipped) and StockTwits trending. A batched Yahoo quote keeps stocks from $30M to $15B market cap, priced over $1, trading at least $250K a day. Anything up 20% or more over 1 or 3 months (or 15% in a week) is dropped and listed separately. Each pick gets a 0 to 99 breakout score (insider size and clustering, Congress, buzz, chart setup: coil, volatility squeeze, accumulation, distance to the 60 day high, plus headline tone), a buy trigger, a target and the level where the setup fails. Rules and weights live in `src/radar.js` (`LIMITS` and the `*Points` functions). The board is cached in D1 for 45 minutes and served stale for up to 12 hours while it rebuilds.
