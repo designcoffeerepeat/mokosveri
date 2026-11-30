@@ -12,6 +12,8 @@ const { default: worker, EVENTS_CRON, nyHour, cronJobsAt } = await import('../sr
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T15:00:00Z')), ['breakout']);
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T14:00:00Z')), ['botrack']);
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T15:10:00Z')), ['ingest', 'buzz', 'daily']);
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:10:00Z')), ['radar'], 'Under the radar every other hour');
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:20:00Z')), ['ingest', 'buzz', 'daily']);
 assert.ok(crons.includes(EVENTS_CRON), 'events cron is listed in wrangler.toml');
 assert.ok(crons.length <= 5, 'Workers Free allows 5 crons per account');
 

@@ -293,7 +293,8 @@ export function reliability({ parts, tech, hist, daysOnList = 1 }) {
   else add(false, `No volume confirmation yet${rv != null ? ` (${rv.toFixed(1)}x normal)` : ''}`, -1);
   // 3. Relative strength against the S&P 500.
   const rs = tech.relStrength3m;
-  if (rs != null) add(rs > 0, `${rs > 0 ? 'Beating' : 'Lagging'} the S&P 500 by ${Math.abs(rs).toFixed(1)} points over 3 months`, rs > 0 ? 1 : -1);
+  if (rs != null && Math.abs(rs) < 1) add(null, 'Moving in line with the S&P 500 over 3 months', 0);
+  else if (rs != null) add(rs > 0, `${rs > 0 ? 'Beating' : 'Lagging'} the S&P 500 by ${Math.abs(rs).toFixed(1)} points over 3 months`, rs > 0 ? 1 : -1);
   // 4. Trend.
   if (tech.sma50 && tech.sma200) {
     if (tech.price > tech.sma50 && tech.price > tech.sma200) add(true, 'Above its 50 and 200 day averages', 1);

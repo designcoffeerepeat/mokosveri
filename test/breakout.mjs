@@ -229,6 +229,7 @@ if (sqlite) {
   const { openSpells, logPicks, evalPicks, trackSummary } = await import('../src/botrack.js');
   const db = new sqlite.DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0007_breakout_picks.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0008_pick_lists.sql', import.meta.url), 'utf8'));
   db.exec('CREATE TABLE cache (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)');
   const stmt = (sql) => {
     let args = [];

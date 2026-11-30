@@ -1,5 +1,6 @@
-// Breakout watch track record. Every build logs its picks to D1 (table
-// breakout_picks, migration 0007) as "spells": a spell opens the day a stock
+// Track record for the pick lists (Breakout watch on the home page, and Under
+// the radar). Every build logs its picks to D1 (table breakout_picks,
+// migrations 0007 and 0008, one `list` per page) as "spells": a spell opens the day a stock
 // first makes the list and stays open while it keeps reappearing. Each spell is
 // scored later on what the stock did 5 and 20 trading days after it was first
 // picked, against SPY over the same days, and whether it actually closed above
@@ -20,10 +21,10 @@ const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5)
 const isWeekday = (day) => ![0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
 
 // Open spells (stocks on the list recently), keyed by ticker.
-export async function openSpells(env, today = nyDay()) {
+export async function openSpells(env, today = nyDay(), list = 'breakout') {
   if (!env.DB) return new Map();
   try {
-    const { results } = await env.DB.prepare('SELECT id, ticker, first_day, last_day, days_seen, entry_px, entry_spy FROM breakout_picks WHERE last_day >= ? ORDER BY id DESC').bind(addDays(today, -SPELL_GAP_DAYS)).all();
+    const { results } = await env.DB.prepare('SELECT id, ticker, first_day, last_day, days_seen, entry_px, entry_spy FROM breakout_picks WHERE list = ? AND last_day >= ? ORDER BY id DESC').bind(list, addDays(today, -SPELL_GAP_DAYS)).all();
     const m = new Map();
     for (const r of results || []) if (!m.has(r.ticker)) m.set(r.ticker, r);
     return m;
@@ -33,7 +34,7 @@ export async function openSpells(env, today = nyDay()) {
 }
 
 // Record this build's picks: extend a stock's open spell or start a new one.
-export async function logPicks(env, picks, spyPx, spells, today = nyDay()) {
+export async function logPicks(env, picks, spyPx, spells, today = nyDay(), list = 'breakout') {
   if (!env.DB || !picks.length) return;
   const stmts = [];
   for (const p of picks) {
@@ -43,8 +44,8 @@ export async function logPicks(env, picks, spyPx, spells, today = nyDay()) {
       stmts.push(env.DB.prepare('UPDATE breakout_picks SET last_day = ?, days_seen = days_seen + ? WHERE id = ?').bind(today, isWeekday(today) ? 1 : 0, s.id));
     } else {
       stmts.push(
-        env.DB.prepare('INSERT INTO breakout_picks (ticker, first_day, last_day, days_seen, entry_px, entry_spy, trigger_px, score, grade) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)').bind(
-          p.ticker, today, today, p.price, spyPx ?? null, p.trigger ?? null, p.score ?? null, (p.reliability && p.reliability.grade) || null,
+        env.DB.prepare('INSERT INTO breakout_picks (list, ticker, first_day, last_day, days_seen, entry_px, entry_spy, trigger_px, score, grade) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)').bind(
+          list, p.ticker, today, today, p.price, spyPx ?? null, p.trigger ?? null, p.score ?? null, (p.reliability && p.reliability.grade) || null,
         ),
       );
     }
@@ -149,8 +150,8 @@ export function summarize(rows, today = nyDay()) {
   };
 }
 
-export async function trackSummary(env) {
+export async function trackSummary(env, list = 'breakout') {
   if (!env.DB) return summarize([]);
-  const { results } = await env.DB.prepare('SELECT ticker, first_day, last_day, grade, r5, s5, r20, s20, broke, done FROM breakout_picks ORDER BY id DESC LIMIT 3000').all();
+  const { results } = await env.DB.prepare('SELECT ticker, first_day, last_day, grade, r5, s5, r20, s20, broke, done FROM breakout_picks WHERE list = ? ORDER BY id DESC LIMIT 3000').bind(list).all();
   return { ...summarize(results || []), updated: new Date().toISOString() };
 }

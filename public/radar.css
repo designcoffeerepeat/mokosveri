@@ -53,3 +53,10 @@
   .rd-tbl .hide-sm { display: none; }
   .rd-nm { max-width: 120px; }
 }
+
+/* Reliability grade, size filter (grade, evidence and track record styles live in breakout.css) */
+.rd-head .bo-grade { margin-left: auto; }
+.rd-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.rd-filter .chip { cursor: pointer; font: inherit; font-size: 12.5px; padding: 4px 10px; }
+.rd-filter .chip.on { border-color: var(--up); color: var(--up); background: var(--up-soft); }
+.rd-count { margin: -4px 0 12px; max-width: 760px; }
