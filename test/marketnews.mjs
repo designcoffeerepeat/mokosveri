@@ -4,7 +4,8 @@
 // Run: node test/marketnews.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { themesOf, tickersIn, mergeHeadlines, pickSocial, mentionSpikes, themeTally, buildMarketNews, FEEDS } from '../src/marketnews.js';
+import { themesOf, tickersIn, mergeHeadlines, pickSocial, mentionSpikes, themeTally, buildMarketNews, FEEDS, parseBing, bingLink, parseRedditAtom } from '../src/marketnews.js';
+import { decode } from '../src/sources/news.js';
 import { marketNewsHtml, weekDays, weekCatalysts, catalystsHtml, itemHtml } from '../public/marketnews.js';
 
 for (const f of ['src/marketnews.js', 'public/marketnews.js', 'public/marketnews.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
@@ -103,7 +104,7 @@ globalThis.fetch = async (url) => {
   if (u.includes('strategist')) return ok(rss([['Goldman strategists raise S&amp;P 500 year-end target - Bloomberg', 20, 'Bloomberg']]));
   if (u.includes('news.google.com')) return ok(rss([['Stocks rise as Fed rate cut bets build - AP News', 2, 'AP News']]));
   if (u.includes('cnbc.com')) return ok(rss([['Stocks rise as Fed rate cut bets build', 1.5]]));
-  if (u.includes('dowjones') || u.includes('yahoo.com/news')) return ok(rss([['Oil prices slide as OPEC talks drag', 4]]));
+  if (u.includes('dowjones') || u.includes('yahoo.com/news')) return ok(rss([['Oil prices slide as OPEC talks drag', 4], ['This payment stock is a buy, UBS says', 5]]));
   if (u.includes('streams/trending')) return ok({ messages: [{ id: 5, body: 'Market looks strong into the jobs report Friday $SPY', created_at: hAgo(1), user: { username: 'trader1', followers: 5000 }, likes: { total: 12 }, symbols: [{ symbol: 'SPY' }], entities: { sentiment: { basic: 'Bullish' } } }] }, 'application/json');
   if (u.includes('trending/symbols')) return ok({ symbols: [{ symbol: 'NVDA', title: 'NVIDIA' }, { symbol: 'BTC.X', title: 'Bitcoin' }] }, 'application/json');
   if (u.includes('reddit.com/r/wallstreetbets')) return ok({ data: { children: [{ data: { title: 'Powell speaks Wednesday, positioning for a big move in QQQ', score: 2500, num_comments: 800, permalink: '/r/wallstreetbets/comments/abc/x/', created_utc: (NOW - 3 * 36e5) / 1000 } }] } }, 'application/json');
@@ -120,6 +121,7 @@ const rise = d.news.find((n) => /Fed rate cut bets/.test(n.title));
 assert.ok(rise && rise.sources >= 2, 'AP and CNBC copies fold into one story');
 assert.ok(d.news.some((n) => n.publisher === 'Reuters' && !/ - Reuters$/.test(n.title)), 'publisher split from the Google title');
 assert.equal(d.analyst[0].tickers[0], 'NVDA');
+assert.ok(d.analyst.some((a) => /UBS says/.test(a.title)) && !d.news.some((n) => /UBS says/.test(n.title)), 'analyst calls in the news feeds move to the analyst column');
 assert.ok(d.analyst.some((a) => /S&P 500 year-end/.test(a.title)), 'entities decoded');
 assert.equal(d.social.length, 2);
 assert.ok(d.social.some((s) => s.platform === 'Reddit r/wallstreetbets' && s.link.startsWith('https://www.reddit.com/')));
@@ -127,6 +129,16 @@ assert.deepEqual(d.trending.map((t) => t.ticker), ['NVDA']);
 assert.equal(d.spikes[0].ticker, 'GME');
 assert.ok(d.brief && !d.brief.includes('—'), 'AI brief has no em dash');
 assert.equal(FEEDS.length, 10);
+
+// Entities, Bing and Reddit Atom parsing
+assert.equal(decode('This biotech&amp;#x2019;s stock isn&#39;t &quot;done&quot;'), 'This biotech\u2019s stock isn\'t "done"');
+assert.equal(bingLink('http://www.bing.com/news/apiclick.aspx?ref=FexRss&url=https%3a%2f%2fwww.reuters.com%2fmarkets%2fx&c=1'), 'https://www.reuters.com/markets/x');
+const bi = parseBing('<rss><channel><item><title>Stocks climb as yields ease</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fwww.reuters.com%2fa</link><pubDate>Mon, 30 Nov 2026 14:00:00 GMT</pubDate><News:Source>Reuters</News:Source></item></channel></rss>');
+assert.deepEqual(bi[0], { title: 'Stocks climb as yields ease', link: 'https://www.reuters.com/a', time: '2026-11-30T14:00:00.000Z', source: 'Reuters' });
+const atom = parseRedditAtom('<feed><entry><author><name>/u/x</name></author><link href="https://www.reddit.com/r/stocks/comments/1/fed_week/" /><updated>2026-11-30T13:00:00+00:00</updated><title>Fed week: what to watch &amp;amp; why</title></entry><entry><link href="https://evil.example/x"/><title>spam</title></entry></feed>', 'stocks');
+assert.equal(atom.length, 1);
+assert.equal(atom[0].title, 'Fed week: what to watch & why');
+assert.equal(atom[0].platform, 'Reddit r/stocks');
 
 // HTML
 const html = marketNewsHtml(d, week, NOW);

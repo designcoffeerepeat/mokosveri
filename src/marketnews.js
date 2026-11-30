@@ -12,7 +12,7 @@
 // market moving the theme is, how new the story is and how many outlets
 // carry it.
 import { getJSON, getText, BROWSER_UA, settle, withBudget } from './util.js';
-import { parseRss, lexiconTone } from './sources/news.js';
+import { parseRss, lexiconTone, decode } from './sources/news.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
 
 export const NEWS_KEY = 'mnews:v1';
@@ -20,19 +20,22 @@ export const FRESH_MS = 15 * 60e3;
 export const STALE_MS = 12 * 3600e3;
 const H = { 'User-Agent': BROWSER_UA };
 const gn = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+const bing = (q) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=en-US&cc=US`;
 
-// kind: news | analyst. `pub` overrides the publisher Google appends to titles.
+// kind: news | analyst. `pub` names the publisher for single outlet feeds.
+// Search feeds (q) try Google News first and Bing News when Google refuses,
+// which it often does for cloud servers.
 export const FEEDS = [
-  { id: 'reuters', kind: 'news', label: 'Reuters', url: gn('site:reuters.com (stocks OR markets OR Fed OR economy OR earnings) when:1d') },
-  { id: 'bloomberg', kind: 'news', label: 'Bloomberg', url: gn('site:bloomberg.com (stocks OR markets OR Fed OR economy) when:1d') },
-  { id: 'apwsj', kind: 'news', label: 'AP and WSJ', url: gn('(site:apnews.com OR site:wsj.com) (stocks OR "Wall Street" OR Fed OR economy) when:1d') },
-  { id: 'gnmarkets', kind: 'news', label: 'Google News', url: gn('("stock market" OR "Wall Street" OR "S&P 500" OR Nasdaq OR "Dow Jones") when:1d') },
+  { id: 'reuters', kind: 'news', label: 'Reuters', q: 'site:reuters.com (stocks OR markets OR Fed OR economy OR earnings)', when: '1d' },
+  { id: 'bloomberg', kind: 'news', label: 'Bloomberg', q: 'site:bloomberg.com (stocks OR markets OR Fed OR economy)', when: '1d' },
+  { id: 'apwsj', kind: 'news', label: 'AP and WSJ', q: '(site:apnews.com OR site:wsj.com) (stocks OR "Wall Street" OR Fed OR economy)', when: '1d' },
   { id: 'cnbc', kind: 'news', label: 'CNBC', pub: 'CNBC', url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114' },
   { id: 'cnbcecon', kind: 'news', label: 'CNBC Economy', pub: 'CNBC', url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258' },
   { id: 'marketwatch', kind: 'news', label: 'MarketWatch', pub: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' },
-  { id: 'yahoo', kind: 'news', label: 'Yahoo Finance', pub: 'Yahoo Finance', url: 'https://finance.yahoo.com/news/rssindex' },
-  { id: 'ratings', kind: 'analyst', label: 'Rating changes', url: gn('(upgrades OR downgrades OR "price target" OR "initiates coverage" OR "upgraded to" OR "downgraded to") stock when:2d') },
-  { id: 'strategists', kind: 'analyst', label: 'Strategist outlooks', url: gn('(strategist OR strategists OR "S&P 500 target" OR "market outlook" OR "year-end target") (Goldman OR "Morgan Stanley" OR JPMorgan OR "Bank of America" OR Citi OR UBS OR "Wells Fargo" OR Barclays OR Deutsche) when:4d') },
+  { id: 'mwpulse', kind: 'news', label: 'MarketWatch Pulse', pub: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_marketpulse' },
+  { id: 'yahoo', kind: 'news', label: 'Yahoo Finance', pub: 'Yahoo Finance', url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC,%5EDJI,%5EIXIC,SPY,QQQ&region=US&lang=en-US' },
+  { id: 'ratings', kind: 'analyst', label: 'Rating changes', q: '(upgrades OR downgrades OR "price target" OR "initiates coverage") stock', when: '2d' },
+  { id: 'strategists', kind: 'analyst', label: 'Strategist outlooks', q: '(strategist OR "S&P 500 target" OR "market outlook") (Goldman OR "Morgan Stanley" OR JPMorgan OR "Bank of America" OR Citi OR UBS)', when: '4d' },
 ];
 
 // Market themes, strongest first. weight is how much a story on the theme
@@ -51,11 +54,13 @@ export const THEMES = [
   ['fiscal', 'Washington', 2, /\b(congress|shutdown|debt ceiling|white house|trump|treasury secretary|budget|tax bill|supreme court)\b/i],
   ['deals', 'Deals', 1, /\b(merger|acquisition|acquire[sd]?|buyout|takeover|ipo|deal to buy)\b/i],
   ['crypto', 'Crypto', 1, /\b(bitcoin|crypto|ether(eum)?|stablecoin)\b/i],
-  ['analyst', 'Analyst call', 1, /\b(upgrades?|downgrades?|upgraded|downgraded|price target|initiates?|overweight|underweight|outperform|underperform|strategists?)\b/i],
+  ['analyst', 'Analyst call', 1, /\b(upgrades?|downgrades?|upgraded|downgraded|price target|initiates?|overweight|underweight|outperform|underperform|strategists?|analysts?|top picks?|buy rating|sell rating|(buy|sell) it now|is a (buy|sell)|(buy|sell)-rated)\b/i],
 ];
-const MARKET = /\b(stocks?|wall street|s&p|nasdaq|dow|markets?|futures|equities|investors|traders|selloff|sell-off|rally)\b/i;
+const MARKET = /\b(stocks|stock market|wall street|s&p 500|s&p|nasdaq|dow|futures|equities|selloff|sell-off|bull market|bear market|correction)\b/i;
 // Lifestyle and personal finance stories that the general feeds mix in.
 const NOISE = /\b(mortgage rates today|best (credit cards?|savings|cd rates)|horoscope|recipe|deals? of the day|black friday deals|cyber monday deals|coupon|gift guide|celebrity|nfl|nba|mlb)\b/i;
+
+const ANALYST = THEMES.find(([id]) => id === 'analyst')[3];
 
 export function themesOf(title) {
   return THEMES.filter(([, , , re]) => re.test(title)).map(([id]) => id);
@@ -93,7 +98,7 @@ function overlap(a, b) {
 export function rankScore(item, now = Date.now()) {
   const tw = THEMES.filter(([id]) => item.themes.includes(id)).reduce((s, [, , w]) => Math.max(s, w), 0);
   const ageH = item.time ? Math.max(0, (now - Date.parse(item.time)) / 36e5) : 24;
-  return +(tw + (MARKET.test(item.title) ? 1 : 0) + Math.min(3, (item.sources || 1) - 1) * 0.8 - ageH / 8).toFixed(2);
+  return +(tw + (MARKET.test(item.title) ? 2 : 0) + Math.min(3, (item.sources || 1) - 1) * 0.8 - ageH / 8).toFixed(2);
 }
 
 // Merge headlines from every feed: drop noise and old stories, fold copies of
@@ -126,14 +131,42 @@ export function mergeHeadlines(lists, { now = Date.now(), maxAgeH = 48, kind = '
   return out.sort((a, b) => b.score - a.score || (b.time || '').localeCompare(a.time || ''));
 }
 
+// Bing wraps links in a click tracker; the real address is in its url= parameter.
+export function bingLink(link) {
+  try {
+    const u = new URL(link);
+    return u.searchParams.get('url') || link;
+  } catch {
+    return link;
+  }
+}
+
+export function parseBing(xml) {
+  return [...String(xml).matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((m) => {
+    const b = m[1];
+    const get = (t) => decode((b.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'i')) || [])[1]);
+    const pub = get('pubDate');
+    return { title: get('title'), link: bingLink(get('link')), time: pub && isFinite(Date.parse(pub)) ? new Date(pub).toISOString() : null, source: get('News:Source') };
+  });
+}
+
 async function readFeed(f) {
-  const xml = await getText(f.url, { headers: H }, 8000);
-  return parseRss(xml)
-    .slice(0, 40)
-    .map((i) => {
-      const s = f.pub ? { title: i.title, publisher: f.pub } : splitPublisher(i.title, i.source);
-      return { title: s.title, publisher: s.publisher || f.label, link: i.link, time: i.time, via: f.label };
-    });
+  if (f.url) {
+    const xml = await getText(f.url, { headers: H }, 8000);
+    return parseRss(xml)
+      .slice(0, 40)
+      .map((i) => ({ title: i.title, publisher: f.pub, link: i.link, time: i.time, via: f.label }));
+  }
+  let items;
+  let via = 'Google News';
+  try {
+    items = parseRss(await getText(gn(`${f.q} when:${f.when}`), { headers: H }, 6000)).map((i) => ({ ...i, ...splitPublisher(i.title, i.source) }));
+    if (!items.length) throw new Error('empty');
+  } catch {
+    via = 'Bing News';
+    items = parseBing(await getText(bing(f.q), { headers: H }, 6000)).map((i) => ({ ...i, publisher: i.source }));
+  }
+  return items.slice(0, 40).map((i) => ({ title: i.title, publisher: i.publisher || f.label, link: i.link, time: i.time, via }));
 }
 
 // ---------- social ----------
@@ -142,7 +175,7 @@ async function stocktwitsStream() {
   return (d.messages || []).map((m) => ({
     kind: 'social',
     platform: 'StockTwits',
-    title: String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+    title: decode(m.body).slice(0, 240),
     user: m.user && m.user.username,
     followers: (m.user && m.user.followers) || 0,
     likes: (m.likes && m.likes.total) || 0,
@@ -153,22 +186,47 @@ async function stocktwitsStream() {
   }));
 }
 
+// Reddit refuses many cloud servers, so try its JSON on two hosts, then its
+// Atom feed (no vote counts there).
 async function redditTop(sub) {
-  const d = await getJSON(`https://old.reddit.com/r/${sub}/top.json?t=day&limit=25`, { headers: { 'User-Agent': 'web:mokosveri-research:v1 (market news)', Accept: 'application/json' } }, 7000);
-  return ((d.data && d.data.children) || [])
-    .map((c) => c.data || {})
-    .filter((p) => !p.stickied && !p.over_18 && p.title)
-    .map((p) => ({
-      kind: 'social',
-      platform: `Reddit r/${sub}`,
-      title: String(p.title).slice(0, 240),
-      likes: p.score || 0,
-      comments: p.num_comments || 0,
-      flair: p.link_flair_text || null,
-      tickers: tickersIn(p.title),
-      time: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : null,
-      link: `https://www.reddit.com${p.permalink}`,
-    }));
+  const H2 = { 'User-Agent': 'web:mokosveri-research:v1 (market news)', Accept: 'application/json' };
+  let d = null;
+  for (const host of ['www.reddit.com', 'old.reddit.com']) {
+    const r = await settle(getJSON(`https://${host}/r/${sub}/top.json?t=day&limit=25`, { headers: H2 }, 6000));
+    if (r.ok) {
+      d = r.value;
+      break;
+    }
+  }
+  if (d) {
+    return ((d.data && d.data.children) || [])
+      .map((c) => c.data || {})
+      .filter((p) => !p.stickied && !p.over_18 && p.title)
+      .map((p) => ({
+        kind: 'social',
+        platform: `Reddit r/${sub}`,
+        title: decode(p.title).slice(0, 240),
+        likes: p.score || 0,
+        comments: p.num_comments || 0,
+        tickers: tickersIn(p.title),
+        time: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : null,
+        link: `https://www.reddit.com${p.permalink}`,
+      }));
+  }
+  const xml = await getText(`https://www.reddit.com/r/${sub}/top/.rss?t=day&limit=25`, { headers: { ...H2, Accept: 'application/atom+xml' } }, 6000);
+  return parseRedditAtom(xml, sub);
+}
+
+export function parseRedditAtom(xml, sub) {
+  return [...String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/gi)]
+    .map((m) => {
+      const b = m[1];
+      const title = decode((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+      const link = (b.match(/<link[^>]*href="([^"]+)"/i) || [])[1] || '';
+      const t = (b.match(/<(?:published|updated)>([^<]+)</i) || [])[1];
+      return { kind: 'social', platform: `Reddit r/${sub}`, title: title.slice(0, 240), likes: 0, tickers: tickersIn(title), time: t && isFinite(Date.parse(t)) ? new Date(t).toISOString() : null, link: decode(link) };
+    })
+    .filter((p) => p.title && /^https:\/\/(www\.|old\.)?reddit\.com\//.test(p.link));
 }
 
 // Social posts worth showing: people with reach or posts with traction,
@@ -196,7 +254,7 @@ export function pickSocial(posts, now = Date.now()) {
 export function mentionSpikes(ape, n = 8) {
   return (ape || [])
     .filter((r) => r.mentions >= 15 && r.mentions24hAgo >= 0)
-    .map((r) => ({ ticker: r.ticker, name: r.name, mentions: r.mentions, before: r.mentions24hAgo, change: r.mentions24hAgo ? Math.round(((r.mentions - r.mentions24hAgo) / r.mentions24hAgo) * 100) : null }))
+    .map((r) => ({ ticker: r.ticker, name: decode(r.name), mentions: r.mentions, before: r.mentions24hAgo, change: r.mentions24hAgo ? Math.round(((r.mentions - r.mentions24hAgo) / r.mentions24hAgo) * 100) : null }))
     .sort((a, b) => b.mentions - b.before - (a.mentions - a.before))
     .slice(0, n);
 }
@@ -239,17 +297,23 @@ export async function buildMarketNews(env, opts = {}) {
   FEEDS.forEach((f, i) => (feeds[f.id] = results[i].ok ? { ok: true, label: f.label, count: results[i].value.length } : { ok: false, label: f.label, note: results[i].error }));
   const of = (kind) => FEEDS.map((f, i) => (f.kind === kind && results[i].ok ? results[i].value : [])).filter((l) => l.length);
 
-  const news = mergeHeadlines(of('news'), { now, maxAgeH: 36, kind: 'news' })
+  // Analyst calls in the general news feeds go to the analyst column.
+  const isCall = (n) => ANALYST.test(n.title);
+  const newsLists = of('news');
+  const news = mergeHeadlines(newsLists.map((l) => l.filter((n) => !isCall(n))), { now, maxAgeH: 36, kind: 'news' })
     .filter((n) => n.themes.length || MARKET.test(n.title))
     .slice(0, 30);
-  const analyst = mergeHeadlines(of('analyst'), { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
+  const analyst = mergeHeadlines([...of('analyst'), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
 
   const [st, wsb, stocks, ape, trend] = await Promise.all([settle(stocktwitsStream()), settle(redditTop('wallstreetbets')), settle(redditTop('stocks')), settle(apeWisdom(env)), settle(stocktwitsTrending(env))]);
   feeds.stocktwits = st.ok ? { ok: true, label: 'StockTwits', count: st.value.length } : { ok: false, label: 'StockTwits', note: st.error };
   feeds.wsb = wsb.ok ? { ok: true, label: 'r/wallstreetbets', count: wsb.value.length } : { ok: false, label: 'r/wallstreetbets', note: wsb.error };
   feeds.rstocks = stocks.ok ? { ok: true, label: 'r/stocks', count: stocks.value.length } : { ok: false, label: 'r/stocks', note: stocks.error };
   feeds.apewisdom = ape.ok ? { ok: true, label: 'ApeWisdom' } : { ok: false, label: 'ApeWisdom', note: ape.error };
-  const social = pickSocial([...(st.ok ? st.value : []), ...(wsb.ok ? wsb.value : []), ...(stocks.ok ? stocks.value : [])], now).slice(0, 20);
+  // StockTwits' trending stream is mostly small accounts: keep posts from
+  // people with a following or posts that drew likes, at most 8.
+  const twits = st.ok ? st.value.filter((m) => m.followers >= 1000 || m.likes >= 3) : [];
+  const social = pickSocial([...pickSocial(twits, now).slice(0, 8), ...(wsb.ok ? wsb.value : []), ...(stocks.ok ? stocks.value : [])], now).slice(0, 20);
 
   let brief = null;
   try {
