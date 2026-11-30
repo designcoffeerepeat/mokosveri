@@ -105,9 +105,10 @@ async function runDaily(env) {
 // It also gets the first slot of every hour on the 10 minute cron (instead of
 // the ingest and buzz jobs) so picks are logged even when nobody visits; every
 // fourth hour that slot scores the track record instead.
-// The Congress scorecard (backfill, prices, scores) runs hourly on its own cron
-// (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their own
-// subrequest budget, and from scorecard page visits when that is late. It was
+// The Congress scorecard (backfill, prices, scores) is checked hourly on its
+// own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their own
+// subrequest budget, and from scorecard page visits when that is late. Once
+// caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
 const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3 };
