@@ -20,6 +20,7 @@ import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { radarPage } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
+import { runCongressBoard, readBoard } from './congressboard.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
@@ -74,8 +75,17 @@ async function runDaily(env) {
 // visitor traffic so the site keeps itself fresh on the Workers Free plan.
 // The breakout watch is rebuilt hourly from visitor traffic only, in its own
 // request, so its price fetches never share a budget with the Form 4 ingest.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 60 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout };
+// The Congress scorecard (backfill, prices, scores) runs every 15 minutes on
+// its own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their
+// own subrequest budget, and from scorecard page visits when that is late.
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 60 * 60e3, cboard: 14 * 60e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard };
+export const CBOARD_CRON = '4,19,34,49 * * * *';
+async function runCboard(env) {
+  const r = await runCongressBoard(env);
+  await logJob(env, 'cboard', r);
+  return r;
+}
 const CRON_JOBS = ['ingest', 'buzz', 'daily'];
 
 // The market events calendar has its own cron (EVENTS_CRON in wrangler.toml)
@@ -137,6 +147,15 @@ async function handleApi(request, env, ctx, url) {
     const r = await settle(radarPage(env, (p) => ctx.waitUntil(p)));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
   }
+  // Congress scorecard: total vs delay-adjusted returns and a copyability
+  // score per member, rebuilt by the cboard job. Answered before
+  // the ingest catch-up below so a late scorecard run gets this request's whole budget.
+  if (path === '/api/congress/board') {
+    const b = await readBoard(env).catch(() => null);
+    ctx.waitUntil(runDueJobs(env, ['cboard']));
+    return json(b || { pending: true, members: [] });
+  }
+
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
 
   if (path === '/api/buzz') {
@@ -334,7 +353,7 @@ async function handleApi(request, env, ctx, url) {
   }
 
   if (path === '/api/status') {
-    const names = ['buzz', 'breakout', 'form4', 'daily', 'tickers', 'events'];
+    const names = ['buzz', 'breakout', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
     let counts = null;
@@ -353,11 +372,11 @@ async function handleApi(request, env, ctx, url) {
     });
   }
 
-  const adm = path.match(/^\/api\/admin\/(buzz|breakout|ingest|daily|events)$/);
+  const adm = path.match(/^\/api\/admin\/(buzz|breakout|ingest|daily|events|cboard)$/);
   if (adm) {
     if (!env.ADMIN_TOKEN || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) return json({ error: 'Unauthorized' }, 401);
     const job = adm[1];
-    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : runDaily(env));
+    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : runDaily(env));
     return json(r);
   }
 
@@ -381,6 +400,10 @@ export default {
     if (event.cron === EVENTS_CRON) {
       if (!EVENTS_HOURS_ET.includes(nyHour(event.scheduledTime ?? Date.now()))) return;
       ctx.waitUntil(runEvents(env).catch((e) => logJob(env, 'events', { error: String(e && e.message ? e.message : e) })));
+      return;
+    }
+    if (event.cron === CBOARD_CRON) {
+      ctx.waitUntil(runDueJobs(env, ['cboard']));
       return;
     }
     ctx.waitUntil(runDueJobs(env));
