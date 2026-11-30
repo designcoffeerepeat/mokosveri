@@ -1,0 +1,63 @@
+/* What is moving the market: home page section below the breakout watch */
+.mnews { margin-top: 40px; }
+.mn-brief { padding: 14px 18px; margin-bottom: 14px; }
+.mn-brief small { font-size: 11.5px; }
+.mn-brief p { margin: 4px 0 0; font-size: 15px; line-height: 1.5; }
+
+.mn-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.mn-col-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.mn-col-head small, .mn-col-head a { font-size: 12px; }
+
+.mn-week { padding: 14px 16px; margin-bottom: 14px; }
+.mn-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.mn-day { min-width: 0; padding: 10px; border-radius: 10px; background: var(--surface-2); }
+.mn-day.today { outline: 1.5px solid color-mix(in srgb, var(--up) 55%, var(--line)); }
+.mn-day-h { font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); margin-bottom: 6px; }
+.mn-day.today .mn-day-h { color: var(--up); }
+.mn-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mn-day li { font-size: 12.5px; line-height: 1.35; padding-left: 8px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.mn-day li.imp3 { border-left-color: var(--down); }
+.mn-day li.imp2 { border-left-color: var(--warn); }
+.mn-day li .mono { display: block; font-size: 11px; color: var(--muted); }
+.mn-day li em { font-style: normal; font-size: 11.5px; }
+.mn-day p { margin: 0; font-size: 12px; }
+.mn-earn .mn-tk { margin: 2px 4px 0 0; }
+@media (max-width: 900px) { .mn-days { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+
+.mn-themes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+.mn-chip { font: 500 12.5px var(--sans); padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.mn-chip b { font: 600 11px var(--mono); color: var(--muted); margin-left: 2px; }
+.mn-chip:hover { border-color: var(--ink-2); color: var(--ink); }
+.mn-chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.mn-chip.on b { color: inherit; opacity: 0.7; }
+
+.mn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .mn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mn-col[data-col='social'] { grid-column: 1 / -1; } }
+@media (max-width: 680px) { .mn-grid { grid-template-columns: minmax(0, 1fr); } }
+.mn-col { padding: 16px; min-width: 0; }
+.mn-col.bo-ghost { min-height: 380px; }
+.mn-list { list-style: none; margin: 0; padding: 0; }
+.mn-item { padding: 10px 0; border-top: 1px solid var(--line); }
+.mn-item:first-child { border-top: 0; padding-top: 2px; }
+.mn-col:not(.open) .mn-extra { display: none; }
+.mnews.filtered .mn-item:not(.hit) { display: none; }
+.mnews.filtered .mn-item.hit { display: block; }
+.mnews.filtered .mn-more { display: none; }
+.mn-line { display: flex; gap: 6px; align-items: baseline; }
+.mn-title { color: var(--ink); text-decoration: none; font-size: 14px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
+a.mn-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.mn-tone { flex: none; font-size: 10px; }
+.mn-tone.up { color: var(--up); }
+.mn-tone.down { color: var(--down); }
+.mn-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.mn-meta b { font-weight: 500; color: var(--ink-2); }
+.mn-meta i { font-style: normal; margin: 0 5px; }
+.mn-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mn-theme { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); }
+.mn-tk { display: inline-block; font: 500 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--up) 40%, var(--line)); color: var(--ink); text-decoration: none; }
+.mn-tk:hover { background: var(--up-soft); }
+.mn-tk em { font-style: normal; }
+.mn-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 10px; }
+.mn-strip small { width: 100%; font-size: 11.5px; }
+.mn-more { margin-top: 10px; }
+.mn-note { margin: 10px 0 0; }

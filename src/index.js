@@ -20,6 +20,7 @@ import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { radarPage } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
+import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
@@ -136,6 +137,31 @@ async function handleApi(request, env, ctx, url) {
   if (path === '/api/radar') {
     const r = await settle(radarPage(env, (p) => ctx.waitUntil(p)));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+  // Market moving news for the home page. Kept 15 minutes; an older copy (up
+  // to 12 hours) is shown at once while a new one builds in the background.
+  // Answered before the background jobs so its feed fetches get this
+  // request's whole budget.
+  if (path === '/api/marketnews') {
+    const hit = await env.CACHE.get(NEWS_KEY, 'json').catch(() => null);
+    const age = hit ? Date.now() - Date.parse(hit.updated) : Infinity;
+    if (hit && age < NEWS_FRESH_MS) return json(hit);
+    const rebuild = async () => {
+      const d = await buildMarketNews(env);
+      if (d.news.length || d.analyst.length || d.social.length) await env.CACHE.put(NEWS_KEY, JSON.stringify(d), { expirationTtl: 86400 });
+      return d;
+    };
+    if (hit && age < NEWS_STALE_MS) {
+      const lock = await env.CACHE.get(`${NEWS_KEY}:lock`).catch(() => null);
+      if (!lock) {
+        ctx.waitUntil(env.CACHE.put(`${NEWS_KEY}:lock`, '1', { expirationTtl: 60 }).catch(() => {}));
+        ctx.waitUntil(rebuild().catch(() => {}));
+      }
+      return json({ ...hit, stale: true });
+    }
+    const r = await settle(rebuild());
+    if (!r.ok) return hit ? json({ ...hit, stale: true }) : json({ error: r.error }, 502);
+    return json(r.value);
   }
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
 
