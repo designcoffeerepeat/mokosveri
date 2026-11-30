@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS congress_tx (
 );
 CREATE INDEX IF NOT EXISTS idx_ctx_ticker ON congress_tx(ticker, priced);
 CREATE INDEX IF NOT EXISTS idx_ctx_member ON congress_tx(type, tx_date, mkey);
+CREATE INDEX IF NOT EXISTS idx_ctx_unpriced ON congress_tx(priced, ticker);
 
 -- Latest close per ticker (status 'nodata' when Yahoo has no history, e.g. delisted).
 CREATE TABLE IF NOT EXISTS congress_px (
