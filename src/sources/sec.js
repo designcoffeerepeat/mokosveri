@@ -9,17 +9,68 @@ export const secHeaders = (env) => ({
 
 // ---------- Ticker -> CIK ----------
 
+// Daily. Only new or changed rows are written (the table is ~10k rows and
+// rewriting all of it every day was pure write and read cost). The ticker
+// list for the search box goes to KV in the same pass, so a search no longer
+// scans the whole table in D1 on every keystroke.
+export const TICKER_LIST_KEY = 'tickers:list:v1';
 export async function refreshTickerTable(env) {
   const data = await getJSON('https://www.sec.gov/files/company_tickers.json', { headers: secHeaders(env) }, 20000);
-  const rows = Object.values(data);
-  const stmts = [];
+  const have = new Map(((await env.DB.prepare('SELECT ticker, cik, name FROM tickers').all()).results || []).map((x) => [x.ticker, x]));
   const stmt = env.DB.prepare('INSERT OR REPLACE INTO tickers (ticker, cik, name) VALUES (?, ?, ?)');
-  for (const r of rows) {
+  const stmts = [];
+  const list = new Map();
+  for (const r of Object.values(data)) {
     if (!r || !r.ticker) continue;
-    stmts.push(stmt.bind(String(r.ticker).toUpperCase(), String(r.cik_str).padStart(10, '0'), r.title || ''));
+    const t = String(r.ticker).toUpperCase();
+    const cik = String(r.cik_str).padStart(10, '0');
+    const name = r.title || '';
+    list.set(t, name);
+    const old = have.get(t);
+    if (!old || old.cik !== cik || (old.name || '') !== name) stmts.push(stmt.bind(t, cik, name));
   }
   for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
-  return stmts.length;
+  for (const [t, x] of have) if (!list.has(t)) list.set(t, x.name || '');
+  await saveTickerList(env, list).catch(() => {});
+  return { listed: list.size, written: stmts.length };
+}
+
+let tickerMemo = null;
+async function saveTickerList(env, list) {
+  const text = [...list].map(([t, n]) => `${t}\t${String(n).replace(/[\t\n]/g, ' ')}`).join('\n');
+  tickerMemo = { at: Date.now(), rows: parseTickerList(text) };
+  if (env.CACHE) await env.CACHE.put(TICKER_LIST_KEY, text);
+}
+const parseTickerList = (text) => text.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return [l.slice(0, i), l.slice(i + 1)]; });
+
+// [ticker, name] pairs: this isolate's copy (an hour), then KV, then one D1 read
+// of the table that also fills KV.
+export async function tickerList(env) {
+  if (tickerMemo && Date.now() - tickerMemo.at < 3600e3) return tickerMemo.rows;
+  const text = env.CACHE ? await env.CACHE.get(TICKER_LIST_KEY).catch(() => null) : null;
+  if (text) {
+    tickerMemo = { at: Date.now(), rows: parseTickerList(text) };
+    return tickerMemo.rows;
+  }
+  const r = await env.DB.prepare('SELECT ticker, name FROM tickers').all();
+  const list = new Map((r.results || []).map((x) => [x.ticker, x.name || '']));
+  if (!list.size) return [];
+  await saveTickerList(env, list).catch(() => {});
+  return tickerMemo ? tickerMemo.rows : [...list];
+}
+
+// Same order as the old SQL: exact ticker, then ticker prefix, then name
+// contains (case-insensitive), shorter tickers first within each, at most 8.
+export function searchTickerList(rows, q) {
+  const qu = q.toUpperCase();
+  const ql = q.toLowerCase();
+  const hits = [];
+  for (const [t, n] of rows) {
+    const rank = t === qu ? 0 : t.startsWith(qu) ? 1 : n.toLowerCase().includes(ql) ? 2 : -1;
+    if (rank >= 0) hits.push([rank, t.length, t, n]);
+  }
+  hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return hits.slice(0, 8).map(([, , ticker, name]) => ({ ticker, name }));
 }
 
 export async function cikForTicker(env, ticker) {

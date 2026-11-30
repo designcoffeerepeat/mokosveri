@@ -1,6 +1,6 @@
 // Broad market sentiment gauges from free public endpoints. Each function
 // returns raw readings only; scoring lives in src/market.js.
-import { getJSON, getText, BROWSER_UA, num } from '../util.js';
+import { getJSON, getText, BROWSER_UA, num, cached } from '../util.js';
 import { chart } from './yahoo.js';
 
 const BH = { 'User-Agent': BROWSER_UA, Accept: 'application/json, text/plain, */*' };
@@ -146,8 +146,14 @@ export async function kalshi(env) {
 
 // Corporate insiders across the market, from the Form 4 rows this site already
 // ingests: distinct people buying vs selling in the open market (plan sales excluded).
+// Kept 6 hours on its own: it reads every P and S row of the last 30 days, and
+// a 30 day ratio barely moves within a day, while the other gauges refresh
+// every 15 minutes.
 export async function insiderBreadth(env, days = 30) {
   if (!env.DB) throw new Error('No database');
+  return cached(env, `mkt:insbreadth:${days}`, 6 * 3600, () => insiderBreadthLive(env, days));
+}
+async function insiderBreadthLive(env, days) {
   const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
   const r = await env.DB.prepare(
     "SELECT SUM(CASE WHEN code='P' THEN 1 ELSE 0 END) AS buys, SUM(CASE WHEN code='S' AND plan_10b5=0 THEN 1 ELSE 0 END) AS sells FROM (SELECT DISTINCT owner_cik, issuer_cik, code, plan_10b5 FROM insider_tx WHERE filed_date >= ? AND code IN ('P','S'))"

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS tickers (
   cik TEXT NOT NULL,
   name TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_tickers_cik ON tickers(cik);
 CREATE TABLE IF NOT EXISTS kvstate (
   k TEXT PRIMARY KEY,
   v TEXT
