@@ -288,6 +288,33 @@ function divHero(d) {
   </div>`;
 }
 
+// Earnings, lockup, dividend and P/E tiles for a stock's key numbers.
+const longDate = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
+const daysTo = (d) => Math.round((new Date(d + 'T12:00:00Z') - Date.now()) / 864e5);
+const inDays = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : `${-n} day${n === -1 ? '' : 's'} ago`);
+function stockExtras(a) {
+  const k = a.keyFacts || {};
+  const d = a.dividend;
+  const out = [];
+  if (k.earningsDate) {
+    const n = daysTo(k.earningsDate);
+    const when = k.earningsEnd ? `${shortDate(k.earningsDate)} to ${shortDate(k.earningsEnd)}` : longDate(k.earningsDate);
+    out.push(stat('Next earnings', esc(when), `${inDays(n)}${k.earningsEstimate ? ' · estimated' : ' · confirmed'}`));
+  } else out.push(stat('Next earnings', 'n/a', 'no date announced yet'));
+  if (k.lockupDate) {
+    const n = daysTo(k.lockupDate);
+    out.push(`<div class="stat" title="Estimated as 180 days after the first trading day, the usual IPO lockup. Check the prospectus for the exact terms."><div class="k">Lockup expiry</div><div class="v">${esc(longDate(k.lockupDate))}</div><div class="h">${n >= 0 ? inDays(n) : `ended ${inDays(n)}`} · est., IPO ${esc(longDate(k.ipoDate))}</div></div>`);
+  }
+  if (d && d.yieldPct != null) {
+    out.push(stat('Dividend &amp; yield', fmtPct(d.yieldPct, 2, false), [d.annualRate != null ? `${fmtNum(d.annualRate, 2)} per share a year` : '', d.exDate ? `ex-div ${shortDate(d.exDate)}` : ''].filter(Boolean).join(' · ')));
+  } else out.push(stat('Dividend &amp; yield', k.summaryOk === false ? 'n/a' : 'None', k.summaryOk === false ? '' : 'pays no dividend'));
+  const pe = k.peTrailing;
+  const fwd = k.peForward != null ? `${fmtNum(k.peForward, 1)} forward` : '';
+  const peHint = pe != null ? ['trailing 12m', fwd].filter(Boolean).join(' · ') : k.eps != null && k.eps <= 0 ? ['no profit last 12m', fwd].filter(Boolean).join(' · ') : fwd;
+  out.push(stat('P/E', pe != null ? fmtNum(pe, 1) : 'n/a', peHint));
+  return out.join('');
+}
+
 function stat(k, v, h = '') {
   return `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${h ? `<div class="h">${h}</div>` : ''}</div>`;
 }
@@ -347,6 +374,7 @@ function paintShell(h) {
 
     <h2 class="section">Price chart</h2>
     <div class="card chart-box pc" id="chartBox"></div>
+    <div id="keyWrap">${h.type === 'Index' ? '' : `<h2 class="section">Key numbers</h2>${skel(3)}`}</div>
     ${lensOk(h) ? '<div id="lensWrap"><h2 class="section">AI lenses <small class="muted">tap a question, answered from real filings and prices</small></h2><div id="lensBox"></div></div>' : ''}
     ${chainOk(h) ? '<div id="chainWrap"><h2 class="section">Options chain <small class="muted">calls and puts by strike, tap one to model it</small></h2><div id="chainBox"></div></div>' : ''}
     ${CRYPTO_LONG.test(h.ticker) ? '<h2 class="section">Long-term models <small class="muted">power law and rainbow</small></h2><div id="cryptoBox"></div>' : ''}
@@ -385,6 +413,7 @@ async function renderTicker(t) {
     }
     $('#tkTop').innerHTML = `<div class="err" style="padding:20px 0"><p>Prices are up to date, but the full analysis could not load: <span class="muted">${esc(r.e.message)}</span></p><p><a href="#/t/${encodeURIComponent(t)}" id="tkRetry">Try again</a></p></div>`;
     $('#tkRest').innerHTML = '';
+    if ($('#keyWrap')) $('#keyWrap').innerHTML = '';
     $('#tkRetry').addEventListener('click', (ev) => {
       ev.preventDefault();
       renderTicker(t);
@@ -534,10 +563,7 @@ function fillAnalysis(a) {
     <h2 class="section">Latest news <small class="muted">${a.newsMeta ? `${a.news.length} stories, last 10 days${a.newsMeta.method === 'ai' ? ' · tone rated by AI' : ''}` : ''}</small></h2>
     <div class="card news">${newsHtml}</div>
   `;
-  $('#tkRest').innerHTML = `
-    <h2 class="section">What is driving the score</h2>
-    <div class="card">${a.components.map(compBlock).join('')}</div>
-
+  $('#keyWrap').innerHTML = `
     <h2 class="section">Key numbers</h2>
     <div class="card stats" style="overflow:hidden">
       ${a.type === 'ETF' ? divHero(a.dividend) : ''}
@@ -548,8 +574,13 @@ function fillAnalysis(a) {
       ${isIdx ? '' : `${stat('Short interest', pos.shortPctFloat != null ? fmtPct(pos.shortPctFloat * 100, 1, false) : 'n/a', pos.asOf ? `of float, as of ${shortDate(pos.asOf)}` : 'of float')}
       ${stat('Days to cover', fmtNum(pos.daysToCover, 1), pos.shortChange != null ? `${fmtPct(pos.shortChange * 100, 0)} vs prior month` : '')}
       ${stat('Analyst target', an && an.targetMean ? fmtNum(an.targetMean) : 'n/a', an && an.targetMean && tc.price ? `${fmtPct((an.targetMean / tc.price - 1) * 100)} upside · ${an.numAnalysts || '?'} analysts` : '')}`}
+      ${a.type === 'Stock' ? stockExtras(a) : ''}
       ${stat('Trend', tc.sma200 ? (tc.price > tc.sma200 ? 'Above 200d' : 'Below 200d') : 'n/a', tc.sma50 ? `50d ${fmtNum(tc.sma50)} · 200d ${fmtNum(tc.sma200)}` : '')}
     </div>
+  `;
+  $('#tkRest').innerHTML = `
+    <h2 class="section">What is driving the score</h2>
+    <div class="card">${a.components.map(compBlock).join('')}</div>
 
     ${a.type === 'ETF' ? `<h2 class="section">Taxes and best account</h2>${taxCardHtml(etfTax({ t: a.ticker, name: a.name, category: a.profile && a.profile.fundCategory }))}` : ''}
 

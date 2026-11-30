@@ -157,8 +157,8 @@ export async function analyzeTicker(env, ticker, opts = {}) {
   ].filter(Boolean);
 
   const comp = composite(components);
-  const earnRaw = q.calendarEvents && q.calendarEvents.earnings && q.calendarEvents.earnings.earningsDate && q.calendarEvents.earnings.earningsDate[0];
-  const earningsDate = raw(earnRaw) ? new Date(raw(earnRaw) * 1000).toISOString().slice(0, 10) : null;
+  const keyFacts = isETF || isIdx ? null : { ...stockKeyFacts(q, px.value.meta), summaryOk: qs.ok };
+  const earningsDate = keyFacts ? keyFacts.earningsDate : null;
   const earningsDays = earningsDate ? -daysBetween(earningsDate) : null;
   const buys = insider && insider.transactions ? insider.transactions.filter((t) => t.code === 'P') : [];
   const move = movePotential({ tech, positioning, social, earningsDays, score: comp.score, insiderCluster: new Set(buys.map((b) => b.owner)).size >= 3, newsFlow: newsSent ? newsSent.last48h : 0 });
@@ -227,6 +227,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     news: newsSent ? newsSent.items : [],
     newsMeta: newsSent ? { method: newsSent.method, last48h: newsSent.last48h, sources: nw.value.sources } : null,
     dividend,
+    keyFacts,
     holdings,
     profile,
     sources,
@@ -268,4 +269,48 @@ export function dividendInfo(q, divs, price) {
     lastDate: last ? day(last.t) : null,
     exDate: day(raw(sd.exDividendDate)),
   };
+}
+
+// Extra key numbers for a stock: the next earnings date, P/E, and for a recent
+// IPO the date the insider lockup most likely ends. Yahoo has no lockup feed,
+// so it is estimated as 180 days after the first trading day, the usual term
+// in IPO underwriting agreements. Shown only while it is still ahead or ended
+// within the last 90 days, since an old lockup no longer matters.
+export const LOCKUP_DAYS = 180;
+export function stockKeyFacts(q, meta, now = Date.now()) {
+  const sd = (q && q.summaryDetail) || {};
+  const ks = (q && q.defaultKeyStatistics) || {};
+  const ern = (q && q.calendarEvents && q.calendarEvents.earnings) || {};
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const iso = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
+  const today = new Date(now).toISOString().slice(0, 10);
+
+  // Yahoo lists one date, or two when the company has only given a window.
+  const dates = (Array.isArray(ern.earningsDate) ? ern.earningsDate : [])
+    .map((d) => num(raw(d)))
+    .filter((d) => d != null)
+    .map(iso)
+    .sort();
+  const ahead = dates.filter((d) => d >= today);
+  const earningsDate = ahead[0] || null;
+  const earningsEnd = ahead.length > 1 && ahead[ahead.length - 1] !== earningsDate ? ahead[ahead.length - 1] : null;
+  const earningsEstimate = earningsDate ? ern.isEarningsDateEstimate === true || earningsEnd != null : null;
+
+  const pePos = (v) => (num(v) != null && v > 0 ? +v.toFixed(2) : null);
+  const peTrailing = pePos(raw(sd.trailingPE));
+  const peForward = pePos(raw(sd.forwardPE) ?? raw(ks.forwardPE));
+  const eps = num(raw(ks.trailingEps));
+
+  const qt = (q && q.quoteType) || {};
+  const first = num(meta && meta.firstTradeDate) ?? num(raw(qt.firstTradeDateEpochUtc));
+  let ipoDate = null;
+  let lockupDate = null;
+  if (first != null && first > 0) {
+    const lockMs = (first + LOCKUP_DAYS * 86400) * 1000;
+    if (lockMs >= now - 90 * 864e5 && first * 1000 <= now) {
+      ipoDate = iso(first);
+      lockupDate = new Date(lockMs).toISOString().slice(0, 10);
+    }
+  }
+  return { earningsDate, earningsEnd, earningsEstimate, peTrailing, peForward, eps, ipoDate, lockupDate };
 }
