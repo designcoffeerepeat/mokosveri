@@ -22,7 +22,7 @@ To connect it (one time, in the Cloudflare dashboard): Workers & Pages, open `mo
 - `4,19,34,49 * * * *`: Congress scorecard (new trades, a slice of prices, then the scores).
 - `5 10,11,16,17,22,23 * * 1-5`: market events refresh at 6:05 AM, 12:05 PM and 6:05 PM New York time on weekdays (the UTC list covers daylight and standard time; the code skips the off hour). Pulls the live calendars into the D1 cache so `/api/events` loads full on the first visit.
 
-Last run of each job: `/api/status`. Run one by hand (needs the `ADMIN_TOKEN` secret): `POST /api/admin/{ingest|buzz|daily|events}` with header `x-admin-token`. Cron runs are also listed in the dashboard under the Worker's Settings, Trigger events, and in its logs.
+Last run of each job: `/api/status`. Run one by hand (needs the `ADMIN_TOKEN` secret): `POST /api/admin/{ingest|buzz|daily|events|breakout|botrack}` with header `x-admin-token`. Cron runs are also listed in the dashboard under the Worker's Settings, Trigger events, and in its logs.
 
 Manual deploy (only if Builds is unavailable):
 
@@ -33,7 +33,7 @@ Manual deploy (only if Builds is unavailable):
 ## Optional settings
 - `SEC_USER_AGENT` (in wrangler.toml): SEC asks for "Name contact@email". Replace the placeholder.
 - Secrets (set with `npx wrangler secret put NAME`):
-  - `ADMIN_TOKEN`: lets you trigger jobs via POST /api/admin/{ingest|buzz|daily|events} with header x-admin-token.
+  - `ADMIN_TOKEN`: lets you trigger jobs via POST /api/admin/{ingest|buzz|daily|events|breakout|botrack} with header x-admin-token.
   - `QUIVER_API_KEY` or `FMP_API_KEY`: more reliable congressional trade data (free Capitol Trades feed is used otherwise).
 
 ## AI lenses
@@ -76,3 +76,8 @@ Every ETF shows how its payout is taxed and the account type it usually suits be
 
 ## Breakout watch
 The top of the home page shows six stocks that look set up to break out upward (API `/api/breakout`, built by `src/breakout.js`, rebuilt hourly from visitor traffic, admin rebuild `POST /api/admin/breakout`). Candidates come from the insider buys (SEC Form 4 store and OpenInsider), Congress purchases and accelerating Reddit and StockTwits chatter. Each one is priced, and ETFs, stocks under $1 or trading under $500K a day, and anything up 20% or more over 1, 2 or 3 months (or 20% off its 3 month low) are dropped. The rest get a 0 to 100 setup score: insiders up to 35, chart setup up to 25 (Bollinger squeeze, quiet accumulation, sitting just under the 3 month high, above its 50 and 200 day averages), Congress up to 15, social up to 15 and headlines up to 10 for the leading ten, with a bonus when three or more agree and points off for a stretched chart. The dashed line on each panel is the 3 month high to clear.
+
+## Breakout watch: reliability and track record
+The home page Breakout watch (`/api/breakout`, `src/breakout.js`) rebuilds every hour: from visitor traffic, and from the first slot of each hour on the 10 minute cron so it also runs overnight and on weekends. Each candidate gets a setup score (how much is lining up) and a reliability grade A to D (`reliability()`), built from checks shown on the card: real insider or Congress money behind it (Form 4 code P only), volume confirmation, strength against the S&P 500 over 3 months, trend, how the stock's own 3 month high breakouts over the last two years held up 10 and 20 days later (`pastBreakouts()`), any recent breakout that has failed, and days on the list. A stock without at least 3 past breakouts to judge cannot get an A. Only names with a setup score of 30 or more and a grade above D are listed, so the list can hold fewer or more than six (the page shows six, then Show more).
+
+Every build is logged to D1 (`breakout_picks`, migration 0007, `src/botrack.js`) as one row per stretch on the list. The `botrack` job (every fourth hour's first cron slot, and from `/api/breakout/track` visits) scores each pick 5 and 20 trading days after it first appeared against SPY over the same days, and whether it actually closed above its breakout line. `/api/breakout/track` returns the summary, including A/B vs C/D results, and the page labels it too early to call until 30 picks have results.

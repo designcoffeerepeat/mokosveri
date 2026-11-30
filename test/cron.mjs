@@ -6,7 +6,12 @@ import { readFileSync } from 'node:fs';
 
 const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
 const crons = JSON.parse(toml.match(/^crons\s*=\s*(\[.*\])/m)[1]);
-const { default: worker, EVENTS_CRON, nyHour } = await import('../src/index.js');
+const { default: worker, EVENTS_CRON, nyHour, cronJobsAt } = await import('../src/index.js');
+// The 10 minute cron gives its first slot each hour to the breakout watch (and
+// every fourth hour to scoring its track record) in its own invocation.
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T15:00:00Z')), ['breakout']);
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T14:00:00Z')), ['botrack']);
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T15:10:00Z')), ['ingest', 'buzz', 'daily']);
 assert.ok(crons.includes(EVENTS_CRON), 'events cron is listed in wrangler.toml');
 assert.ok(crons.length <= 5, 'Workers Free allows 5 crons per account');
 

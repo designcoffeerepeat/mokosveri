@@ -18,12 +18,14 @@ import { handleLens, LENS_IDS } from './lenses.js';
 import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
+import { evalPicks, trackSummary } from './botrack.js';
 import { radarPage } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
+const BOTRACK_KEY = 'botrack:v1';
 // A ticker analysis counts as fresh for 15 minutes and is still shown, while a
 // new one is built in the background, for up to 6 hours.
 const ANALYZE_FRESH_MS = 15 * 60e3;
@@ -47,6 +49,16 @@ async function runBreakout(env) {
   await env.CACHE.put(BREAKOUT_KEY, JSON.stringify(b));
   await logJob(env, 'breakout', { picks: b.picks.map((p) => p.ticker), status: b.status });
   return b;
+}
+
+// Breakout watch track record: score logged picks that are 5 or 20 trading
+// days old against SPY, then cache the summary.
+async function runBotrack(env) {
+  const r = await evalPicks(env);
+  const sum = await trackSummary(env);
+  await env.CACHE.put(BOTRACK_KEY, JSON.stringify(sum));
+  await logJob(env, 'botrack', { ...r, picks: sum.picks });
+  return sum;
 }
 
 async function runIngest(env) {
@@ -75,11 +87,14 @@ async function runDaily(env) {
 // visitor traffic so the site keeps itself fresh on the Workers Free plan.
 // The breakout watch is rebuilt hourly from visitor traffic only, in its own
 // request, so its price fetches never share a budget with the Form 4 ingest.
+// It also gets the first slot of every hour on the 10 minute cron (instead of
+// the ingest and buzz jobs) so picks are logged even when nobody visits; every
+// fourth hour that slot scores the track record instead.
 // The Congress scorecard (backfill, prices, scores) runs every 15 minutes on
 // its own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their
 // own subrequest budget, and from scorecard page visits when that is late.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 60 * 60e3, cboard: 10 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 10 * 60e3, botrack: 3 * 3600e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack };
 export const CBOARD_CRON = '4,19,34,49 * * * *';
 async function runCboard(env) {
   const r = await runCongressBoard(env);
@@ -87,6 +102,12 @@ async function runCboard(env) {
   return r;
 }
 const CRON_JOBS = ['ingest', 'buzz', 'daily'];
+// Which jobs the 10 minute cron runs at a given time.
+export function cronJobsAt(ms) {
+  const d = new Date(ms);
+  if (d.getUTCMinutes() >= 10) return CRON_JOBS;
+  return d.getUTCHours() % 4 === 2 ? ['botrack'] : ['breakout'];
+}
 
 // The market events calendar has its own cron (EVENTS_CRON in wrangler.toml)
 // so its feed fetches get a fresh per-invocation subrequest allowance instead
@@ -140,6 +161,14 @@ async function handleApi(request, env, ctx, url) {
       b = await runBreakout(env);
     } else ctx.waitUntil(runDueJobs(env, ['breakout']));
     return json(b);
+  }
+  // Breakout watch track record, in its own request so a scoring run gets a
+  // fresh fetch allowance.
+  if (path === '/api/breakout/track') {
+    let t = await env.CACHE.get(BOTRACK_KEY, 'json');
+    if (!t) t = await trackSummary(env).catch(() => null);
+    ctx.waitUntil(runDueJobs(env, ['botrack']));
+    return json(t || { picks: 0 });
   }
   // Under the radar picks. Handled before the background jobs are kicked off
   // so its quote, chart and news fetches get this request's whole budget.
@@ -353,7 +382,7 @@ async function handleApi(request, env, ctx, url) {
   }
 
   if (path === '/api/status') {
-    const names = ['buzz', 'breakout', 'form4', 'daily', 'tickers', 'events', 'cboard'];
+    const names = ['buzz', 'breakout', 'botrack', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
     let counts = null;
@@ -372,11 +401,11 @@ async function handleApi(request, env, ctx, url) {
     });
   }
 
-  const adm = path.match(/^\/api\/admin\/(buzz|breakout|ingest|daily|events|cboard)$/);
+  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|ingest|daily|events|cboard)$/);
   if (adm) {
     if (!env.ADMIN_TOKEN || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) return json({ error: 'Unauthorized' }, 401);
     const job = adm[1];
-    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : runDaily(env));
+    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'botrack' ? runBotrack(env) : runDaily(env));
     return json(r);
   }
 
@@ -406,6 +435,6 @@ export default {
       ctx.waitUntil(runDueJobs(env, ['cboard']));
       return;
     }
-    ctx.waitUntil(runDueJobs(env));
+    ctx.waitUntil(runDueJobs(env, cronJobsAt(event.scheduledTime ?? Date.now())));
   },
 };

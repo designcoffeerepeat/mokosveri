@@ -47,6 +47,7 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
       price: m.regularMarketPrice,
       prevClose: m.chartPreviousClose,
       name: m.longName || m.shortName,
+      firstTradeDate: typeof m.firstTradeDate === 'number' ? m.firstTradeDate : null,
     },
   };
 }

@@ -6,6 +6,14 @@
 //   insiders up to 35, chart setup up to 25, Congress up to 15, social up to 15,
 //   news up to 10, plus a bonus when several of those agree, minus points for a
 //   stock that is already stretched.
+// The setup score says how much is lining up; it does not say whether the
+// stock's breakouts tend to stick. So every name also gets a reliability grade
+// (A to D) from evidence that can be checked: real money behind it, volume,
+// strength against the S&P 500, trend, how its own past breakouts over the
+// last two years played out, and how many days it has stayed on the list.
+// Only names with a setup score of MIN_SCORE or more and a grade above D make
+// the list, so it can be shorter or longer than six. Every build is logged to
+// D1 and scored later against SPY (src/botrack.js).
 import { settle, pool, cleanTicker, clamp, daysBetween } from './util.js';
 import { chart, news } from './sources/yahoo.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
@@ -13,11 +21,14 @@ import { congressRecent } from './sources/congress.js';
 import { lexiconTone, catalystOf } from './sources/news.js';
 import { computeTechnicals } from './analysis/technicals.js';
 import { mergedInsiderBuys, SKIP } from './buzz.js';
+import { openSpells, logPicks, nyDay } from './botrack.js';
 
-export const PICKS = 6;
+export const PICKS = 6; // shown before "Show more"
+export const MIN_SCORE = 30; // setup score a name needs to make the list
+export const HISTORY_RANGE = '2y'; // price history used for past breakouts
 export const MAX_RUN_PCT = 20; // up this much over 1, 2 or 3 months means it already moved
 const MAX_CHARTS = 30; // price histories per build (Workers Free allows 50 fetches per request)
-const MAX_NEWS = 10; // finalists that get a headline check
+const MAX_NEWS = 10; // finalists that get a headline check (and the most the list can hold)
 const MIN_PRICE = 1;
 const MIN_DOLLAR_VOL = 500e3; // average daily dollar volume
 
@@ -209,6 +220,112 @@ export function setupScore(parts) {
 
 export const setupLabel = (s) => (s >= 60 ? 'Strong setup' : s >= 40 ? 'Building' : 'Early');
 
+// ---------- reliability ----------
+// Past breakouts in this stock's own history: every day it closed above its
+// prior 3 month high for the first time in at least a month. A breakout
+// "held" when the stock was still above that level 10 trading days later; the
+// 20 day return is compared with SPY over the same days.
+export function pastBreakouts(bars, spyBars, look = 63) {
+  const n = bars.length;
+  const day = (b) => new Date(b.t * 1000).toISOString().slice(0, 10);
+  const spy = new Map((spyBars || []).map((b) => [day(b), b.c]));
+  const events = [];
+  let lastEv = -999;
+  let hi = null;
+  for (let i = look; i < n; i++) {
+    hi = Math.max(...bars.slice(i - look, i).map((b) => b.h));
+    if (bars[i].c > hi && bars[i - 1].c <= hi && i - lastEv >= 21) {
+      lastEv = i;
+      const avgV = bars.slice(Math.max(0, i - 20), i).reduce((a, b) => a + b.v, 0) / Math.min(20, i);
+      const ev = { i, day: day(bars[i]), level: hi, volume: avgV ? bars[i].v / avgV : null };
+      if (i + 20 < n) {
+        ev.held = bars[i + 10].c > hi;
+        ev.ret20 = (bars[i + 20].c / bars[i].c - 1) * 100;
+        const s0 = spy.get(day(bars[i]));
+        const s1 = spy.get(day(bars[i + 20]));
+        ev.spy20 = s0 && s1 ? (s1 / s0 - 1) * 100 : null;
+      }
+      events.push(ev);
+    }
+  }
+  const done = events.filter((e) => e.held != null);
+  const withSpy = done.filter((e) => e.spy20 != null);
+  const last = events[events.length - 1];
+  return {
+    n: done.length,
+    held: done.filter((e) => e.held).length,
+    beat: withSpy.filter((e) => e.ret20 > e.spy20).length,
+    avgExcess20: withSpy.length ? withSpy.reduce((a, e) => a + e.ret20 - e.spy20, 0) / withSpy.length : null,
+    years: +(n / 252).toFixed(1),
+    // A breakout in the last month that has not had 20 days to play out yet.
+    recent: last && n - 1 - last.i <= 21 ? { daysAgo: n - 1 - last.i, level: last.level, holding: bars[n - 1].c > last.level, volume: last.volume } : null,
+  };
+}
+
+const GRADES = [
+  [5, 'A', 'Reliable'],
+  [3, 'B', 'Solid'],
+  [1, 'C', 'Mixed'],
+  [-Infinity, 'D', 'Weak'],
+];
+const yrs = (y) => `${y} year${y === 1 ? '' : 's'}`;
+const pctTxt = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+
+// Reliability grade from checkable evidence. Each check is { ok, text } where
+// ok is true (counts for), false (counts against) or null (not enough to say).
+export function reliability({ parts, tech, hist, daysOnList = 1 }) {
+  const checks = [];
+  let pts = 0;
+  const add = (ok, text, w) => {
+    checks.push({ ok, text });
+    pts += w;
+  };
+  // 1. Real money behind it. Insider buys are Form 4 code P only.
+  const ins = parts.insider;
+  const cong = parts.congress;
+  if (ins && ins.pts >= 25) add(true, 'Insiders bought on the open market with their own cash, as a group or from the C-suite', 2);
+  else if (ins) add(true, 'An insider bought on the open market with their own cash', 1);
+  else if (cong && cong.pts > 0) add(true, 'Congress buying, though it is disclosed weeks after the trade', 0.5);
+  else add(false, 'No insider or Congress money behind it: social chatter only', -2);
+  // 2. Volume confirmation.
+  const rv = tech.relVolume5;
+  if ((rv != null && rv >= 1.2) || tech.obvTrend > 0.1) add(true, rv != null && rv >= 1.2 ? `Volume confirms: ${rv.toFixed(1)}x normal this week` : 'Volume confirms: buying volume has outweighed selling for a month', 1);
+  else add(false, `No volume confirmation yet${rv != null ? ` (${rv.toFixed(1)}x normal)` : ''}`, -1);
+  // 3. Relative strength against the S&P 500.
+  const rs = tech.relStrength3m;
+  if (rs != null) add(rs > 0, `${rs > 0 ? 'Beating' : 'Lagging'} the S&P 500 by ${Math.abs(rs).toFixed(1)} points over 3 months`, rs > 0 ? 1 : -1);
+  // 4. Trend.
+  if (tech.sma50 && tech.sma200) {
+    if (tech.price > tech.sma50 && tech.price > tech.sma200) add(true, 'Above its 50 and 200 day averages', 1);
+    else if (tech.price < tech.sma50 && tech.price < tech.sma200) add(false, 'Below its 50 and 200 day averages: breakouts in a downtrend fail more often', -1);
+  }
+  // 5. Its own breakout history.
+  let unproven = true;
+  if (hist && hist.n >= 3) {
+    unproven = false;
+    const rate = hist.held / hist.n;
+    const ex = hist.avgExcess20;
+    const tail = ex != null ? `, ${pctTxt(ex)} vs SPY on average after 20 days` : '';
+    if (rate >= 0.6 && (ex == null || ex > 0)) add(true, `Its breakouts stick: ${hist.held} of ${hist.n} in ${yrs(hist.years)} held 10 days later${tail}`, 2);
+    else if (rate < 0.4 || (ex != null && ex < -2)) add(false, `False breakout prone: only ${hist.held} of ${hist.n} past breakouts held 10 days${tail}`, -2);
+    else add(null, `Mixed breakout history: ${hist.held} of ${hist.n} held 10 days${tail}`, 0);
+  } else add(null, `Only ${hist ? hist.n : 0} past breakout${hist && hist.n === 1 ? '' : 's'} in ${yrs(hist ? hist.years : 2)}: too few to judge how its breakouts behave`, 0);
+  if (hist && hist.recent) {
+    const r = hist.recent;
+    if (r.holding) add(true, `Broke out ${r.daysAgo === 0 ? 'today' : `${r.daysAgo} trading day${r.daysAgo === 1 ? '' : 's'} ago`} and is holding above ${r.level.toFixed(2)}`, r.daysAgo >= 3 ? 1 : 0);
+    else add(false, `Broke out ${r.daysAgo} trading days ago and has already fallen back below ${r.level.toFixed(2)}`, -2);
+  }
+  // 6. Persistence on the list.
+  if (daysOnList >= 3) add(true, `On this list ${daysOnList} trading days running`, 1);
+  else add(null, daysOnList === 2 ? 'Second day on the list' : 'New to the list today, not yet persistent', 0);
+  // 7. Stretched.
+  if (tech.rsi14 > 70) add(false, `Short term overbought (RSI ${Math.round(tech.rsi14)})`, -1);
+  let [, grade, label] = GRADES.find(([min]) => pts >= min);
+  // Without a usable breakout history it cannot be called proven.
+  if (unproven && grade === 'A') [grade, label] = ['B', 'Solid'];
+  return { grade, label, points: +pts.toFixed(1), unproven, checks };
+}
+
 // ---------- the build ----------
 // Candidates: insider buys first (they are the strongest of these signals),
 // then Congress purchases, then names whose social chatter is accelerating.
@@ -235,12 +352,13 @@ export function pickCandidates({ insiders = [], congress = [], ape = [], trendin
 
 export async function buildBreakout(env) {
   const days = parseInt(env.INSIDER_DAYS || '30', 10);
-  const [ape, st, ins, cong, spy] = await Promise.all([
+  const [ape, st, ins, cong, spy, spells] = await Promise.all([
     settle(apeWisdom(env)),
     settle(stocktwitsTrending(env)),
     settle(mergedInsiderBuys(env, days)),
     settle(congressRecent(env)),
-    settle(chart(env, 'SPY', '1y')),
+    settle(chart(env, 'SPY', HISTORY_RANGE)),
+    openSpells(env),
   ]);
   const apeList = ape.ok ? ape.value : [];
   const stList = st.ok ? st.value : [];
@@ -253,7 +371,7 @@ export async function buildBreakout(env) {
   const tickers = pickCandidates({ insiders: insList, congress: congList, ape: apeList, trending: stList });
   const skipped = { ran: 0, etf: 0, thin: 0, data: 0 };
   const rows = await pool(tickers, 6, async (t) => {
-    const px = await chart(env, t, '1y');
+    const px = await chart(env, t, HISTORY_RANGE);
     if (/ETF|FUND|INDEX|CRYPTO/i.test(px.meta.instrumentType || '')) return void skipped.etf++;
     const tech = computeTechnicals(px.bars, spy.ok ? spy.value.bars : null);
     if (!tech || px.bars.length < 70) return void skipped.data++;
@@ -280,6 +398,8 @@ export async function buildBreakout(env) {
       high3m: f.high3m,
       toHigh3m: f.toHigh3m,
       rsi: tech.rsi14,
+      tech,
+      hist: pastBreakouts(px.bars, spy.ok ? spy.value.bars : null),
       parts,
       spark: px.bars.slice(-63).map((b) => +b.c.toFixed(2)),
     };
@@ -297,10 +417,22 @@ export async function buildBreakout(env) {
   });
   live = top.sort((a, b) => b.score - a.score);
 
-  const picks = live
+  const today = nyDay();
+  const spyPx = spy.ok && spy.value.bars.length ? spy.value.bars[spy.value.bars.length - 1].c : null;
+  const graded = live
     .filter((r) => r.parts.insider || (r.parts.congress && r.parts.congress.pts > 0) || (r.parts.social && r.parts.social.pts > 0))
-    .slice(0, PICKS)
     .map((r) => {
+      const sp = spells.get(r.ticker);
+      // Days on the list including today (a spell last seen today already counts it).
+      const daysOnList = sp ? sp.days_seen + (sp.last_day === today ? 0 : 1) : 1;
+      return { r, sp, rel: reliability({ parts: r.parts, tech: r.tech, hist: r.hist, daysOnList }), daysOnList };
+    });
+  const rank = { A: 0, B: 1, C: 2, D: 3 };
+  const qualifies = (g) => g.r.score >= MIN_SCORE && g.rel.grade !== 'D';
+  const picks = graded
+    .filter(qualifies)
+    .sort((a, b) => rank[a.rel.grade] - rank[b.rel.grade] || b.r.score - a.r.score)
+    .map(({ r, sp, rel, daysOnList }) => {
       const ps = Object.values(r.parts).filter(Boolean).sort((a, b) => b.pts - a.pts);
       return {
         ticker: r.ticker,
@@ -315,6 +447,12 @@ export async function buildBreakout(env) {
         rsi: r.rsi,
         score: r.score,
         label: setupLabel(r.score),
+        reliability: rel,
+        history: { n: r.hist.n, held: r.hist.held, beat: r.hist.beat, avgExcess20: r.hist.avgExcess20 != null ? +r.hist.avgExcess20.toFixed(2) : null, years: r.hist.years },
+        // Since it first made the list (this spell), against SPY.
+        onList: sp
+          ? { since: sp.first_day, days: daysOnList, ret: sp.entry_px ? +((r.price / sp.entry_px - 1) * 100).toFixed(2) : null, spy: sp.entry_spy && spyPx ? +((spyPx / sp.entry_spy - 1) * 100).toFixed(2) : null }
+          : { since: today, days: 1, ret: null, spy: null },
         tags: [...new Set(ps.filter((p) => p.pts > 0).map((p) => p.tag).filter(Boolean))].slice(0, 3),
         reasons: ps.filter((p) => p.pts > 0).flatMap((p) => p.why).slice(0, 4),
         catalysts: (r.parts.news && r.parts.news.catalysts) || [],
@@ -322,11 +460,20 @@ export async function buildBreakout(env) {
         spark: r.spark,
       };
     });
+  // Names that scored but were left off, so the page can say so.
+  const left = graded.filter((g) => !qualifies(g));
+  const leftOff = { weak: left.filter((g) => g.rel.grade === 'D').length, lowScore: left.filter((g) => g.rel.grade !== 'D').length };
+  let logged = 'off';
+  if (env.DB) {
+    const r = await settle(logPicks(env, picks, spyPx, spells, today));
+    logged = r.ok ? 'ok' : r.error;
+  }
 
   return {
     updated: new Date().toISOString(),
     picks,
-    rules: { maxRunPct: MAX_RUN_PCT, insiderDays: days },
+    leftOff,
+    rules: { maxRunPct: MAX_RUN_PCT, insiderDays: days, minScore: MIN_SCORE, rebuildMinutes: 60 },
     status: {
       candidates: tickers.length,
       scored: rows.filter((r) => r && !r.error).length,
@@ -336,6 +483,7 @@ export async function buildBreakout(env) {
       stocktwits: st.ok ? 'ok' : st.error,
       insiders: ins.ok ? 'ok' : ins.error,
       congress: cong.ok ? 'ok' : cong.error,
+      logged,
     },
   };
 }
