@@ -15,7 +15,7 @@ import { getJSON, getText, BROWSER_UA, settle, withBudget } from './util.js';
 import { parseRss, lexiconTone, decode } from './sources/news.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
 
-export const NEWS_KEY = 'mnews:v1';
+export const NEWS_KEY = 'mnews:v2';
 export const FRESH_MS = 15 * 60e3;
 export const STALE_MS = 12 * 3600e3;
 const H = { 'User-Agent': BROWSER_UA };
@@ -221,7 +221,7 @@ export function parseRedditAtom(xml, sub) {
   return [...String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/gi)]
     .map((m) => {
       const b = m[1];
-      const title = decode((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+      const title = decode(decode((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]));
       const link = (b.match(/<link[^>]*href="([^"]+)"/i) || [])[1] || '';
       const t = (b.match(/<(?:published|updated)>([^<]+)</i) || [])[1];
       return { kind: 'social', platform: `Reddit r/${sub}`, title: title.slice(0, 240), likes: 0, tickers: tickersIn(title), time: t && isFinite(Date.parse(t)) ? new Date(t).toISOString() : null, link: decode(link) };
