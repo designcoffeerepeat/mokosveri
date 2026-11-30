@@ -84,3 +84,5 @@
 .sc-check p { margin: 0; }
 .sc-verdict { font-weight: 600; font-size: 14px; }
 .sc-check .gp-sub { margin: 0; width: 100%; }
+.sc-section { margin-top: 36px; scroll-margin-top: 90px; }
+.sc-lede { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; max-width: 760px; }

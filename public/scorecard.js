@@ -164,27 +164,31 @@ const HOW = `<details class="card sc-how"><summary>How the scorecard works</summ
   <p class="muted small">Prices are Yahoo daily closes without dividends. Stocks with no price history (delisted or renamed) are left out. Trades come from the Capitol Trades public feed. A good record is not a reason to buy on its own, and past returns do not predict future ones.</p>
 </div></details>`;
 
-export async function renderScorecard(app, api, { hero, tabs }) {
-  app.innerHTML = `${hero}</section>${tabs}<div class="loading"><div class="spinner"></div>Loading the Congress scorecard…</div>`;
+// Renders the scorecard as a section into `el` (the bottom of the trades page).
+export async function renderScorecard(el, api) {
+  const head = (sub = '') => `<h2 class="section" id="scorecard">Congress scorecard <small class="muted">which members you can actually copy once their trades are public${sub}</small></h2>`;
+  el.innerHTML = `${head()}<div class="loading"><div class="spinner"></div>Loading the Congress scorecard…</div>`;
   let d;
   try {
     d = await api('/api/congress/board');
   } catch (e) {
-    app.innerHTML = `${hero}</section>${tabs}<div class="err"><h2>Could not load the scorecard</h2><p class="muted">${esc(e.message)}</p></div>`;
+    el.innerHTML = `${head()}<div class="err"><h2>Could not load the scorecard</h2><p class="muted">${esc(e.message)}</p></div>`;
     return;
   }
-  if (!/^#\/trades\/scorecard/.test(location.hash)) return;
+  if (!el.isConnected) return;
   if (d.pending || !(d.members || []).length) {
-    app.innerHTML = `${hero}</section>${tabs}<div class="card empty">The scorecard is being built. Trades and prices are loaded in small batches every 15 minutes, so the first members show up shortly and the full three years fill in over a day or so.</div>${HOW}`;
+    el.innerHTML = `${head()}<div class="card empty">The scorecard is being built. Trades and prices are loaded in small batches every 15 minutes, so the first members show up shortly and the full three years fill in over a day or so.</div>${HOW}`;
     return;
   }
   const st = { ...freshState(), ...load() };
   const open = new Set();
   const years = d.years || 3;
-  app.innerHTML = `${hero}<div class="meta-line">Updated ${esc(new Date(d.updated).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))} · Buys from the last ${years} years</div></section>${tabs}
+  const app = el;
+  app.innerHTML = `${head(`. Updated ${esc(new Date(d.updated).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}, buys from the last ${years} years`)}
+    <p class="sc-lede">Each member's disclosed buys are scored as if made on the trade date and again on the disclosure date, the first day anyone could follow them, against the S&amp;P 500 over the same dates. Tap a member for the reasons behind their score.</p>
     ${HOW}
     ${checkHtml(d.check)}
-    <div class="ev-bar tr-bar">
+    <div class="ev-bar tr-bar" id="scBar">
       <label class="tr-search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="scQ" type="search" placeholder="Member or ticker held" value="${esc(st.q)}" autocomplete="off" aria-label="Search members" /></label>
       <div class="ev-seg" role="group" data-k="win">${[['3y', `${years} years`], ['1y', '12 months']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.win === v}">${l}</button>`).join('')}</div>
       <label class="ev-sel"><span class="small muted">Chamber</span><select data-k="chamber"><option value="all">Both</option>${['House', 'Senate'].map((c) => `<option${st.chamber === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
@@ -235,6 +239,14 @@ export async function renderScorecard(app, api, { hero, tabs }) {
         all.congress = { ...(all.congress || {}), q: link.dataset.member.toLowerCase(), type: 'all', chamber: 'all', party: 'all' };
         sessionStorage.setItem('mk:trades:v2', JSON.stringify(all));
       } catch {}
+      // Already on the Congress tab: filter it in place and scroll up to it.
+      const q = document.getElementById('trQ');
+      if (q && /^#\/trades\/congress/.test(location.hash)) {
+        e.preventDefault();
+        q.value = link.dataset.member.toLowerCase();
+        q.dispatchEvent(new Event('input', { bubbles: true }));
+        q.scrollIntoView({ block: 'center' });
+      }
       return;
     }
     if (e.target.closest('a')) return;
@@ -248,7 +260,7 @@ export async function renderScorecard(app, api, { hero, tabs }) {
       toggle(row);
     }
   });
-  const bar = app.querySelector('.tr-bar');
+  const bar = app.querySelector('#scBar');
   let tmr;
   app.querySelector('#scQ').addEventListener('input', (e) => {
     clearTimeout(tmr);
