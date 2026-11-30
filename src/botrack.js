@@ -1,6 +1,6 @@
 // Track record for the pick lists (Breakout watch on the home page, and Under
 // the radar). Every build logs its picks to D1 (table breakout_picks,
-// migrations 0007 and 0008, one `list` per page) as "spells": a spell opens the day a stock
+// migrations 0007 and 0009, one `list` per page) as "spells": a spell opens the day a stock
 // first makes the list and stays open while it keeps reappearing. Each spell is
 // scored later on what the stock did 5 and 20 trading days after it was first
 // picked, against SPY over the same days, and whether it actually closed above
