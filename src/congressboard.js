@@ -23,9 +23,14 @@ const CUTOFF_DAYS = YEARS * 365 + 30;
 const FRESH_PAGES = 2;
 const BACKFILL_PAGES = 5;
 // The board query set scans congress_tx about seven times. Rebuilding it every
-// run blew through D1's free 5 million daily row reads, so it is rebuilt at
-// most every BOARD_EVERY_MS (trades are disclosed weeks late anyway).
-export const BOARD_EVERY_MS = 6 * 3600e3;
+// run blew through D1's free 5 million daily row reads, so the job runs at
+// most twice a day once it has caught up (trades are disclosed weeks late
+// anyway). While the backfill or pricing is still catching up it keeps its
+// hourly slot for those cheap steps, and the board is still rebuilt at most
+// every BOARD_EVERY_MS.
+export const BOARD_EVERY_MS = 12 * 3600e3;
+export const RUN_EVERY_MS = 12 * 3600e3;
+export const RUN_KEY = 'cboard:ran';
 const BOARD_TTL_MS = 7 * 864e5;
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 const CT_H = { ...H, Origin: 'https://www.capitoltrades.com', Referer: 'https://www.capitoltrades.com/' };
@@ -465,7 +470,23 @@ export async function buildBoard(env) {
 }
 
 // One scheduled run: new trades, a slice of prices, then the board.
+// Backfill still running, or trades waiting for prices (not counting tickers
+// marked as having no data this week). Cheap with idx_ctx_unpriced.
+async function catchingUp(env, now) {
+  const bf = await kvGet(env, 'cboard:backfill:v2', { done: false });
+  if (!bf.done) return true;
+  const r = await env.DB.prepare(
+    `SELECT 1 AS x FROM congress_tx t LEFT JOIN congress_px p ON p.ticker = t.ticker
+     WHERE t.priced = 0 AND (p.status IS NULL OR p.status != 'nodata' OR p.updated <= ?) LIMIT 1`
+  ).bind(now - 7 * 864e5).first();
+  return !!r;
+}
+
 export async function runCongressBoard(env) {
+  const now = Date.now();
+  const ran = await kvGet(env, RUN_KEY, 0);
+  if (now - ran < RUN_EVERY_MS && !(await catchingUp(env, now))) return { skipped: 'caught up', lastRun: new Date(ran).toISOString() };
+  await kvSet(env, RUN_KEY, now).run();
   const sync = await settle(syncTrades(env));
   const px = await settle(priceTrades(env, parseInt(env.CBOARD_TICKERS || '20', 10)));
   const prev = await env.DB.prepare('SELECT exp FROM cache WHERE k = ?').bind(BOARD_KEY).first();

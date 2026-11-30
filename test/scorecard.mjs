@@ -4,7 +4,7 @@
 // Run: node test/scorecard.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation, BOARD_EVERY_MS, BOARD_KEY } from '../src/congressboard.js';
+import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation, BOARD_EVERY_MS, BOARD_KEY, RUN_KEY } from '../src/congressboard.js';
 import { filterMembers, sortMembers, tableHtml, freshState, coverageNote, pctFmt, verdict, checkHtml } from '../public/scorecard.js';
 
 for (const f of ['src/congressboard.js', 'public/scorecard.js', 'migrations/0006_congress_scorecard.sql', 'public/trades.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
@@ -190,6 +190,11 @@ if (!sqlite) {
 
   // A second run writes nothing new: unchanged prices are not rewritten.
   db.exec("UPDATE congress_px SET updated = 0 WHERE ticker = 'AAA'");
+  // Caught up (backfill done, all priced): the next run waits 12 hours.
+  const rs = await runCongressBoard(env);
+  assert.equal(rs.skipped, 'caught up', 'runs at most twice a day once caught up (D1 daily read limit)');
+  const due = () => db.exec(`DELETE FROM kvstate WHERE k = '${RUN_KEY}'`);
+  due();
   const r2 = await runCongressBoard(env);
   assert.equal(r2.sync.added, 0);
   assert.equal(r2.prices.priced, 0);
@@ -201,10 +206,14 @@ if (!sqlite) {
 
   // A ticker with no price history is marked and skipped for a week.
   trades.push({ _txId: 999, _politicianId: 'S', politician: { firstName: 'Sam', lastName: 'Smart' }, issuer: { issuerTicker: 'ZZZ:US' }, txType: 'buy', value: 1000, txDate: day(20), pubDate: day(10) });
+  due();
   const r3 = await runCongressBoard(env);
   assert.equal(r3.prices.nodata, 1);
   const r4 = await runCongressBoard(env);
-  assert.equal(r4.prices.nodata, 0, 'not retried right away');
+  assert.equal(r4.skipped, 'caught up', 'a no-data ticker does not keep the hourly catch-up going');
+  due();
+  const r4b = await runCongressBoard(env);
+  assert.equal(r4b.prices.nodata, 0, 'not retried right away');
   assert.equal((await readBoard(env)).members.find((m) => m.member === 'Sam Smart').y3.buys, 6, 'unpriced buy left out');
 }
 

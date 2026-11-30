@@ -25,7 +25,8 @@ database_id = "dd809369-37a9-45e8-9ea2-025f0bb3e0f7"
 # refreshes the market events calendar at 6:05 AM, 12:05 PM and 6:05 PM New
 # York time on weekdays (listed in UTC for both daylight and standard time;
 # the code skips the off hour). It must match EVENTS_CRON in src/index.js.
-# The third builds the Congress scorecard hourly (CBOARD_CRON).
+# The third checks the Congress scorecard hourly (CBOARD_CRON); once caught
+# up it only updates twice a day.
 crons = ["*/10 * * * *", "5 10,11,16,17,22,23 * * 1-5", "4 * * * *"]
 
 [ai]
