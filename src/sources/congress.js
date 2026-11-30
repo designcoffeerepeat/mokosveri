@@ -47,7 +47,7 @@ async function fmpRecent(env, page = 0) {
 }
 
 async function capitolTradesRecent(env, page = 1) {
-  const d = await getJSON(`https://bff.capitoltrades.com/trades?per_page=100&page=${page}&sortBy=-pubDate`, {
+  const d = await getJSON(`https://bff.capitoltrades.com/trades?per_page=100&pageSize=100&page=${page}&sortBy=-pubDate`, {
     headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json', Origin: 'https://www.capitoltrades.com', Referer: 'https://www.capitoltrades.com/' },
   });
   return (d.data || []).map((x) =>

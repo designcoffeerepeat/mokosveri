@@ -148,9 +148,9 @@ if (!sqlite) {
 
   const r1 = await runCongressBoard(env);
   assert.equal(r1.sync.added, trades.length, 'all trades stored');
-  assert.equal(r1.sync.pages, 5, 'two fresh pages plus three backfill pages');
+  assert.equal(r1.sync.pages, 7, 'two fresh pages plus five backfill pages');
   assert.equal(r1.prices.priced, 1);
-  const bf = db.prepare("SELECT v FROM kvstate WHERE k = 'cboard:backfill'").get();
+  const bf = db.prepare("SELECT v FROM kvstate WHERE k = 'cboard:backfill:v2'").get();
   assert.equal(JSON.parse(bf.v).done, true, 'an empty backfill page ends the backfill');
   const b = await readBoard(env);
   assert.equal(b.members.length, 2);
