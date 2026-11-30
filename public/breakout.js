@@ -40,12 +40,20 @@ const mark = (ok) => (ok === true ? '<b class="bo-ok" aria-label="for">✓</b>' 
 const fmtDay = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
 
 // Since it first made the list: the stock against SPY over the same stretch.
-function onListLine(o) {
+export function onListLine(o) {
   if (!o) return '';
   if (o.days <= 1 || o.ret == null) return '<div class="bo-onlist muted">New to the list today</div>';
   const vs = o.spy != null ? `, SPY ${pct(o.spy)}` : '';
   return `<div class="bo-onlist">On the list ${o.days} trading day${o.days === 1 ? '' : 's'} (since ${esc(fmtDay(o.since))}): <span class="${tone(o.ret)}">${pct(o.ret)}</span>${esc(vs)}</div>`;
 }
+
+// Reliability grade badge and its evidence list (shared with Under the radar).
+export const gradeBadge = (rel) =>
+  rel ? `<div class="bo-grade ${GRADE_CLASS[rel.grade] || ''}" title="Reliability grade from the checks below"><b>${esc(rel.grade)}</b><small>${esc(rel.label)}</small></div>` : '';
+export const evidenceHtml = (rel) =>
+  rel && rel.checks && rel.checks.length
+    ? `<div class="bo-ev"><div class="bo-ev-h">Is the breakout real?</div><ul>${rel.checks.map((c) => `<li>${mark(c.ok)}<span>${esc(c.text)}</span></li>`).join('')}</ul></div>`
+    : '';
 
 export function pickCard(p, i) {
   const bars = PARTS.filter(([k]) => p.breakdown && p.breakdown[k] > 0)
@@ -54,12 +62,8 @@ export function pickCard(p, i) {
   const tags = (p.tags || []).map((t) => `<span class="chip ins">${esc(t)}</span>`).join('');
   const cats = (p.catalysts || []).length ? `<div class="bo-cat muted">In the news: ${esc(p.catalysts.join(', '))}</div>` : '';
   const rel = p.reliability;
-  const grade = rel
-    ? `<div class="bo-grade ${GRADE_CLASS[rel.grade] || ''}" title="Reliability grade from the checks below"><b>${esc(rel.grade)}</b><small>${esc(rel.label)}</small></div>`
-    : '';
-  const checks = rel && rel.checks && rel.checks.length
-    ? `<div class="bo-ev"><div class="bo-ev-h">Is the breakout real?</div><ul>${rel.checks.map((c) => `<li>${mark(c.ok)}<span>${esc(c.text)}</span></li>`).join('')}</ul></div>`
-    : '';
+  const grade = gradeBadge(rel);
+  const checks = evidenceHtml(rel);
   return `<a class="bo-card card" href="#/t/${encodeURIComponent(p.ticker)}">
     <div class="bo-top">
       <span class="bo-rank">${i + 1}</span>

@@ -147,7 +147,9 @@ CREATE TABLE IF NOT EXISTS breakout_picks (
   r5 REAL, s5 REAL,                 -- % return of the stock and SPY after 5 trading days
   r20 REAL, s20 REAL,               -- the same after 20 trading days
   broke INTEGER,                    -- 1 if it closed above trigger_px within 20 trading days
-  done INTEGER NOT NULL DEFAULT 0   -- 1 once the 20 day result is in (or no data)
+  done INTEGER NOT NULL DEFAULT 0,  -- 1 once the 20 day result is in (or no data)
+  list TEXT NOT NULL DEFAULT 'breakout' -- which list picked it: breakout or radar (migration 0008)
 );
 CREATE INDEX IF NOT EXISTS idx_bo_ticker ON breakout_picks(ticker, last_day);
 CREATE INDEX IF NOT EXISTS idx_bo_open ON breakout_picks(done, first_day);
+CREATE INDEX IF NOT EXISTS idx_bo_list ON breakout_picks(list, ticker, last_day);

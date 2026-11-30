@@ -1,7 +1,12 @@
-// Under the radar picks (/api/radar): small and mid caps where insiders,
+// Under the radar picks (/api/radar): small, mid and large caps (up to
+// LIMITS.maxCap, so the most watched mega caps stay out) where insiders,
 // members of Congress or a quietly growing crowd are buying in, but the price
 // has not moved yet. Every name gets a breakout score from 0 to 99, a one line
 // thesis, a breakout trigger, a target and the level where the setup fails.
+// Like the Breakout watch it also gets a reliability grade (A to D) with the
+// evidence behind it (reliability() in breakout.js), only names with a score
+// of MIN_SCORE or more and a grade above D are listed, and every pick is
+// logged and scored 5 and 20 trading days later against SPY (botrack.js).
 //
 // Pipeline (kept inside the Workers subrequest budget):
 //   1. Candidates from open market insider buys, congressional buys, Reddit
@@ -17,14 +22,16 @@ import { apeWisdom, stocktwitsTrending, headlineSentiment } from './sources/soci
 import { congressRecent } from './sources/congress.js';
 import { mergedInsiderBuys } from './buzz.js';
 import { computeTechnicals, sma } from './analysis/technicals.js';
+import { pastBreakouts, reliability, HISTORY_RANGE } from './breakout.js';
+import { openSpells, logPicks, nyDay } from './botrack.js';
 
-export const RADAR_KEY = 'radar:v1';
+export const RADAR_KEY = 'radar:v2';
 export const RADAR_FRESH_MS = 45 * 60e3;
 export const RADAR_STALE_MS = 12 * 3600e3;
 
 export const LIMITS = {
   minCap: 30e6, // below this the data is too thin to trust
-  maxCap: 15e9, // above this a name is not under the radar
+  maxCap: 200e9, // above this (the mega caps) a name is never under the radar
   minPrice: 1,
   minDollarVol: 250e3, // average daily dollar volume
   maxRun: 20, // percent; up this much over 1 or 3 months means it already ran
@@ -33,6 +40,7 @@ export const LIMITS = {
   charts: 20,
   newsFor: 6,
 };
+export const MIN_SCORE = 35; // breakout score a name needs to make the list
 
 const SKIP = new Set(['SPY', 'QQQ', 'IWM', 'DIA', 'VOO', 'VTI', 'USD', 'CEO', 'DD', 'YOLO', 'ATH', 'IPO', 'ETF', 'AI', 'GDP', 'FOMC', 'IT', 'ALL', 'ON', 'FOR', 'ARE', 'NOW', 'BIG', 'OPEN']);
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
@@ -283,7 +291,9 @@ export function setupPoints(t, base) {
 export function radarPoints(q, ape) {
   let pts = 0;
   const cap = q && q.marketCap;
-  if (cap != null) pts += cap < 2e9 ? 6 : cap < 6e9 ? 3 : 0;
+  // Smaller companies get less coverage, so the same signals are more likely
+  // to be missed; large caps still qualify, they just earn less here.
+  if (cap != null) pts += cap < 2e9 ? 6 : cap < 10e9 ? 4 : cap < 50e9 ? 2 : 0;
   const mentions = ape ? ape.mentions : 0;
   pts += mentions < 25 ? 4 : mentions < 75 ? 2 : 0;
   return Math.min(pts, 10);
@@ -320,6 +330,7 @@ export function levels(t, base) {
   };
 }
 
+export const capClass = (c) => (c < 300e6 ? 'micro cap' : c < 2e9 ? 'small cap' : c < 10e9 ? 'mid cap' : 'large cap');
 export const conviction = (s) => (s >= 62 ? 'High' : s >= 46 ? 'Medium' : 'Speculative');
 
 // One sentence best guess built from the strongest evidence.
@@ -335,7 +346,7 @@ export function thesis(p) {
   if (p.levels && p.levels.breaking) tail = `it is breaking above its recent range now, with room to about ${p.levels.target} (+${p.levels.upside}%)`;
   else if (p.levels) tail = `a close above ${p.levels.trigger} would confirm the breakout and opens a run to about ${p.levels.target} (+${p.levels.upside}%)`;
   else tail = 'a push through recent highs would confirm it';
-  const cap = p.marketCap ? `${fmtMoney(p.marketCap)} ${p.marketCap < 300e6 ? 'micro cap' : p.marketCap < 2e9 ? 'small cap' : p.marketCap < 10e9 ? 'mid cap' : 'company'}` : 'stock';
+  const cap = p.marketCap ? `${fmtMoney(p.marketCap)} ${capClass(p.marketCap)}` : 'stock';
   const s = `${lead.charAt(0).toUpperCase()}${lead.slice(1)} in a ${cap} that is ${ret3}; ${tail}.`;
   return s;
 }
@@ -416,14 +427,25 @@ function newsTone(items, ticker) {
   return { count: recent.length, score: h.score, top: best ? best.title : null, link: best ? best.link : null };
 }
 
+// The shared reliability checks, fed with this page's insider and Congress parts.
+export function gradePick(p, tech, hist, daysOnList) {
+  const ins = p.parts.insider;
+  const parts = {
+    insider: ins.pts > 0 ? { pts: ins.cluster || ins.csuite ? 30 : 15 } : null,
+    congress: p.parts.congress.pts > 0 ? { pts: p.parts.congress.pts } : null,
+  };
+  return reliability({ parts, tech, hist, daysOnList });
+}
+
 // ---------- the whole page ----------
 export async function buildRadar(env) {
-  const [ape, st, ins, cong, spy] = await Promise.all([
+  const [ape, st, ins, cong, spy, spells] = await Promise.all([
     settle(apeWisdom(env)),
     settle(stocktwitsTrending(env)),
     settle(mergedInsiderBuys(env, 30)),
     settle(congressRecent(env)),
-    settle(chart(env, 'SPY', '1y')),
+    settle(chart(env, 'SPY', HISTORY_RANGE)),
+    openSpells(env, nyDay(), 'radar'),
   ]);
   const cands = gatherCandidates({
     insiders: ins.ok ? ins.value.list : [],
@@ -449,9 +471,10 @@ export async function buildRadar(env) {
   const shortlist = screened.slice(0, LIMITS.charts);
 
   const spyBars = spy.ok ? spy.value.bars : null;
+  const spyPx = spyBars && spyBars.length ? spyBars[spyBars.length - 1].c : null;
   const ran = [];
   const rows = await pool(shortlist, 6, async ({ c, q }) => {
-    const px = await chart(env, c.ticker, '1y');
+    const px = await chart(env, c.ticker, HISTORY_RANGE);
     if (/ETF|FUND/i.test(px.meta.instrumentType || '')) return null;
     const tech = computeTechnicals(px.bars, spyBars);
     if (!tech) return null;
@@ -461,7 +484,7 @@ export async function buildRadar(env) {
       return null;
     }
     const base = baseInfo(px.bars);
-    return { c, q: q || { longName: px.meta.name }, tech, base, spark: px.bars.slice(-90).map((b) => +b.c.toFixed(2)) };
+    return { c, q: q || { longName: px.meta.name }, tech, base, hist: pastBreakouts(px.bars, spyBars), spark: px.bars.slice(-90).map((b) => +b.c.toFixed(2)) };
   });
   const live = rows.filter((r) => r && !r.error);
 
@@ -477,24 +500,56 @@ export async function buildRadar(env) {
     const again = scorePick(p._r.c, p._r.q, p._r.tech, p._r.base, tone);
     Object.assign(p, again, { headline: tone.top ? { title: tone.top, link: tone.link } : null });
   });
-  picks.sort((a, b) => b.score - a.score);
+  // Reliability grade with its evidence, then only what qualifies.
+  const today = nyDay();
+  for (const p of picks) {
+    const r = p._r;
+    const sp = spells.get(p.ticker);
+    const daysOnList = sp ? sp.days_seen + (sp.last_day === today ? 0 : 1) : 1;
+    p.reliability = gradePick(p, r.tech, r.hist, daysOnList);
+    p.history = { n: r.hist.n, held: r.hist.held, beat: r.hist.beat, avgExcess20: r.hist.avgExcess20 != null ? +r.hist.avgExcess20.toFixed(2) : null, years: r.hist.years };
+    p.trigger = p.levels ? p.levels.trigger : null;
+    p.onList = sp ? { since: sp.first_day, days: daysOnList, ret: sp.entry_px ? +((p.price / sp.entry_px - 1) * 100).toFixed(2) : null, spy: sp.entry_spy && spyPx ? +((spyPx / sp.entry_spy - 1) * 100).toFixed(2) : null } : { since: today, days: 1, ret: null, spy: null };
+  }
   picks = picks.map(({ _r, ...p }) => p);
+  const rank = { A: 0, B: 1, C: 2, D: 3 };
+  const ok = (p) => p.score >= MIN_SCORE && p.reliability.grade !== 'D';
+  const listed = picks.filter(ok).sort((a, b) => rank[a.reliability.grade] - rank[b.reliability.grade] || b.score - a.score);
+  const bench = picks.filter((p) => !ok(p));
+  let logged = 'off';
+  if (env.DB) {
+    const lg = await settle(logPicks(env, listed, spyPx, spells, today, 'radar'));
+    logged = lg.ok ? 'ok' : lg.error;
+  }
 
   return {
     asOf: new Date().toISOString(),
-    picks: picks.slice(0, 12),
-    bench: picks.slice(12, 22),
+    picks: listed,
+    bench: bench.slice(0, 10),
+    leftOff: { weak: bench.filter((p) => p.reliability.grade === 'D').length, lowScore: bench.filter((p) => p.reliability.grade !== 'D').length },
     alreadyRan: ran.sort((a, b) => Math.max(b.ret1m || 0, b.ret3m || 0) - Math.max(a.ret1m || 0, a.ret3m || 0)).slice(0, 12),
     stats: { candidates: cands.size, screened: screened.length, charted: shortlist.length, ruledOut },
-    rules: { maxCap: LIMITS.maxCap, maxRun: LIMITS.maxRun, minPrice: LIMITS.minPrice },
+    rules: { maxCap: LIMITS.maxCap, minCap: LIMITS.minCap, maxRun: LIMITS.maxRun, minPrice: LIMITS.minPrice, minScore: MIN_SCORE },
     status: {
       insiders: ins.ok ? 'ok' : ins.error,
       congress: cong.ok ? 'ok' : cong.error,
       reddit: ape.ok ? 'ok' : ape.error,
       stocktwits: st.ok ? 'ok' : st.error,
       quotes: qr.ok ? 'ok' : qr.error,
+      logged,
     },
   };
+}
+
+// Build the page and keep it in the D1 cache.
+export async function saveRadar(env) {
+  const d = await buildRadar(env);
+  if (d.picks.length || d.bench.length) {
+    try {
+      await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(RADAR_KEY, JSON.stringify(d), Date.now() + RADAR_STALE_MS).run();
+    } catch {}
+  }
+  return d;
 }
 
 // Served from the D1 cache: fresh for 45 minutes, then shown while a new
@@ -505,15 +560,7 @@ export async function radarPage(env, waitUntil) {
   try {
     hit = await env.DB.prepare('SELECT v, exp FROM cache WHERE k = ?').bind(RADAR_KEY).first();
   } catch {}
-  const save = async () => {
-    const d = await buildRadar(env);
-    if (d.picks.length) {
-      try {
-        await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(RADAR_KEY, JSON.stringify(d), Date.now() + RADAR_STALE_MS).run();
-      } catch {}
-    }
-    return d;
-  };
+  const save = () => saveRadar(env);
   if (hit) {
     const d = JSON.parse(hit.v);
     const age = now - new Date(d.asOf).getTime();

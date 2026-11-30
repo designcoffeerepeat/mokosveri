@@ -19,14 +19,13 @@ import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
-import { radarPage } from './radar.js';
+import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
-const BOTRACK_KEY = 'botrack:v1';
 // A ticker analysis counts as fresh for 15 minutes and is still shown, while a
 // new one is built in the background, for up to 6 hours.
 const ANALYZE_FRESH_MS = 15 * 60e3;
@@ -52,14 +51,29 @@ async function runBreakout(env) {
   return b;
 }
 
-// Breakout watch track record: score logged picks that are 5 or 20 trading
-// days old against SPY, then cache the summary.
+// Track record of both pick lists (Breakout watch and Under the radar): score
+// logged picks that are 5 or 20 trading days old against SPY.
 async function runBotrack(env) {
   const r = await evalPicks(env);
-  const sum = await trackSummary(env);
-  await env.CACHE.put(BOTRACK_KEY, JSON.stringify(sum));
-  await logJob(env, 'botrack', { ...r, picks: sum.picks });
-  return sum;
+  await logJob(env, 'botrack', r);
+  return r;
+}
+
+// Under the radar, rebuilt on a schedule too so its picks are logged every day.
+async function runRadar(env) {
+  const d = await saveRadar(env);
+  await logJob(env, 'radar', { picks: d.picks.map((p) => p.ticker), status: d.status });
+  return d;
+}
+
+// Track record summary for one list, straight from D1, kept 10 minutes.
+async function trackPage(env, list) {
+  const key = `track:${list}:v1`;
+  const hit = await env.CACHE.get(key, 'json').catch(() => null);
+  if (hit) return hit;
+  const t = await trackSummary(env, list);
+  await env.CACHE.put(key, JSON.stringify(t), { expirationTtl: 600 }).catch(() => {});
+  return t;
 }
 
 async function runIngest(env) {
@@ -94,8 +108,8 @@ async function runDaily(env) {
 // The Congress scorecard (backfill, prices, scores) runs every 15 minutes on
 // its own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their
 // own subrequest budget, and from scorecard page visits when that is late.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 10 * 60e3, botrack: 3 * 3600e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 10 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar };
 export const CBOARD_CRON = '4,19,34,49 * * * *';
 async function runCboard(env) {
   const r = await runCongressBoard(env);
@@ -106,7 +120,10 @@ const CRON_JOBS = ['ingest', 'buzz', 'daily'];
 // Which jobs the 10 minute cron runs at a given time.
 export function cronJobsAt(ms) {
   const d = new Date(ms);
-  if (d.getUTCMinutes() >= 10) return CRON_JOBS;
+  const m = d.getUTCMinutes();
+  // Under the radar gets the second slot every other hour.
+  if (m >= 10 && m < 20 && d.getUTCHours() % 2 === 0) return ['radar'];
+  if (m >= 10) return CRON_JOBS;
   return d.getUTCHours() % 4 === 2 ? ['botrack'] : ['breakout'];
 }
 
@@ -165,9 +182,9 @@ async function handleApi(request, env, ctx, url) {
   }
   // Breakout watch track record, in its own request so a scoring run gets a
   // fresh fetch allowance.
-  if (path === '/api/breakout/track') {
-    let t = await env.CACHE.get(BOTRACK_KEY, 'json');
-    if (!t) t = await trackSummary(env).catch(() => null);
+  const tr = path.match(/^\/api\/(breakout|radar)\/track$/);
+  if (tr) {
+    const t = await trackPage(env, tr[1]).catch(() => null);
     ctx.waitUntil(runDueJobs(env, ['botrack']));
     return json(t || { picks: 0 });
   }
@@ -408,7 +425,7 @@ async function handleApi(request, env, ctx, url) {
   }
 
   if (path === '/api/status') {
-    const names = ['buzz', 'breakout', 'botrack', 'form4', 'daily', 'tickers', 'events', 'cboard'];
+    const names = ['buzz', 'breakout', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
     let counts = null;
@@ -427,11 +444,11 @@ async function handleApi(request, env, ctx, url) {
     });
   }
 
-  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|ingest|daily|events|cboard)$/);
+  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|radar|ingest|daily|events|cboard)$/);
   if (adm) {
     if (!env.ADMIN_TOKEN || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) return json({ error: 'Unauthorized' }, 401);
     const job = adm[1];
-    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'botrack' ? runBotrack(env) : runDaily(env));
+    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'botrack' ? runBotrack(env) : job === 'radar' ? runRadar(env).then((d) => d.picks.map((p) => p.ticker)) : runDaily(env));
     return json(r);
   }
 
