@@ -67,9 +67,63 @@ const truthy = (v) => v === '1' || /^true$/i.test(v);
 // awards, bonuses) and code M (option exercises, RSU/PSU conversions) never
 // count. 10b5-1 plan trades still count but are flagged.
 export const PLAN_RE = /10b5-?1/i;
-export const COMP_RE = /\b(compensation|bonus|in lieu of|stock awards?|equity awards?|awarded|granted|grants? of|restricted stock|RSUs?|PSUs?|performance (?:stock|shares?|units?)|vest(?:ed|ing)|employee stock purchase|ESPP|director(?:'s|s')? fees?|retainer|incentive (?:plan|award))\b/i;
+export const COMP_RE = /\b(compensation|bonus|in lieu of|stock awards?|equity awards?|awarded|granted|grants? of|restricted stock|RSUs?|PSUs?|performance (?:stock|shares?|units?)|vest(?:ed|ing)|employee stock purchase|stock purchase plan|ESPP|ESOP|stock ownership (?:plan|trust)|401\(k\)|matching contributions?|predetermined by the issuer|director(?:'s|s')? fees?|retainer|incentive (?:plan|award|bonus)|LTI)\b/i;
+// Shares bought into a company plan account (an ESPP or ESOP trust, a 401(k))
+// are not open-market buys with the insider's own cash, even when the filer
+// footnotes only the holding line ("By ESPP Trust") and not the trade.
+export const PLAN_HELD_RE = /\b(ESPP|ESOP|employee stock purchase|stock purchase plan|stock ownership (?:plan|trust)|401\(k\))\b/i;
 export function isRealPurchase(t) {
   return !!t && t.code === 'P' && t.ad !== 'D' && Number(t.price) > 0 && Number(t.shares) > 0 && !t.comp;
+}
+
+// Bump when the purchase rule changes: rows stored under an older rule get
+// re-checked against the new one (see recheckStored).
+export const RULE_VERSION = 2;
+
+// Several insiders of one company "buying" on the same day at the very same
+// price is a company plan buying for them (TSMC's ESPP files 30 of these at
+// once), not separate decisions with their own cash. Real cluster buys land
+// on different prices.
+export const PLAN_BATCH_MIN = 5;
+
+// The filed issuerTradingSymbol is free text: typos (HRNG for HNRG), exchange
+// prefixes (NYSE:FLG), share classes (BRK.B), "NONE" or "N/A". Resolve it
+// against the tickers SEC lists for the issuer's CIK. Returns null when the
+// issuer has no listed ticker (private funds, interval funds and the like).
+export function resolveTicker(filed, cikTickers) {
+  const list = (cikTickers || []).map((t) => String(t).toUpperCase()).filter(Boolean);
+  if (!list.length) return null;
+  const f = String(filed || '').toUpperCase().replace(/^[A-Z]+:\s*/, '').trim();
+  for (const v of [f, f.replace(/[./]/g, '-')]) if (list.includes(v)) return v;
+  // Prefer a plain common share line over preferreds, units and warrants.
+  return list.find((t) => !/-/.test(t)) || list[0];
+}
+
+// Drops code P rows that belong to a same-day, same-price batch of
+// PLAN_BATCH_MIN or more insiders of one issuer. key(r) names the issuer.
+export function dropPlanBatches(rows, key = () => '') {
+  const k = (r) => `${key(r)}|${r.date || r.tx_date}|${Number(r.price).toFixed(4)}`;
+  const owners = new Map();
+  for (const r of rows) {
+    if (r.code && r.code !== 'P') continue;
+    if (!owners.has(k(r))) owners.set(k(r), new Set());
+    owners.get(k(r)).add(r.ownerCik || r.owner_cik || r.owner);
+  }
+  return rows.filter((r) => (r.code && r.code !== 'P') || owners.get(k(r)).size < PLAN_BATCH_MIN);
+}
+
+async function tickersByCik(env, ciks) {
+  const out = new Map();
+  const u = [...new Set(ciks.filter(Boolean))];
+  for (let i = 0; i < u.length; i += 50) {
+    const chunk = u.slice(i, i + 50);
+    const r = await env.DB.prepare(`SELECT cik, ticker FROM tickers WHERE cik IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all();
+    for (const x of r.results || []) {
+      if (!out.has(x.cik)) out.set(x.cik, []);
+      out.get(x.cik).push(x.ticker);
+    }
+  }
+  return out;
 }
 
 export function parseForm4(xml) {
@@ -110,6 +164,9 @@ export function parseForm4(xml) {
     const own = b.replace(/<postTransactionAmounts>[\s\S]*?<\/postTransactionAmounts>|<ownershipNature>[\s\S]*?<\/ownershipNature>/gi, '');
     const ids = [...own.matchAll(/<footnoteId\s+id="([^"]+)"/gi)].map((x) => x[1]);
     const text = ids.map((id) => notes.get(id) || '').join(' ');
+    // How the bought shares are held: "By ESPP Trust" means a plan bought them.
+    const nature = (b.match(/<ownershipNature>([\s\S]*?)<\/ownershipNature>/i) || [])[1] || '';
+    const natureText = [tagVal(nature, 'natureOfOwnership'), ...[...nature.matchAll(/<footnoteId\s+id="([^"]+)"/gi)].map((x) => notes.get(x[1]) || '')].join(' ');
     return {
       code: tagVal(b, 'transactionCode').toUpperCase(),
       ad: tagVal(b, 'transactionAcquiredDisposedCode').toUpperCase(),
@@ -121,7 +178,7 @@ export function parseForm4(xml) {
       // The box on the form, the trade's own footnote, or a 10b5-1 note in a
       // filing whose trade lines carry no footnotes of their own.
       plan10b5: aff || PLAN_RE.test(text) || (!ids.length && PLAN_RE.test(footBlock)),
-      comp: COMP_RE.test(text),
+      comp: COMP_RE.test(text) || PLAN_HELD_RE.test(natureText),
       footnote: text.slice(0, 300),
     };
   });
@@ -169,7 +226,7 @@ export async function companyInsiders(env, ticker, days = 30) {
   const cutoff = daysAgo(days);
   const recent = subs.list.filter((f) => f.filed >= cutoff).slice(0, 24);
   const parsed = await pool(recent, 6, async (f) =>
-    cached(env, `f4v2:${f.acc}`, 86400 * 45, async () => {
+    cached(env, `f4v3:${f.acc}`, 86400 * 45, async () => {
       const url = `https://www.sec.gov/Archives/edgar/data/${cikNum}/${f.acc.replace(/-/g, '')}/${rawDocPath(f.doc)}`;
       const xml = await getText(url, { headers: secHeaders(env) });
       const p = parseForm4(xml);
@@ -203,7 +260,7 @@ export async function companyInsiders(env, ticker, days = 30) {
     }
   }
   rows.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  return { available: true, cik: info.cik, name: subs.name || info.name, filingsChecked: recent.length, transactions: rows };
+  return { available: true, cik: info.cik, name: subs.name || info.name, filingsChecked: recent.length, transactions: dropPlanBatches(rows) };
 }
 
 // ---------- Market-wide ingestion (cron) ----------
@@ -273,7 +330,12 @@ export async function ingestForm4(env) {
     const doneSet = new Set((done.results || []).map((r) => r.accession));
     for (const c of chunk) if (!doneSet.has(c.acc)) todo.push(c);
   }
-  const batch = todo.slice(0, perRun);
+  // Filings stored under an older purchase rule go first, so stale rows
+  // (like ESPP purchases saved before the rule caught them) clear quickly.
+  const re = await recheckQueue(env, log);
+  // A re-checked filing costs two fetches (its index, then the XML), and
+  // Workers Free allows 50 per run, so it takes two slots.
+  const batch = [...re, ...todo.slice(0, Math.max(0, perRun - 2 * re.length))];
   log.todo = todo.length;
 
   const ins = env.DB.prepare(
@@ -298,16 +360,20 @@ export async function ingestForm4(env) {
 
   const stmts = [];
   let txCount = 0;
+  const cikTickers = await tickersByCik(env, results.filter((r) => r && !r.error && r.p).map((r) => String(r.p.issuerCik || '').padStart(10, '0')));
   for (const r of results) {
     if (!r || r.error) continue;
     const { c, p } = r;
     stmts.push(mark.bind(c.acc, c.filed || today, p ? 'ok' : 'skip'));
+    if (c.recheck) stmts.push(env.DB.prepare("DELETE FROM insider_tx WHERE accession = ? AND code = 'P'").bind(c.acc));
     if (!p) continue;
+    // A ticker the issuer's CIK does not list is a typo or not a listed stock.
+    const tk = resolveTicker(p.ticker, cikTickers.get(String(p.issuerCik || '').padStart(10, '0')));
     for (const t of p.transactions) {
       if (t.code !== 'S' && !isRealPurchase(t)) continue;
       txCount++;
       stmts.push(
-        ins.bind(c.acc, p.ticker || null, p.issuer, p.issuerCik, p.owner, p.ownerCik, p.title, p.isDirector ? 1 : 0, p.isOfficer ? 1 : 0, p.isTenPct ? 1 : 0, t.code, t.ad, t.date, c.filed || today, t.shares, t.price, t.value, t.ownedAfter, t.plan10b5 ? 1 : 0)
+        ins.bind(c.acc, tk, p.issuer, p.issuerCik, p.owner, p.ownerCik, p.title, p.isDirector ? 1 : 0, p.isOfficer ? 1 : 0, p.isTenPct ? 1 : 0, t.code, t.ad, t.date, c.filed || today, t.shares, t.price, t.value, t.ownedAfter, t.plan10b5 ? 1 : 0)
       );
     }
   }
@@ -318,18 +384,48 @@ export async function ingestForm4(env) {
   return log;
 }
 
+// When RULE_VERSION goes up, every stored code P row is suspect: queue its
+// filing (newest first) and re-parse a few per run under the current rule.
+// Each re-parsed filing's code P rows are replaced, so rows that no longer
+// pass drop out. Until then the plan batch filter and ticker check in
+// recentInsiderBuys keep the worst of them off the site.
+async function recheckQueue(env, log) {
+  const RECHECK_PER_RUN = 12;
+  let q = await getState(env, 'insider_recheck', null);
+  if (!q || q.v !== RULE_VERSION) {
+    const r = await env.DB.prepare(
+      `SELECT accession AS acc, MAX(issuer_cik) AS cik, MAX(filed_date) AS filed FROM insider_tx WHERE code = 'P' AND tx_date >= ? GROUP BY accession ORDER BY MAX(tx_date) DESC`
+    ).bind(daysAgo(parseInt(env.INSIDER_DAYS || '30', 10) + 5)).all();
+    q = { v: RULE_VERSION, list: (r.results || []).map((x) => ({ acc: x.acc, ciks: [x.cik], filed: x.filed })) };
+    log.recheckQueued = q.list.length;
+  }
+  const take = q.list.slice(0, RECHECK_PER_RUN);
+  q.list = q.list.slice(RECHECK_PER_RUN);
+  await setState(env, 'insider_recheck', q);
+  log.recheckLeft = q.list.length;
+  return take.map((c) => ({ ...c, recheck: true }));
+}
+
 // Aggregated recent open-market buying from the D1 store.
 export async function recentInsiderBuys(env, days = 30, limit = 25) {
   const since = daysAgo(days);
-  const q = `SELECT ticker, MAX(issuer) AS issuer, COUNT(DISTINCT owner_cik) AS buyers, SUM(value) AS total_value,
-      SUM(shares) AS total_shares, MAX(tx_date) AS last_date,
+  // Grouped by issuer CIK (not the free-text filed ticker), skipping
+  // same-day, same-price plan batches; the ticker is then checked against
+  // the tickers SEC lists for that CIK.
+  const q = `WITH p AS (SELECT * FROM insider_tx WHERE code = 'P' AND tx_date >= ? AND price > 0 AND value > 0 AND issuer_cik IS NOT NULL AND issuer_cik != ''),
+    batch AS (SELECT issuer_cik, tx_date, price FROM p GROUP BY issuer_cik, tx_date, price HAVING COUNT(DISTINCT owner_cik) >= ${PLAN_BATCH_MIN})
+    SELECT MAX(p.ticker) AS ticker, MAX(issuer) AS issuer, p.issuer_cik AS issuer_cik, COUNT(DISTINCT owner_cik) AS buyers, SUM(value) AS total_value,
+      SUM(shares) AS total_shares, MAX(p.tx_date) AS last_date,
       SUM(plan_10b5) AS plan_buys,
       SUM(CASE WHEN title LIKE '%CEO%' OR title LIKE '%Chief Executive%' OR title LIKE '%CFO%' OR title LIKE '%Chief Financial%' OR title LIKE '%President%' OR title LIKE '%Chair%' THEN 1 ELSE 0 END) AS csuite,
-      GROUP_CONCAT(DISTINCT owner) AS owners
-    FROM insider_tx WHERE code = 'P' AND tx_date >= ? AND ticker IS NOT NULL AND ticker != '' AND ticker != 'NONE' AND price > 0 AND value > 0
-    GROUP BY ticker ORDER BY buyers DESC, total_value DESC LIMIT ?`;
+      GROUP_CONCAT(DISTINCT owner) AS owners,
+      (SELECT GROUP_CONCAT(t.ticker) FROM tickers t WHERE t.cik = p.issuer_cik) AS cik_tickers
+    FROM p WHERE NOT EXISTS (SELECT 1 FROM batch b WHERE b.issuer_cik = p.issuer_cik AND b.tx_date = p.tx_date AND b.price = p.price)
+    GROUP BY p.issuer_cik ORDER BY buyers DESC, total_value DESC LIMIT ?`;
   const r = await env.DB.prepare(q).bind(since, limit).all();
-  return (r.results || []).map((x) => ({ ...x, source: 'SEC Form 4' }));
+  return (r.results || [])
+    .map(({ cik_tickers, ...x }) => ({ ...x, ticker: resolveTicker(x.ticker, cik_tickers ? cik_tickers.split(',') : []), source: 'SEC Form 4' }))
+    .filter((x) => x.ticker);
 }
 
 export async function tickerInsiderFromDb(env, ticker, days = 30) {
@@ -339,7 +435,7 @@ export async function tickerInsiderFromDb(env, ticker, days = 30) {
   )
     .bind(ticker, daysAgo(days))
     .all();
-  return r.results || [];
+  return dropPlanBatches(r.results || []);
 }
 
 export async function pruneOld(env) {

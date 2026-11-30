@@ -1,6 +1,7 @@
 // OpenInsider: a free, widely used mirror of SEC Form 4 data. Used as a fast
 // secondary source for market-wide open-market purchases (one request covers 30 days).
 import { getText, num, BROWSER_UA, daysAgo } from '../util.js';
+import { dropPlanBatches } from './sec.js';
 
 function stripTags(s) {
   return s
@@ -53,10 +54,11 @@ export async function openInsiderPurchases(days = 30) {
   return parseOpenInsiderTable(html).filter((r) => r.ticker && /^P\b/.test(r.type || '') && r.price > 0 && (!r.date || r.date >= since));
 }
 
-// Group raw purchase rows by ticker.
+// Group raw purchase rows by ticker. Same-day, same-price batches of many
+// insiders (a company plan buying for them) are dropped first.
 export function aggregatePurchases(rows) {
   const by = new Map();
-  for (const r of rows) {
+  for (const r of dropPlanBatches(rows, (x) => x.ticker)) {
     const g = by.get(r.ticker) || { ticker: r.ticker, issuer: r.company, owners: new Set(), total_value: 0, last_date: '', csuite: 0, rows: [] };
     g.owners.add(r.owner);
     g.total_value += r.value || 0;
