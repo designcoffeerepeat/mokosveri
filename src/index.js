@@ -147,7 +147,7 @@ async function handleApi(request, env, ctx, url) {
     const age = hit ? Date.now() - Date.parse(hit.updated) : Infinity;
     if (hit && age < NEWS_FRESH_MS) return json(hit);
     const rebuild = async () => {
-      const d = await buildMarketNews(env);
+      const d = await buildMarketNews(env, { waitUntil: (p) => ctx.waitUntil(p) });
       if (d.news.length || d.analyst.length || d.social.length) await env.CACHE.put(NEWS_KEY, JSON.stringify(d), { expirationTtl: 86400 });
       return d;
     };

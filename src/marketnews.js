@@ -11,11 +11,11 @@
 // still show. Stories are tagged with a market theme and ranked by how
 // market moving the theme is, how new the story is and how many outlets
 // carry it.
-import { getJSON, getText, BROWSER_UA, settle, withBudget } from './util.js';
+import { getJSON, getText, BROWSER_UA, settle, withBudget, cached } from './util.js';
 import { parseRss, lexiconTone, decode } from './sources/news.js';
 import { apeWisdom, stocktwitsTrending } from './sources/social.js';
 
-export const NEWS_KEY = 'mnews:v2';
+export const NEWS_KEY = 'mnews:v3';
 export const FRESH_MS = 15 * 60e3;
 export const STALE_MS = 12 * 3600e3;
 const H = { 'User-Agent': BROWSER_UA };
@@ -34,8 +34,9 @@ export const FEEDS = [
   { id: 'marketwatch', kind: 'news', label: 'MarketWatch', pub: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' },
   { id: 'mwpulse', kind: 'news', label: 'MarketWatch Pulse', pub: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_marketpulse' },
   { id: 'yahoo', kind: 'news', label: 'Yahoo Finance', pub: 'Yahoo Finance', url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC,%5EDJI,%5EIXIC,SPY,QQQ&region=US&lang=en-US' },
-  { id: 'ratings', kind: 'analyst', label: 'Rating changes', q: '(upgrades OR downgrades OR "price target" OR "initiates coverage") stock', when: '2d' },
-  { id: 'strategists', kind: 'analyst', label: 'Strategist outlooks', q: '(strategist OR "S&P 500 target" OR "market outlook") (Goldman OR "Morgan Stanley" OR JPMorgan OR "Bank of America" OR Citi OR UBS)', when: '4d' },
+  { id: 'ratings', kind: 'analyst', label: 'Rating changes', q: '(upgrades OR downgrades OR "price target" OR "initiates coverage") stock', bq: 'analyst upgrades downgrades stock price target', when: '2d' },
+  { id: 'strategists', kind: 'analyst', label: 'Strategist outlooks', q: '(strategist OR "S&P 500 target" OR "market outlook") (Goldman OR "Morgan Stanley" OR JPMorgan OR "Bank of America" OR Citi OR UBS)', bq: 'Wall Street strategist S&P 500 outlook', when: '4d' },
+  { id: 'megacaps', kind: 'analyst', label: 'Yahoo Finance megacap news', pub: 'Yahoo Finance', url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=AAPL,MSFT,NVDA,GOOGL,AMZN,META,TSLA,AVGO,JPM,NFLX&region=US&lang=en-US' },
 ];
 
 // Market themes, strongest first. weight is how much a story on the theme
@@ -164,14 +165,14 @@ async function readFeed(f) {
     if (!items.length) throw new Error('empty');
   } catch {
     via = 'Bing News';
-    items = parseBing(await getText(bing(f.q), { headers: H }, 6000)).map((i) => ({ ...i, publisher: i.source }));
+    items = parseBing(await getText(bing(f.bq || f.q), { headers: H }, 6000)).map((i) => ({ ...i, publisher: i.source }));
   }
   return items.slice(0, 40).map((i) => ({ title: i.title, publisher: i.publisher || f.label, link: i.link, time: i.time, via }));
 }
 
 // ---------- social ----------
-async function stocktwitsStream() {
-  const d = await getJSON('https://api.stocktwits.com/api/2/streams/trending.json', { headers: { ...H, Accept: 'application/json' } }, 8000);
+async function stocktwitsStream(path = 'trending') {
+  const d = await getJSON(`https://api.stocktwits.com/api/2/streams/${path}.json`, { headers: { ...H, Accept: 'application/json' } }, 8000);
   return (d.messages || []).map((m) => ({
     kind: 'social',
     platform: 'StockTwits',
@@ -227,6 +228,19 @@ export function parseRedditAtom(xml, sub) {
       return { kind: 'social', platform: `Reddit r/${sub}`, title: title.slice(0, 240), likes: 0, tickers: tickersIn(title), time: t && isFinite(Date.parse(t)) ? new Date(t).toISOString() : null, link: decode(link) };
     })
     .filter((p) => p.title && /^https:\/\/(www\.|old\.)?reddit\.com\//.test(p.link));
+}
+
+// Bluesky's public search: the most liked posts about the market today.
+async function blueskyTop() {
+  const d = await getJSON(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent('stock market')}&sort=top&lang=en&limit=25&since=${new Date(Date.now() - 864e5).toISOString()}`, { headers: { ...H, Accept: 'application/json' } }, 6000);
+  return (d.posts || [])
+    .map((p) => {
+      const text = String((p.record && p.record.text) || '').replace(/\s+/g, ' ').trim();
+      const handle = p.author && p.author.handle;
+      const id = String(p.uri || '').split('/').pop();
+      return { kind: 'social', platform: 'Bluesky', title: text.slice(0, 240), user: handle, likes: p.likeCount || 0, comments: p.replyCount || 0, tickers: tickersIn(text), time: (p.record && p.record.createdAt) || p.indexedAt || null, link: handle && id ? `https://bsky.app/profile/${handle}/post/${id}` : 'https://bsky.app/' };
+    })
+    .filter((p) => p.likes >= 5);
 }
 
 // Social posts worth showing: people with reach or posts with traction,
@@ -303,21 +317,26 @@ export async function buildMarketNews(env, opts = {}) {
   const news = mergeHeadlines(newsLists.map((l) => l.filter((n) => !isCall(n))), { now, maxAgeH: 36, kind: 'news' })
     .filter((n) => n.themes.length || MARKET.test(n.title))
     .slice(0, 30);
-  const analyst = mergeHeadlines([...of('analyst'), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
+  const analyst = mergeHeadlines([...of('analyst').map((l) => l.filter(isCall)), newsLists.flat().filter(isCall)], { now, maxAgeH: 96, kind: 'analyst' }).slice(0, 20);
 
-  const [st, wsb, stocks, ape, trend] = await Promise.all([settle(stocktwitsStream()), settle(redditTop('wallstreetbets')), settle(redditTop('stocks')), settle(apeWisdom(env)), settle(stocktwitsTrending(env))]);
+  const [st, wsb, stocks, ape, trend, stSpy, stQqq, sky] = await Promise.all([settle(stocktwitsStream()), settle(redditTop('wallstreetbets')), settle(redditTop('stocks')), settle(apeWisdom(env)), settle(stocktwitsTrending(env)), settle(stocktwitsStream('symbol/SPY')), settle(stocktwitsStream('symbol/QQQ')), settle(blueskyTop())]);
   feeds.stocktwits = st.ok ? { ok: true, label: 'StockTwits', count: st.value.length } : { ok: false, label: 'StockTwits', note: st.error };
   feeds.wsb = wsb.ok ? { ok: true, label: 'r/wallstreetbets', count: wsb.value.length } : { ok: false, label: 'r/wallstreetbets', note: wsb.error };
   feeds.rstocks = stocks.ok ? { ok: true, label: 'r/stocks', count: stocks.value.length } : { ok: false, label: 'r/stocks', note: stocks.error };
   feeds.apewisdom = ape.ok ? { ok: true, label: 'ApeWisdom' } : { ok: false, label: 'ApeWisdom', note: ape.error };
   // StockTwits' trending stream is mostly small accounts: keep posts from
   // people with a following or posts that drew likes, at most 8.
-  const twits = st.ok ? st.value.filter((m) => m.followers >= 1000 || m.likes >= 3) : [];
-  const social = pickSocial([...pickSocial(twits, now).slice(0, 8), ...(wsb.ok ? wsb.value : []), ...(stocks.ok ? stocks.value : [])], now).slice(0, 20);
+  const twits = [st, stSpy, stQqq].flatMap((r) => (r.ok ? r.value : [])).filter((m) => m.followers >= 1000 || m.likes >= 3);
+  feeds.bluesky = sky.ok ? { ok: true, label: 'Bluesky', count: sky.value.length } : { ok: false, label: 'Bluesky', note: sky.error };
+  const social = pickSocial([...pickSocial(twits, now).slice(0, 8), ...(wsb.ok ? wsb.value : []), ...(stocks.ok ? stocks.value : []), ...(sky.ok ? sky.value : [])], now).slice(0, 20);
 
+  // The brief is cached on its own: when Workers AI is slow the build goes
+  // ahead without it and the late answer is kept for the next build.
   let brief = null;
   try {
-    brief = await withBudget(aiBrief(env, news), opts.briefMs || 6000, null);
+    const key = `mnbrief:${normTitle(news.slice(0, 5).map((n) => n.title).join(' ')).slice(0, 120)}`;
+    const p = cached(env, key, 3 * 3600, () => aiBrief(env, news));
+    brief = await withBudget(p, opts.briefMs || 7000, null, opts.waitUntil);
   } catch {}
 
   return {

@@ -128,7 +128,7 @@ assert.ok(d.social.some((s) => s.platform === 'Reddit r/wallstreetbets' && s.lin
 assert.deepEqual(d.trending.map((t) => t.ticker), ['NVDA']);
 assert.equal(d.spikes[0].ticker, 'GME');
 assert.ok(d.brief && !d.brief.includes('—'), 'AI brief has no em dash');
-assert.equal(FEEDS.length, 10);
+assert.equal(FEEDS.length, 11);
 
 // Entities, Bing and Reddit Atom parsing
 assert.equal(decode('This biotech&amp;#x2019;s stock isn&#39;t &quot;done&quot;'), 'This biotech\u2019s stock isn\'t "done"');
