@@ -78,7 +78,7 @@ async function runDaily(env) {
 // The Congress scorecard (backfill, prices, scores) runs every 15 minutes on
 // its own cron (CBOARD_CRON) so its Capitol Trades and Yahoo fetches get their
 // own subrequest budget, and from scorecard page visits when that is late.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 60 * 60e3, cboard: 14 * 60e3 };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 60 * 60e3, cboard: 10 * 60e3 };
 const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard };
 export const CBOARD_CRON = '4,19,34,49 * * * *';
 async function runCboard(env) {
