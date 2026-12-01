@@ -24,6 +24,8 @@ To connect it (one time, in the Cloudflare dashboard): Workers & Pages, open `mo
 
 **D1 read budget.** D1's free plan allows 5 million rows read per UTC day; past that every query fails, logins included, until midnight UTC (7 PM New York time in winter). Every request and job counts the rows it reads (`src/d1meter.js`), and background jobs pause for the rest of the day once the total passes `JOB_READ_BUDGET` (3.5 million unless set in `[vars]`), leaving the rest for logins and page views. `/api/status` shows today's reads by source under `reads`.
 
+**D1 write budget.** The free plan also allows 100,000 rows written per UTC day (each index on a table adds a row per write); past that every write fails, so new logins fail too. Rows written are counted the same way, and background jobs also pause once the day's writes pass `JOB_WRITE_BUDGET` (60,000 unless set in `[vars]`). `/api/status` shows today's writes by source under `writes` (`meter` is the read counters' own upserts). A bulk data import (such as copying the database to a new account) can use up a whole day's writes by itself.
+
 Last run of each job: `/api/status`. Run one by hand (needs the `ADMIN_TOKEN` secret): `POST /api/admin/{ingest|buzz|daily|events|breakout|botrack}` with header `x-admin-token`. Cron runs are also listed in the dashboard under the Worker's Settings, Trigger events, and in its logs.
 
 Manual deploy (only if Builds is unavailable):

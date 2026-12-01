@@ -12,8 +12,16 @@
 // the day's total passes JOB_READ_BUDGET (3.5 million by default), which keeps
 // the last 1.5 million reads for logins, watchlists and page views.
 // /api/status shows the totals, so the next hog is easy to spot.
+//
+// Writes work the same way. The free plan allows 100,000 rows written per day
+// (every index on a table adds a row per write), and once that is used up
+// every write fails, which takes logins (new sessions) down too. Rows written
+// are counted from meta.rows_written under writes:<day>:<label>, and
+// background jobs also stop once the day's writes pass JOB_WRITE_BUDGET
+// (60,000 by default), which keeps the rest for logins and watchlists.
 
 export const DEFAULT_JOB_READ_BUDGET = 3_500_000;
+export const DEFAULT_JOB_WRITE_BUDGET = 60_000;
 
 const RAW = Symbol('rawDB');
 
@@ -21,10 +29,13 @@ class Meter {
   constructor(label) {
     this.label = label;
     this.rows = 0;
+    this.written = 0;
   }
   add(meta) {
     const n = meta && Number(meta.rows_read);
     if (n > 0) this.rows += n;
+    const w = meta && Number(meta.rows_written);
+    if (w > 0) this.written += w;
   }
 }
 
@@ -95,31 +106,48 @@ export function meterEnv(env, label) {
 }
 
 export const utcDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
-const keyPrefix = (day) => `reads:${day}:`;
+const keyPrefix = (day, kind = 'reads') => `${kind}:${day}:`;
 
-// Adds this env's counted rows to today's total for its label.
+// Adds this env's counted rows to today's totals for its label. The counter
+// upserts are writes too. To avoid a second counter write on every page view,
+// a request that wrote nothing else leaves its one counter write pending in
+// this isolate, and the next flush that does record writes adds them under
+// the "meter" label.
+let pendingMeterWrites = 0;
 export async function flushMeter(env) {
   const db = rawDB(env);
   const m = env && env.DB instanceof MeteredDB ? env.DB.meter : null;
-  if (!db || !m || !m.rows) return;
+  if (!db || !m || (!m.rows && !m.written)) return;
   const n = m.rows;
+  const day = utcDay();
+  const up = db.prepare('INSERT INTO kvstate (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(kvstate.v AS INTEGER) + ?2 AS TEXT)');
+  const stmts = [];
+  if (n) stmts.push(up.bind(keyPrefix(day) + m.label, n));
+  if (m.written) {
+    stmts.push(up.bind(keyPrefix(day, 'writes') + m.label, m.written + stmts.length + 1));
+    if (pendingMeterWrites) stmts.push(up.bind(keyPrefix(day, 'writes') + 'meter', pendingMeterWrites + 1));
+    pendingMeterWrites = 0;
+  } else pendingMeterWrites += stmts.length;
   m.rows = 0;
+  m.written = 0;
   try {
-    await db
-      .prepare('INSERT INTO kvstate (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(kvstate.v AS INTEGER) + ?2 AS TEXT)')
-      .bind(keyPrefix(utcDay()) + m.label, n)
-      .run();
+    if (stmts.length === 1) await stmts[0].run();
+    else await db.batch(stmts);
   } catch {
     // Out of reads or writes: nothing to record into.
   }
 }
 
-// Today's rows read, in total and by source. A small primary key range read.
-export async function readsToday(env, day = utcDay()) {
+// Today's rows read (or written), in total and by source. A small primary key
+// range read. Writes under "meter" are the read counters' own upserts.
+export async function writesToday(env, day = utcDay()) {
+  return readsToday(env, day, 'writes');
+}
+export async function readsToday(env, day = utcDay(), kind = 'reads') {
   const db = rawDB(env);
   if (!db) return { day, total: 0, by: {} };
-  const p = keyPrefix(day);
-  const r = await db.prepare('SELECT k, v FROM kvstate WHERE k >= ? AND k < ?').bind(p, `reads:${day};`).all();
+  const p = keyPrefix(day, kind);
+  const r = await db.prepare('SELECT k, v FROM kvstate WHERE k >= ? AND k < ?').bind(p, `${kind}:${day};`).all();
   const by = {};
   let total = 0;
   for (const x of r.results || []) {
@@ -134,8 +162,12 @@ export const jobReadBudget = (env) => {
   const n = parseInt((env && env.JOB_READ_BUDGET) || '', 10);
   return n > 0 ? n : DEFAULT_JOB_READ_BUDGET;
 };
+export const jobWriteBudget = (env) => {
+  const n = parseInt((env && env.JOB_WRITE_BUDGET) || '', 10);
+  return n > 0 ? n : DEFAULT_JOB_WRITE_BUDGET;
+};
 
-// True once today's reads pass the background job budget. Kept a minute per
+// True once today's reads or writes pass the background job budget. Kept a minute per
 // isolate so checking costs one small read per minute, not one per job.
 let memo = { at: 0, day: '', over: false };
 export async function overJobBudget(env) {
@@ -144,7 +176,7 @@ export async function overJobBudget(env) {
   if (memo.day === day && now - memo.at < 60e3) return memo.over;
   let over = false;
   try {
-    over = (await readsToday(env, day)).total >= jobReadBudget(env);
+    over = (await readsToday(env, day)).total >= jobReadBudget(env) || (await writesToday(env, day)).total >= jobWriteBudget(env);
   } catch {
     over = false; // let the job try; it fails on its own if D1 is out of reads
   }
@@ -159,7 +191,11 @@ export const resetBudgetMemo = () => {
 export async function pruneReadCounters(env, keepDays = 7) {
   const db = rawDB(env);
   if (!db) return;
-  await db.prepare("DELETE FROM kvstate WHERE k >= 'reads:' AND k < ?").bind(`reads:${utcDay(Date.now() - keepDays * 864e5)}`).run();
+  const cut = utcDay(Date.now() - keepDays * 864e5);
+  await db.batch([
+    db.prepare("DELETE FROM kvstate WHERE k >= 'reads:' AND k < ?").bind(`reads:${cut}`),
+    db.prepare("DELETE FROM kvstate WHERE k >= 'writes:' AND k < ?").bind(`writes:${cut}`),
+  ]);
 }
 
 // The indexes from migrations 0010 and 0011, made by the Worker itself in
