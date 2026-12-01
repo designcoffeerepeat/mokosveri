@@ -23,6 +23,7 @@ import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
+import { meterEnv, flushMeter, overJobBudget, readsToday, jobReadBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
@@ -92,6 +93,7 @@ async function runIngest(env) {
 async function runDaily(env) {
   const r = await settle(refreshTickerTable(env));
   await pruneOld(env);
+  await settle(pruneReadCounters(env));
   await settle(env.DB.batch([
     env.DB.prepare('DELETE FROM rate_limits WHERE reset_at < ?').bind(Date.now()),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()),
@@ -164,12 +166,19 @@ async function claimJob(env, name) {
   return true;
 }
 
+// Each job counts its own D1 reads (see d1meter.js). Once the day's reads
+// pass the job budget, background jobs wait for the next UTC day so logins
+// and page views keep the rest of D1's free daily allowance.
 async function runDueJobs(env, only = null) {
   for (const name of only || CRON_JOBS) {
+    if (await overJobBudget(env)) return;
+    const jenv = meterEnv(env, `job:${name}`);
     try {
-      if (await claimJob(env, name)) await JOBS[name](env);
+      if (await claimJob(jenv, name)) await JOBS[name](jenv);
     } catch (e) {
       await logJob(env, name, { error: String(e && e.message ? e.message : e) });
+    } finally {
+      await flushMeter(jenv);
     }
   }
 }
@@ -448,9 +457,16 @@ async function handleApi(request, env, ctx, url) {
     } catch (e) {
       counts = { error: String(e.message) };
     }
+    const reads = await readsToday(env).catch((e) => ({ error: String(e.message || e) }));
+    if (!reads.error) {
+      reads.jobBudget = jobReadBudget(env);
+      reads.jobsPaused = reads.total >= reads.jobBudget;
+      reads.by = Object.fromEntries(Object.entries(reads.by).sort((a, b) => b[1] - a[1]));
+    }
     return json({
       jobs,
       counts,
+      reads,
       keys: { quiver: !!env.QUIVER_API_KEY, fmp: !!env.FMP_API_KEY },
       secUserAgentSet: !/example\.com/.test(env.SEC_USER_AGENT || 'example.com'),
     });
@@ -476,12 +492,33 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
+      // Count this request's D1 reads, including work it leaves running in
+      // waitUntil, under api:<first path part>. Jobs it starts count their own.
+      const menv = meterEnv(env, `api:${url.pathname.split('/')[2] || 'root'}`);
+      const pending = [];
+      const mctx = {
+        waitUntil: (p) => {
+          pending.push(p);
+          ctx.waitUntil(p);
+        },
+        passThroughOnException: () => ctx.passThroughOnException && ctx.passThroughOnException(),
+      };
+      const flushLater = async () => {
+        for (let n = 0; n < pending.length; ) {
+          const batch = pending.slice(n);
+          n = pending.length;
+          await Promise.allSettled(batch);
+        }
+        await flushMeter(menv);
+      };
       try {
-        return await handleApi(request, env, ctx, url);
+        return await handleApi(request, menv, mctx, url);
       } catch (e) {
         const msg = String(e && e.message ? e.message : e);
         if (D1_LIMIT_RE.test(msg)) return json({ error: D1_LIMIT_MSG, detail: msg }, 503);
         return json({ error: 'Something went wrong while fetching data.', detail: msg }, 500);
+      } finally {
+        ctx.waitUntil(flushLater());
       }
     }
     return env.ASSETS.fetch(request);
@@ -491,13 +528,21 @@ export default {
     notDueUntil.clear(); // the cron always checks D1 itself
     if (event.cron === EVENTS_CRON) {
       if (!EVENTS_HOURS_ET.includes(nyHour(event.scheduledTime ?? Date.now()))) return;
-      ctx.waitUntil(runEvents(env).catch((e) => logJob(env, 'events', { error: String(e && e.message ? e.message : e) })));
+      const eenv = meterEnv(env, 'job:events');
+      ctx.waitUntil(runEvents(eenv).catch((e) => logJob(env, 'events', { error: String(e && e.message ? e.message : e) })).finally(() => flushMeter(eenv)));
       return;
     }
     if (event.cron === CBOARD_CRON) {
       ctx.waitUntil(runDueJobs(env, ['cboard']));
       return;
     }
-    ctx.waitUntil(runDueJobs(env, cronJobsAt(event.scheduledTime ?? Date.now())));
+    ctx.waitUntil(
+      (async () => {
+        // Builds the indexes from migrations 0010 and 0011 if the deploy
+        // never applied them (a no-op once they exist).
+        await ensureIndexes(env).catch(() => {});
+        await runDueJobs(env, cronJobsAt(event.scheduledTime ?? Date.now()));
+      })()
+    );
   },
 };
