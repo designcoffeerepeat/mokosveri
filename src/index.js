@@ -23,7 +23,7 @@ import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
-import { meterEnv, flushMeter, overJobBudget, readsToday, jobReadBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
+import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
 const BREAKOUT_KEY = 'breakout:v1';
@@ -476,10 +476,17 @@ async function handleApi(request, env, ctx, url) {
       reads.jobsPaused = reads.total >= reads.jobBudget;
       reads.by = Object.fromEntries(Object.entries(reads.by).sort((a, b) => b[1] - a[1]));
     }
+    const writes = await writesToday(env).catch((e) => ({ error: String(e.message || e) }));
+    if (!writes.error) {
+      writes.jobBudget = jobWriteBudget(env);
+      writes.jobsPaused = writes.total >= writes.jobBudget;
+      writes.by = Object.fromEntries(Object.entries(writes.by).sort((a, b) => b[1] - a[1]));
+    }
     return json({
       jobs,
       counts,
       reads,
+      writes,
       keys: { quiver: !!env.QUIVER_API_KEY, fmp: !!env.FMP_API_KEY },
       secUserAgentSet: !/example\.com/.test(env.SEC_USER_AGENT || 'example.com'),
     });
@@ -498,8 +505,8 @@ async function handleApi(request, env, ctx, url) {
 
 // D1's free plan stops every read for the rest of the UTC day once the account
 // passes 5 million rows read. Say so plainly instead of a generic error.
-export const D1_LIMIT_RE = /exceeded D1's free tier daily|D1_ERROR.*daily row read limit/i;
-export const D1_LIMIT_MSG = "The site's database reached its free daily read limit. It resets at midnight UTC (7 PM New York time in winter, 8 PM in summer). Please try again then.";
+export const D1_LIMIT_RE = /exceeded D1's free tier daily|D1_ERROR.*daily row (read|write) limit|rows? written.*limit/i;
+export const D1_LIMIT_MSG = "The site's database reached its free daily limit. It resets at midnight UTC (7 PM New York time in winter, 8 PM in summer). Please try again then.";
 
 export default {
   async fetch(request, env, ctx) {

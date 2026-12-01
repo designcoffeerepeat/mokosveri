@@ -21,7 +21,7 @@ assert.equal(CBOARD_CRON.split(' ')[0].split(',').length, 1, 'scorecard runs hou
 {
   const r = await worker.fetch(new Request('https://x/api/auth/config'), { DB: { prepare: () => { throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."); } }, CACHE: null }, { waitUntil() {} });
   assert.equal(r.status, 503);
-  assert.match((await r.json()).error, /daily read limit/, 'login page shows a plain message when D1 is out of reads');
+  assert.match((await r.json()).error, /free daily limit/, 'login page shows a plain message when D1 is out of reads');
 }
 
 const kv = new Map();
