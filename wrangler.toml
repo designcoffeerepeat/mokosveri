@@ -11,12 +11,12 @@ run_worker_first = ["/api/*"]
 
 [[kv_namespaces]]
 binding = "CACHE"
-id = "4cbc09df643c4e039ddc24af47f17775"
+id = "4e60a7950e7e499a89387364c6063f59"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "mokosveri-db"
-database_id = "dd809369-37a9-45e8-9ea2-025f0bb3e0f7"
+database_id = "d3360269-ce15-4234-be75-faf109c91a0e"
 
 [triggers]
 # Three crons (Workers Free allows 5 per account), run by Cloudflare itself, no
@@ -55,12 +55,12 @@ FORM4_PER_RUN = "44"
 
 [[previews.kv_namespaces]]
 binding = "CACHE"
-id = "4cbc09df643c4e039ddc24af47f17775"
+id = "4e60a7950e7e499a89387364c6063f59"
 
 [[previews.d1_databases]]
 binding = "DB"
 database_name = "mokosveri-db"
-database_id = "dd809369-37a9-45e8-9ea2-025f0bb3e0f7"
+database_id = "d3360269-ce15-4234-be75-faf109c91a0e"
 
 [previews.ai]
 binding = "AI"
