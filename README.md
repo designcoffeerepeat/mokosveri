@@ -22,6 +22,8 @@ To connect it (one time, in the Cloudflare dashboard): Workers & Pages, open `mo
 - `4,19,34,49 * * * *`: Congress scorecard (new trades, a slice of prices, then the scores).
 - `5 10,11,16,17,22,23 * * 1-5`: market events refresh at 6:05 AM, 12:05 PM and 6:05 PM New York time on weekdays (the UTC list covers daylight and standard time; the code skips the off hour). Pulls the live calendars into the D1 cache so `/api/events` loads full on the first visit.
 
+**D1 read budget.** D1's free plan allows 5 million rows read per UTC day; past that every query fails, logins included, until midnight UTC (7 PM New York time in winter). Every request and job counts the rows it reads (`src/d1meter.js`), and background jobs pause for the rest of the day once the total passes `JOB_READ_BUDGET` (3.5 million unless set in `[vars]`), leaving the rest for logins and page views. `/api/status` shows today's reads by source under `reads`.
+
 Last run of each job: `/api/status`. Run one by hand (needs the `ADMIN_TOKEN` secret): `POST /api/admin/{ingest|buzz|daily|events|breakout|botrack}` with header `x-admin-token`. Cron runs are also listed in the dashboard under the Worker's Settings, Trigger events, and in its logs.
 
 Manual deploy (only if Builds is unavailable):
