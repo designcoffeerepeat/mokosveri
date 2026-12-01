@@ -166,8 +166,9 @@ export function dropPlanBatches(rows, key = () => '') {
 async function tickersByCik(env, ciks) {
   const out = new Map();
   const u = [...new Set(ciks.filter(Boolean))];
-  for (let i = 0; i < u.length; i += 50) {
-    const chunk = u.slice(i, i + 50);
+  // Big chunks: without idx_tickers_cik each query is a full table scan.
+  for (let i = 0; i < u.length; i += 90) {
+    const chunk = u.slice(i, i + 90);
     const r = await env.DB.prepare(`SELECT cik, ticker FROM tickers WHERE cik IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all();
     for (const x of r.results || []) {
       if (!out.has(x.cik)) out.set(x.cik, []);
@@ -469,13 +470,15 @@ export async function recentInsiderBuys(env, days = 30, limit = 25) {
       SUM(shares) AS total_shares, MAX(p.tx_date) AS last_date,
       SUM(plan_10b5) AS plan_buys,
       SUM(CASE WHEN title LIKE '%CEO%' OR title LIKE '%Chief Executive%' OR title LIKE '%CFO%' OR title LIKE '%Chief Financial%' OR title LIKE '%President%' OR title LIKE '%Chair%' THEN 1 ELSE 0 END) AS csuite,
-      GROUP_CONCAT(DISTINCT owner) AS owners,
-      (SELECT GROUP_CONCAT(t.ticker) FROM tickers t WHERE t.cik = p.issuer_cik) AS cik_tickers
+      GROUP_CONCAT(DISTINCT owner) AS owners
     FROM p WHERE NOT EXISTS (SELECT 1 FROM batch b WHERE b.issuer_cik = p.issuer_cik AND b.tx_date = p.tx_date AND b.price = p.price)
     GROUP BY p.issuer_cik ORDER BY buyers DESC, total_value DESC LIMIT ?`;
   const r = await env.DB.prepare(q).bind(since, limit).all();
+  // Listed tickers for just the issuers kept, in one query after the LIMIT.
+  // A per-group subquery here read the whole tickers table once per issuer.
+  const byCik = await tickersByCik(env, (r.results || []).map((x) => x.issuer_cik));
   return (r.results || [])
-    .map(({ cik_tickers, ...x }) => ({ ...x, ticker: resolveTicker(x.ticker, cik_tickers ? cik_tickers.split(',') : []), source: 'SEC Form 4' }))
+    .map((x) => ({ ...x, ticker: resolveTicker(x.ticker, byCik.get(x.issuer_cik) || []), source: 'SEC Form 4' }))
     .filter((x) => x.ticker);
 }
 
