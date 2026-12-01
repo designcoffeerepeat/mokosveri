@@ -90,8 +90,30 @@ async function runIngest(env) {
   return log;
 }
 
+// /api/status row counts. They scan whole tables (about 50,000 rows read each
+// time), so they are refreshed once a day by the daily job and otherwise served
+// from KV. A status visit only recounts when KV has nothing (at most daily).
+const COUNTS_KEY = 'status:counts';
+export async function statusCounts(env, refresh = false) {
+  if (!refresh) {
+    const hit = await env.CACHE.get(COUNTS_KEY, 'json').catch(() => null);
+    if (hit) return hit;
+  }
+  try {
+    const counts = await env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM insider_tx) AS insider_rows, (SELECT COUNT(*) FROM insider_tx WHERE code='P') AS buys, (SELECT COUNT(*) FROM processed) AS filings, (SELECT COUNT(*) FROM tickers) AS tickers, (SELECT MAX(filed_date) FROM insider_tx) AS newest"
+    ).first();
+    counts.asOf = new Date().toISOString();
+    await env.CACHE.put(COUNTS_KEY, JSON.stringify(counts), { expirationTtl: 26 * 3600 }).catch(() => {});
+    return counts;
+  } catch (e) {
+    return { error: String(e.message) };
+  }
+}
+
 async function runDaily(env) {
   const r = await settle(refreshTickerTable(env));
+  await settle(statusCounts(env, true));
   await pruneOld(env);
   await settle(pruneReadCounters(env));
   await settle(env.DB.batch([
@@ -447,16 +469,7 @@ async function handleApi(request, env, ctx, url) {
     const names = ['buzz', 'breakout', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
-    // The row counts scan whole tables, so they are kept 10 minutes in KV.
-    let counts = await env.CACHE.get('status:counts', 'json').catch(() => null);
-    if (!counts) try {
-      counts = await env.DB.prepare(
-        "SELECT (SELECT COUNT(*) FROM insider_tx) AS insider_rows, (SELECT COUNT(*) FROM insider_tx WHERE code='P') AS buys, (SELECT COUNT(*) FROM processed) AS filings, (SELECT COUNT(*) FROM tickers) AS tickers, (SELECT MAX(filed_date) FROM insider_tx) AS newest"
-      ).first();
-      await env.CACHE.put('status:counts', JSON.stringify(counts), { expirationTtl: 600 }).catch(() => {});
-    } catch (e) {
-      counts = { error: String(e.message) };
-    }
+    const counts = await statusCounts(env);
     const reads = await readsToday(env).catch((e) => ({ error: String(e.message || e) }));
     if (!reads.error) {
       reads.jobBudget = jobReadBudget(env);
