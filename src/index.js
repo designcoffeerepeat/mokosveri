@@ -19,6 +19,7 @@ import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
+import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
@@ -229,6 +230,20 @@ async function handleApi(request, env, ctx, url) {
     const t = await trackPage(env, tr[1]).catch(() => null);
     ctx.waitUntil(runDueJobs(env, ['botrack']));
     return json(t || { picks: 0 });
+  }
+  // Lasting winners: names that keep making a pick list, from pick_days.
+  // Kept 30 minutes in KV since the lists change at most hourly.
+  if (path === '/api/winners') {
+    const list = url.searchParams.get('list') === 'radar' ? 'radar' : 'breakout';
+    const key = `winners:${list}:v1`;
+    let w = await env.CACHE.get(key, 'json').catch(() => null);
+    if (!w) {
+      const r = await settle(winnersBoard(env, list));
+      if (!r.ok) return json({ error: r.error }, 502);
+      w = r.value;
+      await env.CACHE.put(key, JSON.stringify(w), { expirationTtl: 1800 }).catch(() => {});
+    }
+    return json(w);
   }
   // Under the radar picks. Handled before the background jobs are kicked off
   // so its quote, chart and news fetches get this request's whole budget.

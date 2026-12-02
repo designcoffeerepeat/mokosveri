@@ -155,3 +155,15 @@ CREATE TABLE IF NOT EXISTS breakout_picks (
 CREATE INDEX IF NOT EXISTS idx_bo_ticker ON breakout_picks(ticker, last_day);
 CREATE INDEX IF NOT EXISTS idx_bo_open ON breakout_picks(done, first_day);
 CREATE INDEX IF NOT EXISTS idx_bo_list ON breakout_picks(list, ticker, last_day);
+
+-- Lasting winners: one row per stock per weekday on a pick list (migration 0012).
+CREATE TABLE IF NOT EXISTS pick_days (
+  list TEXT NOT NULL,
+  day TEXT NOT NULL,
+  ticker TEXT NOT NULL,
+  score INTEGER,
+  grade TEXT,
+  price REAL,
+  name TEXT,
+  PRIMARY KEY (list, day, ticker)
+) WITHOUT ROWID;
