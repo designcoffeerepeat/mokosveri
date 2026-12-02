@@ -1,6 +1,6 @@
 /* Lasting winners page (#/winners) */
 .lw-tabs { margin-top: 18px; }
-.lw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.lw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; align-items: stretch; }
 .lw-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px; min-width: 0; container-type: inline-size; color: inherit; text-decoration: none; }
 .lw-card:hover { border-color: color-mix(in srgb, var(--up) 40%, var(--line)); }
 .lw-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
@@ -24,11 +24,13 @@
 .lw-strip { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
 .lw-strip i { display: block; height: 12px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--line); }
 .lw-strip i.on { background: var(--up); border-color: var(--up); }
-.lw-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.lw-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin: auto 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .lw-kv div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .lw-kv dt { font-size: 11px; color: var(--muted); }
 .lw-kv dd { margin: 0; font: 500 13px var(--mono); }
 .lw-kv dd .muted { font: 400 11px var(--sans); }
+.lw-since { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lw-id .muted { min-height: 1.3em; }
 .lw-tablewrap { overflow-x: auto; }
 .lw-table td, .lw-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 .lw-table th { font-size: 12px; color: var(--muted); font-weight: 500; }
