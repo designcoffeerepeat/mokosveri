@@ -22,6 +22,7 @@ import { evalPicks, trackSummary } from './botrack.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
+import { tickerProfile } from './profile.js';
 import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
@@ -209,6 +210,14 @@ async function runDueJobs(env, only = null) {
 
 async function handleApi(request, env, ctx, url) {
   const path = url.pathname.replace(/\/+$/, '');
+  // Hover card profile for any ticker: KV cached for a month, and cached by the
+  // browser for a day so moving the mouse back over a ticker costs nothing.
+  const pm = path.match(/^\/api\/profile\/([^/]+)$/);
+  if (pm && request.method === 'GET') {
+    const p = await tickerProfile(env, decodeURIComponent(pm[1]));
+    if (p.error) return json({ error: p.error }, p.status || 500);
+    return json(p, 200, { 'cache-control': 'public, max-age=86400' });
+  }
   // Account, watchlist and quote routes run on their own so background jobs
   // never eat into their per-request limits.
   const own = (await handleAuth(request, env, path)) || (await handleWatchlist(request, env, path)) || (await handlePins(request, env, path, request.headers.get('cf-connecting-ip') || 'local'));
