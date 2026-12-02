@@ -337,3 +337,67 @@ tr.click:hover td { background: var(--surface-2); }
 .tx-legend dl { margin: 10px 0 0; display: grid; gap: 10px; }
 .tx-legend dt { margin-bottom: 2px; }
 .tx-legend dd { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+
+/* Ticker hover card (public/tickercard.js) */
+a[href^='#/t/'],
+[data-ticker] {
+  -webkit-touch-callout: none;
+}
+.tkc {
+  position: fixed;
+  z-index: 1000;
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px 14px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font: 13px/1.45 var(--sans);
+  text-align: left;
+  white-space: normal;
+}
+.tkc[hidden] {
+  display: none;
+}
+.tkc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tkc-sym {
+  font: 600 13px var(--mono);
+}
+.tkc-type {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.tkc-name {
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.tkc-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.tkc-sum {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+}
+.tkc-load {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.tkc-open {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}

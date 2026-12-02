@@ -356,7 +356,7 @@ function inputsHtml() {
       <label class="ox-f"><span>IV override %</span><input id="oxIv" type="number" step="0.5" min="0" placeholder="auto" value="${esc(S.ivOverride)}" /></label>
     </form>
     ${S.error ? `<div class="ox-msg down">${esc(S.error)}</div>` : ''}
-    ${S.chainNote ? `<div class="ox-msg muted">${esc(S.chainNote)}</div>` : ''}
+    ${S.chainNote ? `<div class="ox-msg muted">${S.chainNote.startsWith(S.ticker) ? `<span data-ticker="${esc(S.ticker)}">${esc(S.ticker)}</span>${esc(S.chainNote.slice(S.ticker.length))}` : esc(S.chainNote)}</div>` : ''}
     ${
       S.price
         ? `<div class="tbl-wrap"><table class="ox-legs">

@@ -109,7 +109,7 @@ export function chainTableHtml(chain, opts = {}) {
     ? `<tr><th class="oc-gocol"></th><th class="num oc-k">Strike</th>${colHeads}</tr>`
     : `<tr><th class="oc-gocol"></th>${colHeads}<th class="num oc-k">Strike</th>${colHeads}<th class="oc-gocol"></th></tr>`;
   const span = single ? cols.length + 2 : 2 * cols.length + 3;
-  const priceRow = `<tr class="oc-px"><td colspan="${span}"><span>${esc(chain.symbol)} ${price(S)}</span></td></tr>`;
+  const priceRow = `<tr class="oc-px"><td colspan="${span}"><span><span data-ticker="${esc(chain.symbol)}">${esc(chain.symbol)}</span> ${price(S)}</span></td></tr>`;
   const body = rows
     .map((r, i) => {
       const cItm = r.strike < S;

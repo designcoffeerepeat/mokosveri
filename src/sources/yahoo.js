@@ -97,6 +97,12 @@ export async function quoteSummaryModules(env, ticker, modules, tag, ttl = 3600)
   return cached(env, `qsm:${tag}:${ticker}`, ttl, () => fetchSummary(env, ticker, modules));
 }
 
+// Uncached quote summary, for callers that keep their own cache (the ticker
+// profile lives in KV for a month).
+export function quoteSummaryModulesRaw(env, ticker, modules) {
+  return fetchSummary(env, ticker, modules);
+}
+
 async function fetchSummary(env, ticker, modules) {
   const sym = encodeURIComponent(yahooSymbol(ticker));
   for (let attempt = 0; attempt < 2; attempt++) {
