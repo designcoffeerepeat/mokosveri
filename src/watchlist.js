@@ -25,8 +25,11 @@ export function rememberScore(env, a) {
 
 export const MAX_LISTS = 10;
 
-async function listTickers(env, listId) {
-  const r = await env.DB.prepare('SELECT ticker, position, added_at, added_price FROM watchlist_items WHERE list_id = ? ORDER BY position, added_at').bind(listId).all();
+// withPast adds first_added, the earliest Added date kept for the ticker in
+// watchlist_past_adds (only the full list load needs it, not the live poll).
+async function listTickers(env, listId, withPast = false) {
+  const past = withPast ? ', (SELECT MIN(p.added_at) FROM watchlist_past_adds p WHERE p.list_id = i.list_id AND p.ticker = i.ticker) AS first_added' : '';
+  const r = await env.DB.prepare(`SELECT i.ticker, i.position, i.added_at, i.added_price${past} FROM watchlist_items i WHERE i.list_id = ? ORDER BY i.position, i.added_at`).bind(listId).all();
   return r.results || [];
 }
 
@@ -44,6 +47,31 @@ export function closeAtAdd(bars, addedAt) {
   }
   if (i < 0 || bars[i].c == null || !isFinite(bars[i].c)) return null;
   return { price: bars[i].c, final: i < bars.length - 1 };
+}
+
+// Every Added date a ticker has had in a list: the current one plus the ones
+// kept in watchlist_past_adds when it was removed or its date changed. Oldest
+// first; the oldest is flagged as the first add.
+export function dateHistory(current, past) {
+  const seen = new Map();
+  for (const p of past || []) if (p && p.added_at) seen.set(p.added_at, { addedAt: p.added_at, addedPrice: p.added_price ?? null, removedAt: p.removed_at || null, why: p.why || 'removed', current: false });
+  if (current && current.added_at) seen.set(current.added_at, { addedAt: current.added_at, addedPrice: current.added_price ?? null, removedAt: null, current: true });
+  const all = [...seen.values()].sort((a, b) => a.addedAt - b.addedAt);
+  if (all.length) all[0].first = true;
+  return all;
+}
+
+// Earliest date a user can set by hand, and a check on a requested date: a
+// past add is used as is (with its price), anything else must be a real day
+// between 1990 and now and gets its price later from the daily close.
+export const MIN_ADDED = Date.UTC(1990, 0, 1);
+export function pickAddedDate(raw, past, now = Date.now()) {
+  const ms = Number(raw);
+  if (!Number.isFinite(ms)) return null;
+  const hit = (past || []).find((p) => p.added_at === ms);
+  if (hit) return { addedAt: hit.added_at, addedPrice: hit.added_price ?? null };
+  if (ms < MIN_ADDED || ms > now) return null;
+  return { addedAt: Math.round(ms), addedPrice: null };
 }
 
 // Stores the price at add time for freshly added tickers. Best effort: a
@@ -195,6 +223,8 @@ async function buildRows(env, items, listId = null, opts = {}) {
     const sc = hit.get(`score:${t}`);
     const bz = buzzMap.get(t);
     const row = { ticker: t, position: idx, addedAt: it.added_at, name: (sc && sc.name) || (bz && bz.name) || null };
+    // An earlier add date kept from before the ticker was removed, offered in the Added card.
+    if (it.first_added && it.first_added < it.added_at) row.firstAdded = it.first_added;
     if (it.added_price != null) row.addedPrice = it.added_price;
     else if (it.added_at && px && px.bars) {
       const c = closeAtAdd(px.bars, it.added_at);
@@ -312,7 +342,7 @@ export async function handleWatchlist(request, env, path) {
   if (path === '/api/watchlist' && method === 'GET') {
     const { lists, list } = await pickList(env, u.id, qs.get('list'));
     if (!list) return notFound();
-    const items = await listTickers(env, list.id);
+    const items = await listTickers(env, list.id, true);
     const tickers = items.map((i) => i.ticker);
     const cols = list.columns;
     const [rows, live, stats] = await Promise.all([
@@ -393,6 +423,7 @@ export async function handleWatchlist(request, env, path) {
     if (lists.length <= 1) return json({ error: 'You need at least one watchlist.' }, 400);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM watchlist_items WHERE list_id = ?').bind(id),
+      env.DB.prepare('DELETE FROM watchlist_past_adds WHERE list_id = ?').bind(id),
       env.DB.prepare('DELETE FROM watchlists WHERE id = ? AND user_id = ?').bind(id, u.id),
     ]);
     return json({ ok: true });
@@ -468,13 +499,55 @@ export async function handleWatchlist(request, env, path) {
     return json({ list: { id: list.id, name: list.name }, added: add, already, overCap, invalid, max: MAX_WATCH });
   }
 
+  // Added date history for one ticker, and putting an earlier date back.
+  const dm = path.match(/^\/api\/watchlist\/([^/]+)\/(dates|added)$/);
+  if (dm) {
+    const t = cleanTicker(decodeURIComponent(dm[1]));
+    if (!t) return json({ error: 'Bad ticker.' }, 400);
+    const body = method === 'PUT' ? await readJson(request) : null;
+    const { list } = await pickList(env, u.id, method === 'PUT' ? body && body.list : qs.get('list'));
+    if (!list) return notFound();
+    const [cur, past] = await Promise.all([
+      env.DB.prepare('SELECT added_at, added_price FROM watchlist_items WHERE list_id = ? AND ticker = ?').bind(list.id, t).first(),
+      env.DB.prepare('SELECT added_at, added_price, removed_at, why FROM watchlist_past_adds WHERE list_id = ? AND ticker = ? ORDER BY added_at LIMIT 50').bind(list.id, t).all(),
+    ]);
+    if (!cur) return json({ error: `${t} is not in this list.` }, 404);
+    const rows = past.results || [];
+    if (dm[2] === 'dates' && method === 'GET') return json({ ticker: t, dates: dateHistory(cur, rows) });
+    if (dm[2] === 'added' && method === 'PUT') {
+      const pick = pickAddedDate(body && body.addedAt, rows);
+      if (!pick) return json({ error: 'Pick a date between 1990 and today.' }, 400);
+      if (pick.addedAt === cur.added_at) return json({ ok: true, addedAt: cur.added_at, addedPrice: cur.added_price ?? null, dates: dateHistory(cur, rows) });
+      let price = pick.addedPrice;
+      if (price == null) {
+        const hit = await cacheGetMany(env, [`chart:${t}:1y`]);
+        const px = hit.get(`chart:${t}:1y`);
+        const c = px && px.bars ? closeAtAdd(px.bars, pick.addedAt) : null;
+        if (c && c.final) price = c.price;
+      }
+      const now = Date.now();
+      await env.DB.batch([
+        // The date being replaced stays in the history so the change can be undone.
+        env.DB.prepare("INSERT OR REPLACE INTO watchlist_past_adds (list_id, ticker, added_at, added_price, removed_at, why) VALUES (?, ?, ?, ?, ?, 'changed')").bind(list.id, t, cur.added_at, cur.added_price ?? null, now),
+        env.DB.prepare('UPDATE watchlist_items SET added_at = ?, added_price = ? WHERE list_id = ? AND ticker = ?').bind(pick.addedAt, price, list.id, t),
+      ]);
+      const next = { added_at: pick.addedAt, added_price: price };
+      const hist = rows.filter((r) => r.added_at !== pick.addedAt).concat([{ added_at: cur.added_at, added_price: cur.added_price, removed_at: now, why: 'changed' }]);
+      return json({ ok: true, addedAt: pick.addedAt, addedPrice: price, dates: dateHistory(next, hist) });
+    }
+  }
+
   const one = path.match(/^\/api\/watchlist\/([^/]+)$/);
   if (one && method === 'DELETE') {
     const t = cleanTicker(decodeURIComponent(one[1]));
     if (!t) return json({ error: 'Bad ticker.' }, 400);
     const { list } = await pickList(env, u.id, qs.get('list'));
     if (!list) return notFound();
-    await env.DB.prepare('DELETE FROM watchlist_items WHERE list_id = ? AND ticker = ?').bind(list.id, t).run();
+    // Keep the Added date so it can be put back if the ticker is added again.
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR REPLACE INTO watchlist_past_adds (list_id, ticker, added_at, added_price, removed_at, why) SELECT list_id, ticker, added_at, added_price, ?, 'removed' FROM watchlist_items WHERE list_id = ? AND ticker = ?").bind(Date.now(), list.id, t),
+      env.DB.prepare('DELETE FROM watchlist_items WHERE list_id = ? AND ticker = ?').bind(list.id, t),
+    ]);
     return json({ ok: true });
   }
 

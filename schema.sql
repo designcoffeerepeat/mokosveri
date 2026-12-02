@@ -99,6 +99,16 @@ CREATE TABLE IF NOT EXISTS watchlist_items (
   added_price REAL,
   PRIMARY KEY (list_id, ticker)
 );
+-- Past Added dates kept when a ticker is removed or its date changed (migration 0013).
+CREATE TABLE IF NOT EXISTS watchlist_past_adds (
+  list_id INTEGER NOT NULL,
+  ticker TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  added_price REAL,
+  removed_at INTEGER NOT NULL,
+  why TEXT,
+  PRIMARY KEY (list_id, ticker, added_at)
+) WITHOUT ROWID;
 -- Congress scorecard (#/trades/scorecard). Three years of STOCK Act trades,
 -- backfilled a few pages at a time from the Capitol Trades feed, and the
 -- prices each buy is scored with. See src/congressboard.js.
