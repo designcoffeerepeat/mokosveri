@@ -22,6 +22,7 @@ import { evalPicks, trackSummary } from './botrack.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
+import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
@@ -212,6 +213,8 @@ async function handleApi(request, env, ctx, url) {
   // never eat into their per-request limits.
   const own = (await handleAuth(request, env, path)) || (await handleWatchlist(request, env, path)) || (await handlePins(request, env, path, request.headers.get('cf-connecting-ip') || 'local'));
   if (own) return own;
+  // Home page sidebar for logged out visitors: benchmarks and stocks in the news.
+  if (path === '/api/homedefault' && request.method === 'GET') return handleHomeDefault(request, env, ctx);
 
   // Breakout watch: answered before the background jobs below are queued so a
   // rebuild gets this request's whole fetch allowance.

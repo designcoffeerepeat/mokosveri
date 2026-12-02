@@ -32,12 +32,69 @@ const COLS = [
   { key: 'change1d', label: 'Chg', first: -1 },
 ];
 
+// Logged out: market benchmarks (index futures, VIX, bitcoin) and a handful of
+// stocks in the news, picked by the server from the news and buzz boards.
+export function defaultHtml(d, signedIn = false) {
+  const groups = (d && d.groups) || [];
+  const body = (g) => {
+    if (!g.items.length) return `<p class="side-empty muted">${g.id === 'news' ? 'Gathering the stocks in the news...' : 'Prices are loading...'}</p>`;
+    return `<table class="side-tbl side-def"><thead><tr><th>Ticker</th><th class="num">Price</th><th class="num">Chg</th></tr></thead><tbody>${g.items
+      .map((r) => {
+        const x = r.ext;
+        const t = x ? ` title="${esc(extTitle(x))}"` : '';
+        const xPx = x ? `<div class="ext"${t}><span class="ext-tag ext-${x.session}">${EXT_TAG[x.session]}</span>${fmt(x.price)}</div>` : '';
+        const xCh = x ? `<div class="ext ${cls(x.changePct)}"${t}>${pct(x.changePct)}</div>` : '';
+        const sub = [r.name, r.why].filter(Boolean).join('. ');
+        return `<tr${sub ? ` title="${esc(sub)}"` : ''}><td class="mono"><a href="#/t/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a>${r.name ? `<div class="side-nm">${esc(r.name)}</div>` : ''}</td><td class="num">${r.price != null ? fmt(r.price) : '<span class="muted">...</span>'}${xPx}</td><td class="num"><span class="${cls(r.change1d)}">${pct(r.change1d)}</span>${xCh}</td></tr>`;
+      })
+      .join('')}</tbody></table>`;
+  };
+  const live = d && d.market === 'open';
+  const ext = d && (d.market === 'pre-market' || d.market === 'after hours');
+  const liveHtml = d && d.market ? `<span class="live-dot${live ? ' on' : ext ? ' ext' : ''}"></span>${live ? 'Live' : esc(d.market)}` : '';
+  return `<div class="side-card card">
+    <div class="side-h"><span>Market watch</span><span class="side-live muted" role="status">${liveHtml}</span></div>
+    ${groups.map((g) => `<div class="side-grp" data-id="${esc(g.id)}"><div class="side-grp-h">${esc(g.name)}</div><div class="side-body">${body(g)}</div></div>`).join('')}
+    ${signedIn ? '' : '<p class="side-cta side-cta-foot muted"><a href="#/login">Log in</a> to build your own watchlists here with live prices.</p>'}
+  </div>`;
+}
+
+function mountDefault(el, signedIn) {
+  let timer = null;
+  const placeholder = { groups: [{ id: 'markets', name: 'Markets', items: [] }, { id: 'news', name: 'In the news', items: [] }] };
+  el.innerHTML = defaultHtml(placeholder, signedIn);
+  async function refresh() {
+    clearTimeout(timer);
+    if (!el.isConnected) return;
+    let d = null;
+    if (document.visibilityState !== 'hidden') {
+      d = await req('GET', '/api/homedefault').catch(() => null);
+      if (d && el.isConnected) el.innerHTML = defaultHtml(d, signedIn);
+    }
+    // Poll sooner while the news picks are still building.
+    const empty = d && d.groups.some((g) => !g.items.length);
+    if (el.isConnected) timer = setTimeout(refresh, (empty ? 20 : (d && d.refreshSec) || 60) * 1000);
+  }
+  const onVisible = () => {
+    if (!el.isConnected) return document.removeEventListener('visibilitychange', onVisible);
+    if (document.visibilityState === 'visible') refresh();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  refresh();
+}
+
+// Signed in: the watchlists, with the market watch card below them.
+// Logged out: just the market watch card, with an invite to log in.
 export async function mountHomeLists(el) {
   await getMe();
-  if (!me()) {
-    el.innerHTML = `<div class="side-card card"><div class="side-h">Watchlists</div><p class="side-cta muted"><a href="#/login">Log in</a> to keep your watchlists here with live prices.</p></div>`;
-    return;
-  }
+  const wlEl = document.createElement('div');
+  const defEl = document.createElement('div');
+  el.replaceChildren(wlEl, defEl);
+  mountDefault(defEl, !!me());
+  if (me()) mountLists(wlEl);
+}
+
+async function mountLists(el) {
   let lists;
   try {
     lists = (await req('GET', '/api/watchlist/tickers')).lists;

@@ -275,3 +275,10 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
   .wl-ad-sub { display: block; margin-top: 1px; }
   .wl-ad-sub .wl-added { padding: 7px 10px 7px 0; margin: -4px 0; font: 11px var(--sans); }
 }
+/* Home sidebar when logged out: market benchmarks and stocks in the news. */
+.side-grp { border-top: 1px solid var(--line); }
+.side-grp-h { padding: 9px 14px 2px; font-weight: 600; font-size: 13.5px; }
+.side-def td.mono { max-width: 0; width: 46%; }
+.side-nm { font: 400 11px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-cta-foot { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
+.home-side > div + div:not(:empty) { margin-top: 14px; }
