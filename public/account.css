@@ -167,7 +167,7 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 /* Home page: watchlists in a right-hand column */
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
 .home-main { min-width: 0; }
-.home-side { position: sticky; top: 124px; margin-top: 40px; max-height: calc(100vh - 140px); overflow-y: auto; scrollbar-width: thin; }
+.home-side { margin-top: 40px; } /* flows with the page: no sticky box, no inner scroll bar */
 .home-side:empty { display: none; }
 .side-card { padding: 4px 0; overflow: hidden; }
 .side-h { display: flex; align-items: center; gap: 8px; padding: 10px 14px 8px; font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
