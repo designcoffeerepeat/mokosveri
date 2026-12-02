@@ -126,7 +126,7 @@ export function countLine(d) {
 }
 
 export async function renderRadar(app, api) {
-  const hero = `<section class="hero"><h1>Under the radar</h1><p>Small, mid and large caps where insiders, Congress or a growing crowd are buying in while the price has barely moved. Each pick gets a breakout score (how much is lining up) and a reliability grade (whether the evidence backs it), with the price that confirms it and where it could run.</p>`;
+  const hero = `<section class="hero"><h1>Under the radar</h1><p>Small, mid and large caps where insiders, Congress or a growing crowd are buying in while the price has barely moved. Each pick gets a breakout score (how much is lining up) and a reliability grade (whether the evidence backs it), with the price that confirms it and where it could run.</p><a class="lw-link" href="#/winners?list=radar">See the lasting winners: names that stay on this list for days and weeks</a>`;
   app.innerHTML = `${hero}</section><div class="loading"><div class="spinner"></div>Scanning insider buys, Congress trades, social buzz and charts…</div>`;
   let d;
   try {

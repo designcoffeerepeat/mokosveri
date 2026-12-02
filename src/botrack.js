@@ -9,6 +9,7 @@
 // anything, instead of asking anyone to take it on faith.
 import { chart } from './sources/yahoo.js';
 import { pool } from './util.js';
+import { dayStatements } from './winners.js';
 
 // A gap of up to this many calendar days (a weekend, a holiday, a day it
 // dipped off the list) still counts as the same spell.
@@ -33,10 +34,12 @@ export async function openSpells(env, today = nyDay(), list = 'breakout') {
   }
 }
 
-// Record this build's picks: extend a stock's open spell or start a new one.
+// Record this build's picks: extend a stock's open spell or start a new one,
+// and mark the day in pick_days.
 export async function logPicks(env, picks, spyPx, spells, today = nyDay(), list = 'breakout') {
   if (!env.DB || !picks.length) return;
-  const stmts = [];
+  // Also the day by day record behind Lasting winners (src/winners.js).
+  const stmts = dayStatements(env, picks, today, list);
   for (const p of picks) {
     const s = spells.get(p.ticker);
     if (s) {
