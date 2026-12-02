@@ -288,6 +288,26 @@ tr.click:hover td { background: var(--surface-2); }
 @media (max-width: 760px) { .foot { padding-bottom: 72px; } }
 @media (min-width: 761px) { .snav-btn, .snav-sheet, .snav-scrim { display: none !important; } }
 
+/* ---------- desktop sticky section bar (sectionnav.js) ---------- */
+.sbar { position: sticky; top: 65px; z-index: 19; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.sbar[hidden], .sbar-more[hidden], .sbar-menu[hidden], .sbar-list li[hidden] { display: none; }
+.sbar-inner { display: flex; align-items: center; gap: 6px; height: 46px; }
+.sbar-list { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.sbar-list li { flex: none; }
+.sbar-list button, .sbar-more-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 500 13px var(--sans); white-space: nowrap; cursor: pointer; }
+.sbar-list button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; }
+.sbar-list button:hover, .sbar-more-btn:hover { background: var(--surface-2); color: var(--ink); }
+.sbar-list button:focus-visible, .sbar-more-btn:focus-visible { outline: 2px solid var(--up); outline-offset: 1px; }
+.sbar-list button[aria-current] { background: var(--ink); color: var(--bg); font-weight: 600; }
+.sbar-more { position: relative; flex: none; }
+.sbar-more-btn { width: 38px; padding: 0; justify-content: center; }
+.sbar-more-btn.on, .sbar-more-btn[aria-expanded='true'] { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--up); }
+.sbar-menu { position: absolute; top: 40px; right: 0; min-width: 220px; max-width: 340px; max-height: min(60vh, 480px); overflow-y: auto; list-style: none; margin: 0; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); }
+.sbar-menu button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.sbar-menu button:hover, .sbar-menu button:focus-visible { background: var(--surface-2); outline: none; }
+.sbar-menu button[aria-current] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--up); }
+@media (max-width: 760px) { .sbar { display: none !important; } }
+
 /* iPhone and iPad Safari zoom the page in when you tap a text box or menu whose
    text is under 16px, and the page then stays zoomed and scrolls sideways.
    Touch screens get 16px form text so tapping a field never zooms. */
