@@ -68,10 +68,12 @@ export function freshHeadline(items, now = Date.now()) {
 // few seconds: a slow news feed just leaves the fallback.
 async function addHeadlines(env, picks, waitUntil) {
   const need = picks.filter((p) => !/^(In the headlines|Analyst call)$/.test(p.why));
+  for (const p of picks) p.headline = !need.includes(p);
   const work = pool(need, 4, async (p) => {
     const r = await settle(latestNews(env, p.ticker));
     const h = r.ok ? freshHeadline(r.value.items) : '';
     if (h) p.summary = h;
+    p.headline = !!h;
   });
   await withBudget(work, 6000, null, waitUntil);
   return picks;
@@ -83,7 +85,10 @@ async function newsPicks(env, waitUntil) {
   const [news, buzz] = await Promise.all([env.CACHE.get(NEWS_KEY, 'json').catch(() => null), env.CACHE.get(BUZZ_KEY, 'json').catch(() => null)]);
   const picks = await addHeadlines(env, pickNewsTickers(news, buzz), waitUntil);
   // Only keep a full list; an empty one means the boards are still building.
-  if (picks.length) await env.CACHE.put(PICKS_KEY, JSON.stringify(picks), { expirationTtl: 900 }).catch(() => {});
+  // Headlines that missed the time limit keep loading in the background into
+  // the news cache, so a list still missing some is rebuilt after 2 minutes.
+  const ttl = picks.some((p) => !p.headline) ? 120 : 900;
+  if (picks.length) await env.CACHE.put(PICKS_KEY, JSON.stringify(picks), { expirationTtl: ttl }).catch(() => {});
   return picks;
 }
 
