@@ -33,11 +33,12 @@ export function trendHtml(t) {
 export function winnerCard(w, i, win) {
   const grade = w.grade ? `<span class="lw-grade ${GRADE_CLASS[w.grade] || ''}" title="Latest reliability grade">${esc(w.grade)}</span>` : '';
   const streak = w.streak ? `${w.streak} day${w.streak === 1 ? '' : 's'} in a row` : 'Off today, back recently';
-  const ret = w.ret != null ? `<span class="${tone(w.ret)}">${pct(w.ret)}</span> <span class="muted">since ${esc(fmtDay(w.retFrom))}</span>` : '<span class="muted">n/a</span>';
+  // Always two lines (value, then "since" date) so every card is the same height.
+  const ret = w.ret != null ? `<span class="${tone(w.ret)}">${pct(w.ret)}</span><small class="lw-since muted">since ${esc(fmtDay(w.retFrom))}</small>` : '<span class="muted">n/a</span><small class="lw-since muted">&nbsp;</small>';
   return `<a class="lw-card card" href="#/t/${encodeURIComponent(w.ticker)}">
     <div class="lw-top">
       <span class="lw-rank">${i + 1}</span>
-      <div class="lw-id"><b>${esc(w.ticker)}</b><span class="muted">${esc(w.name || '')}</span></div>
+      <div class="lw-id"><b>${esc(w.ticker)}</b><span class="muted">${w.name ? esc(w.name) : '&nbsp;'}</span></div>
       <div class="bo-badges">
         ${grade}
         <div class="lw-sp" title="Staying power out of 100"><b>${w.staying}</b><small>Staying power</small></div>
