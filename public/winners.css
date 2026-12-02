@@ -36,6 +36,10 @@
 .lw-method { margin: 40px 0 20px; padding: 20px; }
 .lw-method h2 { font: 400 26px var(--serif); margin: 0 0 10px; }
 .lw-method p, .lw-method li { line-height: 1.55; color: var(--ink-2); }
-.lw-link { display: inline-block; margin-top: 6px; font-weight: 500; }
+.lw-link { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 28px; padding: 9px 16px; border-radius: 99px; background: var(--up-soft); color: var(--up); border: 1px solid color-mix(in srgb, var(--up) 45%, var(--line)); font-size: 14px; font-weight: 600; text-decoration: none; line-height: 1.3; }
+.lw-link::after { content: '\2192'; }
+.lw-link:hover { background: var(--up); color: var(--surface); border-color: var(--up); }
+.lw-link:focus-visible { outline: 2px solid var(--up); outline-offset: 2px; }
+.hero .lw-link { margin: 14px 0 0; }
 @media (max-width: 960px) { .lw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .lw-grid { grid-template-columns: 1fr; } .lw-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
