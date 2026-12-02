@@ -68,8 +68,13 @@ function addedText(r) {
   const diff = r.price - r.addedPrice;
   return `${when} ${r.sinceAdded >= 0 ? 'Up' : 'Down'} ${fmtPct(Math.abs(r.sinceAdded), 2).replace('+', '')} since then, from ${fmtNum(r.addedPrice)} to ${fmtNum(r.price)} (${diff >= 0 ? '+' : '-'}${fmtNum(Math.abs(diff))}).`;
 }
-function addedTip(r) {
+function addedTip(r, pinned = false) {
   const head = `<div class="tt-head">Added ${esc(fmtDay(r.addedAt, true))} <span class="muted">${esc(daysAgo(r.addedAt))}</span></div>`;
+  const first = r.firstAdded && !pinned ? `<div class="wl-tip-first">First added ${esc(fmtDay(r.firstAdded, true))}. Click to restore it.</div>` : '';
+  const hint = pinned || r.firstAdded ? '' : '<div class="wl-tip-hint muted">Click for date history.</div>';
+  return addedBody(r, head) + first + hint;
+}
+function addedBody(r, head) {
   if (r.sinceAdded == null) return `${head}<div class="muted">Price when added is not available yet.</div>`;
   const diff = r.price - r.addedPrice;
   const dir = r.sinceAdded > 0 ? 'Up' : r.sinceAdded < 0 ? 'Down' : 'Flat';
@@ -284,7 +289,7 @@ export function mountWatchTable(root, listId, opts = {}) {
     $('.wl-dir').textContent = sort.key === 'custom' ? '' : sort.dir > 0 ? 'Asc' : 'Desc';
     $('.wl-dir').hidden = sort.key === 'custom';
     $('.wl-foot').textContent = items.length
-      ? `${items.length} of ${max} tickers. ${sort.key === 'custom' ? 'Drag the handle (or focus it and use the arrow keys) to reorder.' : 'Click a column again to flip it. Choose "My order" to drag and reorder.'}${cols.includes('score') ? ' Scores marked ~ are quick estimates.' : ''}${cols.includes('earnings') ? ' Earnings dates marked ~ are not confirmed yet.' : ''}${cols.includes('addedAt') ? ' Hover or tap an Added date to see the move since then.' : ''} Use Columns to choose what shows.`
+      ? `${items.length} of ${max} tickers. ${sort.key === 'custom' ? 'Drag the handle (or focus it and use the arrow keys) to reorder.' : 'Click a column again to flip it. Choose "My order" to drag and reorder.'}${cols.includes('score') ? ' Scores marked ~ are quick estimates.' : ''}${cols.includes('earnings') ? ' Earnings dates marked ~ are not confirmed yet.' : ''}${cols.includes('addedAt') ? ' Hover or tap an Added date to see the move since then, and click it to go back to an earlier date.' : ''} Use Columns to choose what shows.`
       : '';
     if (!items.length) {
       table.innerHTML = '<div class="empty">This list is empty. Add a ticker above, or use "Add to watchlist" on any ticker page.</div>';
@@ -319,9 +324,16 @@ export function mountWatchTable(root, listId, opts = {}) {
   }
 
   // ---------- added date card (hover on desktop, tap on touch) ----------
+  // Hover shows the move since the Added date. A click or tap pins the card
+  // and adds the date history: every date the ticker was added to this list
+  // (kept when it is removed), with a button to go back to one, and a date
+  // picker for setting it by hand.
   let tip = null;
   let tipFor = null; // ticker the card is showing
   let tipPinned = false; // opened by a tap or click, stays until dismissed
+  let hist = null; // { t, dates } date history loaded for the pinned card
+  let histBusy = false;
+  let histMsg = '';
   function showTip(btn, pinned) {
     const t = btn.closest('tr').dataset.t;
     const r = items.find((x) => x.ticker === t);
@@ -329,13 +341,32 @@ export function mountWatchTable(root, listId, opts = {}) {
     if (!tip) {
       tip = document.createElement('div');
       tip.className = 'wl-tip';
-      tip.setAttribute('role', 'tooltip');
+      tip.innerHTML = '<div class="wl-tip-main"></div><div class="wl-tip-hist" hidden></div>';
       document.body.appendChild(tip);
+      tip.addEventListener('click', onTipClick);
+      tip.addEventListener('submit', onTipSubmit);
     }
+    const reopened = tipFor !== t || tipPinned !== pinned;
     tipFor = t;
     tipPinned = pinned;
-    tip.innerHTML = addedTip(r);
+    tip.setAttribute('role', pinned ? 'dialog' : 'tooltip');
+    tip.setAttribute('aria-label', `${t} added date`);
+    tip.classList.toggle('pinned', pinned);
+    tip.querySelector('.wl-tip-main').innerHTML = addedTip(r, pinned);
+    const h = tip.querySelector('.wl-tip-hist');
+    h.hidden = !pinned;
+    if (pinned && reopened) {
+      histMsg = '';
+      if (!hist || hist.t !== t) {
+        hist = null;
+        loadHist(t);
+      }
+      paintHist();
+    }
     tip.hidden = false;
+    placeTip(btn);
+  }
+  function placeTip(btn) {
     const b = btn.getBoundingClientRect();
     const w = tip.offsetWidth;
     const h = tip.offsetHeight;
@@ -344,14 +375,109 @@ export function mountWatchTable(root, listId, opts = {}) {
     tip.style.left = `${left}px`;
     tip.style.top = `${below ? b.bottom + 8 : Math.max(8, b.top - h - 8)}px`;
   }
+  const tipBtn = () => tipFor && [...table.querySelectorAll(`tr[data-t="${CSS.escape(tipFor)}"] .wl-added`)].find((b) => b.offsetParent);
+  async function loadHist(t) {
+    try {
+      const d = await req('GET', `/api/watchlist/${encodeURIComponent(t)}/dates?${q()}`);
+      if (tipFor !== t) return;
+      hist = { t, dates: d.dates || [] };
+    } catch (e) {
+      if (tipFor !== t) return;
+      hist = { t, dates: null, error: e.message };
+    }
+    paintHist();
+    const btn = tipBtn();
+    if (btn && tip && !tip.hidden) placeTip(btn);
+  }
+  const isoDay = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  function paintHist() {
+    const el = tip && tip.querySelector('.wl-tip-hist');
+    if (!el || !tipPinned) return;
+    const r = items.find((x) => x.ticker === tipFor);
+    if (!r) return;
+    let list;
+    if (!hist) list = '<div class="muted">Loading date history…</div>';
+    else if (!hist.dates) list = `<div class="down">${esc(hist.error || 'Could not load the date history.')}</div>`;
+    else {
+      const past = hist.dates.filter((d) => !d.current);
+      list = past.length
+        ? `<ul class="wl-hist">${hist.dates
+            .map((d) => {
+              const tags = [d.first ? 'First added' : '', d.current ? 'Current' : d.removedAt ? `${d.why === 'changed' ? 'Replaced' : 'Removed'} ${fmtDay(d.removedAt)}` : ''].filter(Boolean).join(' · ');
+              return `<li${d.current ? ' class="cur"' : ''}><span><b>${esc(fmtDay(d.addedAt, true))}</b><span class="muted small">${esc(tags)}</span></span>${
+                d.current ? '' : `<button type="button" class="btn-ghost sm wl-hist-use" data-at="${d.addedAt}"${histBusy ? ' disabled' : ''}>Use this date</button>`
+              }</li>`;
+            })
+            .join('')}</ul>`
+        : '<div class="muted small">No earlier dates saved for this ticker. Dates are kept from now on whenever a ticker is removed or its date changes.</div>';
+    }
+    el.innerHTML = `<div class="wl-hist-head">Date history</div>${list}
+      <form class="wl-hist-set"><label class="muted small" for="wl-hist-day">Or set a date</label><div><input id="wl-hist-day" type="date" min="1990-01-01" max="${isoDay(Date.now())}" value="${isoDay(r.addedAt)}" /><button type="submit" class="btn-ghost sm"${histBusy ? ' disabled' : ''}>Set</button></div></form>
+      <div class="wl-hist-msg small" role="status">${esc(histMsg)}</div>`;
+  }
+  async function setAdded(addedAt) {
+    const t = tipFor;
+    const r = items.find((x) => x.ticker === t);
+    if (!r || histBusy) return;
+    histBusy = true;
+    histMsg = 'Saving…';
+    paintHist();
+    try {
+      const d = await req('PUT', `/api/watchlist/${encodeURIComponent(t)}/added`, { list: listId, addedAt });
+      r.addedAt = d.addedAt;
+      r.addedPrice = d.addedPrice;
+      delete r.addedPriceFrom;
+      withExt(r);
+      const past = (d.dates || []).filter((x) => !x.current);
+      r.firstAdded = past.length && past[0].addedAt < r.addedAt ? past[0].addedAt : undefined;
+      if (tipFor === t) {
+        hist = { t, dates: d.dates || [] };
+        const old = d.addedPrice == null && Date.now() - d.addedAt > 365 * 864e5;
+        histMsg = `Added date set to ${fmtDay(d.addedAt, true)}.${old ? ' Prices here go back one year, so the move since then is not shown.' : ''}`;
+      }
+      // A date set by hand may need its price from the daily chart.
+      if (d.addedPrice == null) load();
+    } catch (e) {
+      histMsg = e.message;
+    }
+    histBusy = false;
+    if (!dragging) paint();
+    else refreshTip();
+    paintHist();
+  }
+  function onTipClick(e) {
+    const use = e.target.closest('.wl-hist-use');
+    if (use) setAdded(Number(use.dataset.at));
+  }
+  function onTipSubmit(e) {
+    e.preventDefault();
+    const v = e.target.querySelector('input[type="date"]').value;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) {
+      histMsg = 'Pick a date first.';
+      return paintHist();
+    }
+    // Noon local time on that day, so the date reads the same in any time zone nearby.
+    const r = items.find((x) => x.ticker === tipFor);
+    const ms = new Date(+m[1], +m[2] - 1, +m[3], 12).getTime();
+    if (r && isoDay(r.addedAt) === v) {
+      histMsg = 'That is already the Added date.';
+      return paintHist();
+    }
+    setAdded(Math.min(ms, Date.now()));
+  }
   function hideTip() {
     if (tip) tip.hidden = true;
+    hist = null;
     tipFor = null;
     tipPinned = false;
   }
   function refreshTip() {
     if (!tip || tip.hidden || !tipFor) return;
-    const btn = [...table.querySelectorAll(`tr[data-t="${CSS.escape(tipFor)}"] .wl-added`)].find((b) => b.offsetParent);
+    const btn = tipBtn();
     if (btn) showTip(btn, tipPinned);
     else hideTip();
   }
@@ -381,7 +507,14 @@ export function mountWatchTable(root, listId, opts = {}) {
     if (tipPinned && !e.target.closest('.wl-added') && !(tip && tip.contains(e.target))) hideTip();
   };
   const onEsc = (e) => e.key === 'Escape' && hideTip();
-  const onScroll = () => tip && !tip.hidden && hideTip();
+  // A pinned card follows its date when the page scrolls (focusing the date
+  // field can scroll on phones); a hover card just closes.
+  const onScroll = (e) => {
+    if (!tip || tip.hidden || (e && tip.contains(e.target))) return;
+    const btn = tipPinned && tipBtn();
+    if (btn) placeTip(btn);
+    else hideTip();
+  };
   document.addEventListener('pointerdown', onDocDown);
   document.addEventListener('keydown', onEsc);
   window.addEventListener('scroll', onScroll, true);

@@ -269,6 +269,25 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 .wl-tip .tt-row { display: flex; justify-content: space-between; gap: 14px; }
 .wl-tip .tt-row > span { color: var(--muted); }
 .wl-tip .tt-row b { font: 500 12px var(--mono); }
+.wl-tip.pinned { width: 320px; }
+.wl-tip-first { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--accent); font-weight: 500; }
+.wl-tip-hint { margin-top: 6px; font-size: 11.5px; }
+.wl-tip-hist { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.wl-tip-hist[hidden] { display: none; }
+.wl-hist-head { font-weight: 600; margin-bottom: 4px; }
+.wl-hist { list-style: none; margin: 0 0 8px; padding: 0; max-height: 180px; overflow-y: auto; }
+.wl-hist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.wl-hist li:last-child { border-bottom: 0; }
+.wl-hist li > span { display: flex; flex-direction: column; line-height: 1.3; }
+.wl-hist li > span .small { white-space: nowrap; }
+.wl-hist li.cur b { color: var(--ink); }
+.wl-hist li:not(.cur) b { color: var(--ink-2); font-weight: 500; }
+.wl-hist .btn-ghost.sm { flex: none; height: 26px; }
+.wl-hist-set { display: flex; flex-direction: column; gap: 4px; }
+.wl-hist-set > div { display: flex; gap: 6px; }
+.wl-hist-set input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 12.5px var(--sans); }
+.wl-hist-msg { min-height: 1em; margin-top: 6px; color: var(--ink-2); }
+.wl-hist-msg:empty { display: none; }
 .wl-ad-sub { display: none; }
 @media (max-width: 520px) {
   table.wl .wl-ad { display: none; }
