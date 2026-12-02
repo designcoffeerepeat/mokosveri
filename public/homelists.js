@@ -45,7 +45,9 @@ export function defaultHtml(d, signedIn = false) {
         const xPx = x ? `<div class="ext"${t}><span class="ext-tag ext-${x.session}">${EXT_TAG[x.session]}</span>${fmt(x.price)}</div>` : '';
         const xCh = x ? `<div class="ext ${cls(x.changePct)}"${t}>${pct(x.changePct)}</div>` : '';
         const sub = [r.name, r.why].filter(Boolean).join('. ');
-        return `<tr${sub ? ` title="${esc(sub)}"` : ''}><td class="mono"><a href="#/t/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a>${r.name ? `<div class="side-nm">${esc(r.name)}</div>` : ''}</td><td class="num">${r.price != null ? fmt(r.price) : '<span class="muted">...</span>'}${xPx}</td><td class="num"><span class="${cls(r.change1d)}">${pct(r.change1d)}</span>${xCh}</td></tr>`;
+        // In the news: why it is there, under the row, across all three columns.
+        const why = r.why ? `<tr class="side-why-row"><td colspan="3"><div class="side-why"><span class="side-why-tag">${esc(r.why)}${r.summary ? ':' : ''}</span>${r.summary ? ` ${esc(r.summary)}` : ''}</div></td></tr>` : '';
+        return `<tr${sub ? ` title="${esc(sub)}"` : ''}${why ? ' class="side-has-why"' : ''}><td class="mono"><a href="#/t/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a>${r.name ? `<div class="side-nm">${esc(r.name)}</div>` : ''}</td><td class="num">${r.price != null ? fmt(r.price) : '<span class="muted">...</span>'}${xPx}</td><td class="num"><span class="${cls(r.change1d)}">${pct(r.change1d)}</span>${xCh}</td></tr>${why}`;
       })
       .join('')}</tbody></table>`;
   };

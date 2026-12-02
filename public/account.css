@@ -282,3 +282,8 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 .side-nm { font: 400 11px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-cta-foot { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
 .home-side > div + div:not(:empty) { margin-top: 14px; }
+.side-def tr.side-has-why td { padding-bottom: 1px; }
+.side-def tr.side-why-row td { padding-top: 0; padding-bottom: 8px; }
+.side-def tr.side-why-row:hover td { background: none; }
+.side-why { font: 400 11.5px/1.35 var(--sans); color: var(--ink-2, var(--muted)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.side-why-tag { font-weight: 600; color: var(--muted); }
