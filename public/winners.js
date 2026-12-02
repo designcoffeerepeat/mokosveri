@@ -38,8 +38,10 @@ export function winnerCard(w, i, win) {
     <div class="lw-top">
       <span class="lw-rank">${i + 1}</span>
       <div class="lw-id"><b>${esc(w.ticker)}</b><span class="muted">${esc(w.name || '')}</span></div>
-      ${grade}
-      <div class="lw-sp" title="Staying power out of 100"><b>${w.staying}</b><small>Staying power</small></div>
+      <div class="bo-badges">
+        ${grade}
+        <div class="lw-sp" title="Staying power out of 100"><b>${w.staying}</b><small>Staying power</small></div>
+      </div>
     </div>
     <div class="lw-meter"><i style="width:${Math.max(0, Math.min(100, w.staying))}%"></i></div>
     <div class="lw-tier"><span class="chip lw-t-${esc(w.tier.toLowerCase())}" title="${esc(TIER_NOTE[w.tier] || '')}">${esc(w.tier)}</span><span>${esc(streak)}</span></div>

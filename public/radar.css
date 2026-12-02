@@ -1,10 +1,10 @@
 /* Under the radar page */
 .rd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
-.rd-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px; min-width: 0; }
+.rd-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px; min-width: 0; container-type: inline-size; }
 .rd-high { border-color: color-mix(in srgb, var(--up) 45%, var(--line)); }
-.rd-head { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
+.rd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
 .rd-rank { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 7px; flex: none; }
-.rd-id { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.rd-id { display: flex; flex-direction: column; min-width: 0; flex: 1 1 7.5rem; }
 .rd-id b { font-size: 17px; }
 .rd-id .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-score { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
@@ -55,7 +55,7 @@
 }
 
 /* Reliability grade, size filter (grade, evidence and track record styles live in breakout.css) */
-.rd-head .bo-grade { margin-left: auto; }
+.rd-head .bo-badges { align-items: center; }
 .rd-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .rd-filter .chip { cursor: pointer; font: inherit; font-size: 12.5px; padding: 4px 10px; }
 .rd-filter .chip.on { border-color: var(--up); color: var(--up); background: var(--up-soft); }

@@ -38,8 +38,10 @@ export function pickCard(p, i) {
     <a class="rd-head" href="#/t/${encodeURIComponent(p.ticker)}">
       <span class="rd-rank">${i + 1}</span>
       <span class="rd-id"><b class="mono">${esc(p.ticker)}</b><span class="muted small">${esc(p.name)}</span></span>
-      ${gradeBadge(p.reliability)}
-      <span class="rd-score" title="Breakout score out of 99: how much is lining up"><b>${p.score}</b><small>${esc(p.conviction)}</small></span>
+      <div class="bo-badges">
+        ${gradeBadge(p.reliability)}
+        <span class="rd-score" title="Breakout score out of 99: how much is lining up"><b>${p.score}</b><small>${esc(p.conviction)}</small></span>
+      </div>
     </a>
     ${meter(p.score)}
     <div class="rd-sub small muted">${px(p.price)} ${pct(p.change1d)} today · ${money(p.marketCap)} ${esc(capLabel(p.marketCap).toLowerCase())}</div>

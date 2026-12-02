@@ -68,8 +68,10 @@ export function pickCard(p, i) {
     <div class="bo-top">
       <span class="bo-rank">${i + 1}</span>
       <div class="bo-id"><div class="bo-tk">${esc(p.ticker)}</div><div class="bo-nm">${esc(p.name || '')}</div></div>
-      ${grade}
-      <div class="bo-score" title="Setup score out of 100: how much is lining up"><b>${p.score}</b><small>${esc(p.label)}</small></div>
+      <div class="bo-badges">
+        ${grade}
+        <div class="bo-score" title="Setup score out of 100: how much is lining up"><b>${p.score}</b><small>${esc(p.label)}</small></div>
+      </div>
     </div>
     <div class="bo-px"><span class="mono">${num(p.price)}</span><span class="${tone(p.change1d)} mono">${pct(p.change1d)}</span><span class="muted">today</span></div>
     ${sparkWithTrigger(p.spark, p.trigger)}
