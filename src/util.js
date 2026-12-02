@@ -131,10 +131,13 @@ export function cleanTicker(t) {
     if (INDEX_BACK[s]) return INDEX_BACK[s];
     return /^\^[A-Z0-9.]{1,10}$/.test(s) ? s : null;
   }
+  // Futures as Yahoo writes them: NQ=F (Nasdaq 100), ES=F (S&P 500), CL=F (crude).
+  if (/^[A-Z0-9]{1,4}=F$/.test(s)) return s;
   return /^[A-Z][A-Z0-9.\-]{0,9}$/.test(s) ? s : null;
 }
 
-export const isIndex = (t) => !!INDEX_ALIASES[t] || String(t || '').startsWith('^');
+// Futures count as an index here too: no insiders, filings or Congress trades.
+export const isIndex = (t) => !!INDEX_ALIASES[t] || String(t || '').startsWith('^') || /=F$/.test(String(t || ''));
 // The symbol Yahoo expects for one of our cleaned tickers.
 export const yahooSymbol = (t) => INDEX_ALIASES[t] || (String(t).startsWith('^') ? t : String(t).replace('.', '-'));
 

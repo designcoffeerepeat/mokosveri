@@ -141,7 +141,7 @@ async function renderHome() {
   // The same element is moved into each fresh layout, so it keeps its state.
   const listsEl = document.createElement('aside');
   listsEl.className = 'home-side';
-  listsEl.setAttribute('aria-label', 'Your watchlists');
+  listsEl.setAttribute('aria-label', 'Watchlists and market watch');
   // Breakout watch panels sit above everything else and load on their own.
   const breakEl = document.createElement('section');
   breakEl.className = 'breakout';
