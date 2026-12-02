@@ -101,11 +101,12 @@ export function breakoutHtml(d, shown = 6) {
   const left = d && d.leftOff ? d.leftOff.weak + d.leftOff.lowScore : 0;
   const count = picks.length ? `${picks.length} stock${picks.length === 1 ? '' : 's'} qualify right now` : 'Nothing qualifies right now';
   const upd = d && d.updated ? ` Last rebuilt ${esc(when(d.updated))} (${ago(d.updated)}); it rebuilds every hour, including nights and weekends, so the list can change during the day.` : '';
-  const head = `<div class="bo-head"><h2>Breakout watch</h2><p class="muted">Stocks where insider buying, Congress trades, social chatter and the chart line up, and that have not run ${rules.maxRunPct || 20}% or more in the last 1 to 3 months. ${count}: each needs a setup score of ${rules.minScore || 30} or more and a reliability grade above D, sorted by grade.${left ? ` ${left} other candidate${left === 1 ? ' was' : 's were'} left off for a weak grade or score.` : ''}${upd} Dashed line: the 3 month high to clear.</p><a class="lw-link" href="#/winners">See the lasting winners: names that stay on this list for days and weeks</a></div>`;
+  const head = `<div class="bo-head"><h2>Breakout watch</h2><p class="muted">Stocks where insider buying, Congress trades, social chatter and the chart line up, and that have not run ${rules.maxRunPct || 20}% or more in the last 1 to 3 months. ${count}: each needs a setup score of ${rules.minScore || 30} or more and a reliability grade above D, sorted by grade.${left ? ` ${left} other candidate${left === 1 ? ' was' : 's were'} left off for a weak grade or score.` : ''}${upd} Dashed line: the 3 month high to clear.</p></div>`;
   const track = '<div class="bo-track" data-bo-track></div>';
-  if (!picks.length) return `${head}<div class="card empty">No stock passes the filters right now. The list rebuilds every hour.</div>${track}`;
+  const winners = '<div class="lw-below"><a class="lw-link" href="#/winners">See the lasting winners: names that stay on this list for days and weeks</a></div>';
+  if (!picks.length) return `${head}<div class="card empty">No stock passes the filters right now. The list rebuilds every hour.</div>${winners}${track}`;
   const more = picks.length > shown ? `<button type="button" class="bo-more" data-bo-more>Show ${picks.length - shown} more</button>` : '';
-  return `${head}<div class="bo-grid">${picks.slice(0, shown).map(pickCard).join('')}</div>${more}${track}`;
+  return `${head}<div class="bo-grid">${picks.slice(0, shown).map(pickCard).join('')}</div>${more}${winners}${track}`;
 }
 
 const avgLine = (h, label) => {

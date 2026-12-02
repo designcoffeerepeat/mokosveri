@@ -41,5 +41,7 @@
 .lw-link:hover { background: var(--up); color: var(--surface); border-color: var(--up); }
 .lw-link:focus-visible { outline: 2px solid var(--up); outline-offset: 2px; }
 .hero .lw-link { margin: 14px 0 0; }
+.lw-below { display: flex; justify-content: center; margin: 22px 0 28px; }
+.lw-below .lw-link { margin: 0; }
 @media (max-width: 960px) { .lw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .lw-grid { grid-template-columns: 1fr; } .lw-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
