@@ -193,7 +193,7 @@ export function betaFrom(bars, bench, maxDays = 252) {
 
 const pctVs = (a, b) => (a != null && b ? (a / b - 1) * 100 : null);
 
-export async function buildRows(env, items, listId = null, opts = {}) {
+async function buildRows(env, items, listId = null, opts = {}) {
   const tickers = items.map((i) => i.ticker);
   const keys = [...tickers.flatMap((t) => [`chart:${t}:1y`, `score:${t}`]), 'chart:SPY:1y'];
   const [hit, buzz] = await Promise.all([cacheGetMany(env, keys), env.CACHE ? env.CACHE.get(BUZZ_KEY, 'json').catch(() => null) : null]);
