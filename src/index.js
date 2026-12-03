@@ -23,7 +23,7 @@ import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { tickerProfile } from './profile.js';
-import { buildAiPicks, AIPICKS_KEY, RESULT_TTL_MS } from './aipicks.js';
+import { buildAiPicks, runAiPicksJob, AIPICKS_KEY, RESULT_TTL_MS } from './aipicks.js';
 const AIPICKS_TTL_S = RESULT_TTL_MS / 1000;
 import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
@@ -142,8 +142,15 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks };
+// AI strategies: after the close, refetch the day's prices in batches and
+// save the rebuilt page and track record (src/aipicks.js).
+async function runAiPicks(env) {
+  const r = await runAiPicksJob(env);
+  await logJob(env, 'aipicks', r);
+  return r;
+}
 export const CBOARD_CRON = '4 * * * *';
 async function runCboard(env) {
   const r = await runCongressBoard(env);
@@ -155,6 +162,9 @@ const CRON_JOBS = ['ingest', 'buzz', 'daily'];
 export function cronJobsAt(ms) {
   const d = new Date(ms);
   const m = d.getUTCMinutes();
+  // AI strategies get the last three slots of 21:00 and 22:00 UTC, after the
+  // New York close in either season (six runs of 18 price fetches each).
+  if (m >= 30 && (d.getUTCHours() === 21 || d.getUTCHours() === 22)) return ['aipicks'];
   // Under the radar gets the second slot every other hour.
   if (m >= 10 && m < 20 && d.getUTCHours() % 2 === 0) return ['radar'];
   if (m >= 10) return CRON_JOBS;
