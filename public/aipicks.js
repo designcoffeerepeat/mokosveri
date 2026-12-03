@@ -91,14 +91,12 @@ const METHOD = (d) => `<section class="card lw-method ap-method">
 </section>`;
 
 export async function renderAiPicks(app, api) {
-  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p><p class="small ap-src" data-ap-src></p></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
+  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
   const body = app.querySelector('[data-ap-body]');
   const load = async (retry) => {
     try {
       const d = await api('/api/aipicks');
       if (!/^#\/ai-picks\b/.test(location.hash)) return;
-      const p = d.post || {};
-      app.querySelector('[data-ap-src]').innerHTML = `From <a href="${esc(p.url)}" target="_blank" rel="noopener">“${esc(p.title)}”</a> on ${esc(p.subreddit)}, started ${esc(p.started)}.`;
       body.innerHTML = aiPicksHtml(d);
       app.querySelector('[data-ap-method]').innerHTML = METHOD(d);
       body.querySelectorAll('[data-ap-jump]').forEach((a) =>
