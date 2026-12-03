@@ -1,0 +1,44 @@
+/* AI strategies page (#/ai-picks) */
+.ap-src { margin-top: 10px; }
+.ap-src a { color: inherit; }
+.ap-jump { margin-top: 18px; }
+.ap-jump .chip { text-decoration: none; }
+.ap-sec { scroll-margin-top: 80px; }
+.ap-note { margin: -6px 0 14px; color: var(--ink-2); font-size: 14px; max-width: 680px; }
+.ap-mkt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 14px 18px; margin-top: 6px; }
+.ap-mkt div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ap-mkt small { font-size: 11.5px; color: var(--muted); }
+.ap-mkt b { font-size: 17px; font-weight: 500; }
+.ap-strat { padding: 18px; margin-bottom: 14px; min-width: 0; }
+.ap-sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ap-sh h3 { margin: 0; font: 400 26px/1.15 var(--serif); flex: 1 1 260px; }
+.ap-hold { flex: none; }
+.ap-chip { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); white-space: nowrap; }
+.ap-m-gpt { border-color: color-mix(in srgb, #10a37f 60%, var(--line)); }
+.ap-m-claude { border-color: color-mix(in srgb, #d97757 65%, var(--line)); }
+.ap-m-gemini { border-color: color-mix(in srgb, #4285f4 60%, var(--line)); }
+.ap-m-grok { border-color: color-mix(in srgb, var(--ink) 60%, var(--line)); }
+.ap-m-rsi { border-style: dashed; }
+.ap-rules { margin: 12px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.ap-status { margin: 12px 0; padding: 9px 12px; border-radius: 10px; background: var(--up-soft); font-size: 14px; }
+.ap-status.warn { background: var(--down-soft); }
+.ap-tbl { width: 100%; border-collapse: collapse; }
+.ap-tbl td, .ap-tbl th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: top; }
+.ap-tbl th { font-size: 12px; color: var(--muted); font-weight: 500; }
+.ap-tbl a { color: inherit; text-decoration: none; }
+.ap-tbl td.ap-why { white-space: normal; min-width: 180px; }
+.ap-tbl small { font-size: 11px; }
+.ap-nm { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.ap-cash td { background: var(--surface-2); }
+.ap-watch { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ap-watch .chip { text-decoration: none; font-family: var(--mono); }
+.ap-result { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.5; }
+.ap-agree { display: flex; flex-wrap: wrap; gap: 10px; }
+.ap-agree-i { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 120px; }
+.ap-agree-i b { font-size: 16px; }
+@media (max-width: 680px) {
+  .ap-mkt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ap-tbl .hide-sm { display: none; }
+  .ap-nm { display: none; }
+  .ap-strat { padding: 14px; }
+}

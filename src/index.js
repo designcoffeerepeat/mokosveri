@@ -23,6 +23,8 @@ import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
 import { tickerProfile } from './profile.js';
+import { buildAiPicks, AIPICKS_KEY, RESULT_TTL_MS } from './aipicks.js';
+const AIPICKS_TTL_S = RESULT_TTL_MS / 1000;
 import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
@@ -256,6 +258,17 @@ async function handleApi(request, env, ctx, url) {
       await env.CACHE.put(key, JSON.stringify(w), { expirationTtl: 1800 }).catch(() => {});
     }
     return json(w);
+  }
+  // AI strategies: each AI's rule from the Reddit post run on live prices.
+  // Kept 20 minutes once every price history is in; until then each call
+  // fetches the next batch and the page asks again.
+  if (path === '/api/aipicks' && request.method === 'GET') {
+    const hit = await env.CACHE.get(AIPICKS_KEY, 'json').catch(() => null);
+    if (hit) return json(hit);
+    const r = await settle(buildAiPicks(env));
+    if (!r.ok) return json({ error: r.error }, 502);
+    if (!r.value.pending) await env.CACHE.put(AIPICKS_KEY, JSON.stringify(r.value), { expirationTtl: AIPICKS_TTL_S }).catch(() => {});
+    return json(r.value);
   }
   // Under the radar picks. Handled before the background jobs are kicked off
   // so its quote, chart and news fetches get this request's whole budget.
