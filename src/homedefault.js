@@ -104,7 +104,7 @@ export async function homeDefault(env, waitUntil = null) {
       // A headline can name something with no quote (a private company, a typo): drop it.
       { id: 'news', name: 'In the news', items: picks.filter((p) => live.has(p.ticker)).map((p) => row(p, live.get(p.ticker))) },
     ],
-    refreshSec: Math.max(30, refreshSeconds(live)),
+    refreshSec: Math.max(60, refreshSeconds(live)),
     market: marketLabel(live),
     at: Date.now(),
   };

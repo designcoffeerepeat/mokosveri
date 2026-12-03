@@ -2,6 +2,7 @@
 // line or candles, volume, moving averages, RSI and MACD, a hover readout,
 // and shaded pre-market and after hours on intraday views.
 
+import { quiet } from './idle.js';
 const RANGES = [
   ['1d', '1D'],
   ['5d', '5D'],
@@ -486,7 +487,7 @@ export function mountChart(box, ticker, api) {
   // Keep the 1D view fresh while the page is open and visible.
   const tick = () => {
     if (!box.isConnected) return clearInterval(timer);
-    if (prefs.range === '1d' && document.visibilityState === 'visible') load(true);
+    if (prefs.range === '1d' && !quiet()) load(true);
   };
   timer = setInterval(tick, 60e3);
 

@@ -2,6 +2,7 @@
 // live price and daily change. Saved in this browser when logged out, and to
 // the account when logged in (local pins move to the account on first login).
 import { esc, req, getMe, me } from './session.js';
+import { quiet } from './idle.js';
 
 const MAX = 6;
 const KEY = 'pins';
@@ -18,7 +19,7 @@ let pins = [];
 let quotes = new Map();
 let editing = false;
 let timer = null;
-let every = 60; // seconds between refreshes; the server says 15 while the market is open
+let every = 60; // seconds between refreshes; the server says 30 while the market is open
 
 function readLocal() {
   try {
@@ -67,7 +68,7 @@ async function save() {
 
 async function refresh(tries = 0) {
   clearTimeout(timer);
-  if (pins.length && document.visibilityState !== 'hidden') {
+  if (pins.length && !quiet()) {
     try {
       const d = await req('GET', `/api/quotes?t=${pins.map(encodeURIComponent).join(',')}`);
       const moved = [];
@@ -186,6 +187,7 @@ if (bar) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refresh();
   });
+  window.addEventListener('mk-active', () => refresh());
 
   // Scrolling: touch swipe and trackpads work natively. A plain mouse wheel
   // scrolls sideways too, and a mouse can drag the strip.

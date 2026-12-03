@@ -1,6 +1,7 @@
 // One watchlist as a live, sortable, reorderable table card. Used by the
 // Watchlist page and by the accordion on the home page.
 import { esc, req } from './session.js';
+import { quiet } from './idle.js';
 import { etfTax, KNOWN } from './etftax.js';
 import { COLUMNS, COLUMN_GROUPS, DEFAULT_COLUMNS, MAX_COLUMNS, cleanColumns, columnNeeds } from './wlcols.js';
 
@@ -575,17 +576,18 @@ export function mountWatchTable(root, listId, opts = {}) {
     clearTimeout(pollTimer);
     if (!alive()) return;
     if (!loaded) return load();
-    if (document.visibilityState === 'hidden' || !active() || !items.length) return schedule();
+    if (quiet() || !active() || !items.length) return schedule();
     try {
       applyLive(await req('GET', `/api/watchlist/live?${q()}`));
     } catch {}
     schedule();
   }
   const onVisible = () => {
-    if (!alive()) return document.removeEventListener('visibilitychange', onVisible);
+    if (!alive()) return document.removeEventListener('visibilitychange', onVisible), window.removeEventListener('mk-active', onVisible);
     if (document.visibilityState === 'visible' && active()) poll();
   };
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('mk-active', onVisible);
 
   async function load(tries = 0) {
     try {
