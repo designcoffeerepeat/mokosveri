@@ -34,9 +34,25 @@
 .ap-agree { display: flex; flex-wrap: wrap; gap: 10px; }
 .ap-agree-i { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; color: inherit; text-decoration: none; min-width: 120px; }
 .ap-agree-i b { font-size: 16px; }
+.ap-chg { margin: 0 0 10px; font-size: 13.5px; }
+.ap-chg.on { padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--up) 45%, var(--line)); }
+.ap-track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.ap-track div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ap-track dt { font-size: 11px; color: var(--muted); }
+.ap-track dd { margin: 0; font: 500 14px var(--mono); }
+.ap-board { padding: 16px 18px; }
+.ap-chart { width: 100%; height: 220px; display: block; }
+.ap-chart .ap-l { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ap-chart .ap-l-spy { stroke-dasharray: 5 4; }
+.ap-chart .ap-base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ap-axis { display: flex; justify-content: space-between; margin: 4px 0 10px; }
+.ap-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.ap-bench td { background: var(--surface-2); }
 @media (max-width: 680px) {
   .ap-mkt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ap-tbl .hide-sm { display: none; }
   .ap-nm { display: none; }
   .ap-strat { padding: 14px; }
+  .ap-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ap-chart { height: 180px; }
 }

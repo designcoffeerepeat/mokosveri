@@ -8,12 +8,22 @@ import { daysAgo, settle, pool } from './util.js';
 import { fetchChart } from './sources/yahoo.js';
 import { rsi } from './analysis/technicals.js';
 
-export const AIPICKS_KEY = 'aipicks:v2';
-export const CLOSES_KEY = 'aipicks:closes:v1';
+export const AIPICKS_KEY = 'aipicks:v3';
+export const CLOSES_KEY = 'aipicks:closes:v2';
+export const RANGE = '2y'; // two years so the 200 day average exists on every replayed day
 export const RESULT_TTL_MS = 20 * 60e3; // rebuild the picks at most every 20 minutes
 export const CLOSES_STALE_MS = 3 * 3600e3; // refetch a price history after 3 hours
 export const FETCH_PER_REQUEST = 18; // Yahoo fetches per call (Workers Free allows 50 subrequests)
 export const INSIDER_WINDOW_DAYS = 90;
+// The track record replays every rule from the experiment's start.
+export const TRACK_START = '2026-10-15';
+export const GROK_HOLD_DAYS = 21; // about a month of trading days
+export const RSI_EXIT = 55;
+export const RSI_MAX_DAYS = 10;
+// Prices are taken as final 10 minutes after the 4 PM New York close in
+// standard time (21:00 UTC); in daylight time that is 70 minutes after.
+export const CLOSE_UTC_H = 21;
+export const CLOSE_UTC_M = 10;
 
 export const POST = {
   title: 'I gave ChatGPT, Claude, Gemini and Grok $100k each to beat the S&P 500. Then the market dropped 10%.',
@@ -48,7 +58,8 @@ export const HORIZONS = [
 // ---------- math ----------
 const smaN = (c, n) => (c.length >= n ? c.slice(-n).reduce((s, x) => s + x, 0) / n : null);
 const retN = (c, n) => (c.length > n ? (c[c.length - 1] / c[c.length - 1 - n] - 1) * 100 : null);
-const r1 = (x, d = 1) => (x == null || !isFinite(x) ? null : +x.toFixed(d));
+const P10 = [1, 10, 100, 1000, 10000];
+const r1 = (x, d = 1) => (x == null || !isFinite(x) ? null : Math.round(x * P10[d]) / P10[d]);
 
 // Smooth momentum: annualized slope of a straight line through log prices,
 // times R squared (how closely prices hugged that line). A stock that rose
@@ -241,28 +252,198 @@ export const STRATEGIES = [
 ];
 
 // ---------- price data ----------
-// One KV blob holds a year of closes per ticker: { T: { at, name, c: [...] } }.
-// Each request fetches up to FETCH_PER_REQUEST missing or stale histories.
-export async function loadCloses(env, universe = UNIVERSE, now = Date.now(), fetcher = fetchChart) {
+// One KV blob holds two years of daily closes per ticker:
+// { T: { at, name, d: [day numbers], c: [closes] } }. Each request fetches up
+// to FETCH_PER_REQUEST missing or stale histories. A history is stale when it
+// is older than CLOSES_STALE_MS, or (for the daily after-close run) fetched
+// before `staleBefore`.
+export async function loadCloses(env, universe = UNIVERSE, now = Date.now(), fetcher = fetchChart, staleBefore = 0) {
   const blob = (await env.CACHE.get(CLOSES_KEY, 'json').catch(() => null)) || {};
   const missing = universe.filter((t) => !blob[t]);
-  const stale = universe.filter((t) => blob[t] && now - blob[t].at > CLOSES_STALE_MS).sort((a, b) => blob[a].at - blob[b].at);
+  const isStale = (t) => now - blob[t].at > CLOSES_STALE_MS || blob[t].at < staleBefore;
+  const stale = universe.filter((t) => blob[t] && isStale(t)).sort((a, b) => blob[a].at - blob[b].at);
   const todo = [...missing, ...stale].slice(0, FETCH_PER_REQUEST);
   if (todo.length) {
     const got = await pool(todo, 6, async (t) => {
-      const r = await fetcher(t, '1y');
-      return { t, name: r.meta && r.meta.name, c: r.bars.map((b) => +b.c.toFixed(4)) };
+      const r = await fetcher(t, RANGE);
+      return { t, name: r.meta && r.meta.name, d: r.bars.map((b) => Math.floor(b.t / 86400)), c: r.bars.map((b) => +b.c.toFixed(4)) };
     });
     let changed = false;
     for (const g of got) {
       if (!g || g.error || !g.c || g.c.length < 30) continue;
-      blob[g.t] = { at: now, name: g.name || null, c: g.c };
+      blob[g.t] = { at: now, name: g.name || null, d: g.d, c: g.c };
       changed = true;
     }
-    if (changed) await env.CACHE.put(CLOSES_KEY, JSON.stringify(blob), { expirationTtl: 7 * 86400 }).catch(() => {});
+    if (changed) await env.CACHE.put(CLOSES_KEY, JSON.stringify(blob), { expirationTtl: 14 * 86400 }).catch(() => {});
   }
   const pending = universe.filter((t) => !blob[t]).length;
-  return { blob, pending };
+  const staleLeft = universe.filter((t) => blob[t] && isStale(t)).length;
+  return { blob, pending, staleLeft };
+}
+
+// ---------- fast indicators for the day by day replay ----------
+// Wilder RSI at every index, equal to rsi(c.slice(0, i + 1)).
+export function rsiSeries(c, n = 14) {
+  const out = new Array(c.length).fill(null);
+  if (c.length < n + 1) return out;
+  let ag = 0, al = 0;
+  for (let i = 1; i <= n; i++) {
+    const d = c[i] - c[i - 1];
+    if (d >= 0) ag += d;
+    else al -= d;
+  }
+  ag /= n;
+  al /= n;
+  out[n] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  for (let i = n + 1; i < c.length; i++) {
+    const d = c[i] - c[i - 1];
+    ag = (ag * (n - 1) + Math.max(d, 0)) / n;
+    al = (al * (n - 1) + Math.max(-d, 0)) / n;
+    out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  }
+  return out;
+}
+
+export function prep(entry) {
+  const c = entry.c;
+  const ps = [0];
+  for (const x of c) ps.push(ps[ps.length - 1] + x);
+  return { c, d: entry.d || c.map((_, i) => i), ps, rsi: rsiSeries(c), name: entry.name || null };
+}
+
+// Last index at or before day D (binary search), or -1.
+export function idxAt(P, D) {
+  let lo = 0, hi = P.d.length - 1, ans = -1;
+  while (lo <= hi) {
+    const m = (lo + hi) >> 1;
+    if (P.d[m] <= D) {
+      ans = m;
+      lo = m + 1;
+    } else hi = m - 1;
+  }
+  return ans;
+}
+
+// The same fields as stats(), as of index k, in constant time (smoothness on request).
+export function statsAt(P, k, withSmooth = false) {
+  if (k < 29) return null;
+  const c = P.c, price = c[k];
+  const sma = (n) => (k + 1 >= n ? (P.ps[k + 1] - P.ps[k + 1 - n]) / n : null);
+  const ret = (n) => (k >= n ? (price / c[k - n] - 1) * 100 : null);
+  const s50 = sma(50), s200 = sma(200);
+  return {
+    price,
+    change1d: ret(1),
+    ret1m: ret(21),
+    ret3m: ret(63),
+    ret6m: ret(126),
+    ret1y: ret(252),
+    sma50: s50,
+    sma200: s200,
+    vs50: s50 ? (price / s50 - 1) * 100 : null,
+    vs200: s200 ? (price / s200 - 1) * 100 : null,
+    rsi: P.rsi[k],
+    smooth: withSmooth ? smoothness(c.slice(Math.max(0, k - 251), k + 1)) : null,
+  };
+}
+
+const dayIso = (D) => new Date(D * 864e5).toISOString().slice(0, 10);
+const isoDay = (s) => Math.floor(Date.parse(`${s}T00:00:00Z`) / 864e5);
+
+// ---------- replay ----------
+// Runs every rule on each trading day from TRACK_START to the latest close,
+// as if it had been running live: Grok rebuys its list every GROK_HOLD_DAYS
+// trading days and holds in between; the RSI buyer keeps each position until
+// RSI recovers above RSI_EXIT or RSI_MAX_DAYS pass; the others follow their
+// rule each day. Paper returns use daily closes, target weights and no costs.
+export function replay(P, start = TRACK_START) {
+  const spyP = P[INDEX];
+  if (!spyP) return null;
+  const s0 = isoDay(start);
+  const cal = spyP.d.filter((D) => D >= s0);
+  if (!cal.length) return null;
+  const tickers = Object.keys(P);
+  const out = { days: cal.map(dayIso), nav: {}, spy: [], changes: {}, holdings: {}, prevHoldings: {}, rsiPos: [], grokSince: null };
+  const ids = STRATEGIES.map((s) => s.id);
+  for (const id of ids) {
+    out.nav[id] = [100];
+    out.changes[id] = [];
+  }
+  let grok = null, grokAt = -Infinity;
+  let rsiPos = []; // { t, at (calendar index), rsiIn }
+  let prev = null; // holdings per strategy on the previous day: { id: { list: [{ticker, weight}], cash, cashTicker } }
+  let prevK = null;
+  const spy0 = spyP.c[idxAt(spyP, cal[0])];
+  for (let i = 0; i < cal.length; i++) {
+    const D = cal[i];
+    const K = {};
+    for (const t of tickers) K[t] = idxAt(P[t], D);
+    const px = (t, ks) => (ks[t] >= 0 ? P[t].c[ks[t]] : null);
+    // Returns from yesterday's holdings.
+    if (prev) {
+      for (const id of ids) {
+        const h = prev[id];
+        let r = 0;
+        for (const x of h.list) {
+          const a = px(x.ticker, prevK), b = px(x.ticker, K);
+          if (a && b) r += (x.weight / 100) * (b / a - 1);
+        }
+        if (h.cash && h.cashTicker) {
+          const a = px(h.cashTicker, prevK), b = px(h.cashTicker, K);
+          if (a && b) r += (h.cash / 100) * (b / a - 1);
+        }
+        const nav = out.nav[id];
+        nav.push(nav[nav.length - 1] * (1 + r));
+      }
+    }
+    out.spy.push((px(INDEX, K) / spy0) * 100);
+    // Today's holdings.
+    const S = new Map();
+    for (const t of tickers) if (K[t] >= 0) S.set(t, statsAt(P[t], K[t]));
+    const now = {};
+    for (const st of STRATEGIES) {
+      if (st.id === 'grok') {
+        if (!grok || i - grokAt >= GROK_HOLD_DAYS) {
+          const SS = new Map(LARGE_CAPS.filter((t) => K[t] >= 0).map((t) => [t, statsAt(P[t], K[t], true)]));
+          grok = grokRule(SS).holdings.map((h) => ({ ticker: h.ticker, weight: h.weight }));
+          grokAt = i;
+        }
+        now.grok = { list: grok, cash: 0 };
+      } else if (st.id === 'rsi') {
+        rsiPos = rsiPos.filter((p) => {
+          const s = S.get(p.t);
+          return s && s.rsi != null && s.rsi <= RSI_EXIT && i - p.at < RSI_MAX_DAYS;
+        });
+        const hits = rsiRule(S).holdings.map((h) => h.ticker).filter((t) => !rsiPos.some((p) => p.t === t));
+        for (const t of hits) if (rsiPos.length < 5) rsiPos.push({ t, at: i, rsiIn: S.get(t).rsi });
+        now.rsi = { list: rsiPos.map((p) => ({ ticker: p.t, weight: 20 })), cash: 100 - rsiPos.length * 20, cashTicker: TBILLS };
+      } else {
+        const r = st.run(S);
+        now[st.id] = { list: r.holdings.map((h) => ({ ticker: h.ticker, weight: h.weight })), cash: r.cash || 0, cashTicker: r.cashTicker || null };
+      }
+      if (prev) {
+        const was = new Set(prev[st.id].list.map((x) => x.ticker)), is = new Set(now[st.id].list.map((x) => x.ticker));
+        const buys = [...is].filter((t) => !was.has(t)), sells = [...was].filter((t) => !is.has(t));
+        if (buys.length || sells.length) out.changes[st.id].push({ day: dayIso(D), buys, sells });
+      }
+    }
+    if (i === cal.length - 1) out.prevHoldings = prev || now;
+    prev = now;
+    prevK = K;
+  }
+  out.holdings = prev;
+  out.rsiPos = rsiPos.map((p) => ({ ...p, day: out.days[p.at], daysHeld: cal.length - 1 - p.at }));
+  out.grokSince = out.days[grokAt] || null;
+  out.grokNext = Math.max(0, GROK_HOLD_DAYS - (cal.length - 1 - grokAt));
+  return out;
+}
+
+// Since-start summary for one NAV series (starts at 100).
+export function trackStats(nav) {
+  if (!nav || !nav.length) return null;
+  let worstDay = 0;
+  for (let i = 1; i < nav.length; i++) worstDay = Math.min(worstDay, (nav[i] / nav[i - 1] - 1) * 100);
+  return { ret: r1(nav[nav.length - 1] - 100, 2), maxDD: r1(maxDrawdown(nav), 1), worstDay: r1(worstDay, 1), today: nav.length > 1 ? r1((nav[nav.length - 1] / nav[nav.length - 2] - 1) * 100, 2) : null };
 }
 
 // Open market insider purchases (Form 4 code P at a real price) in the last
@@ -286,15 +467,56 @@ export async function insiderBuys(env, tickers, days = INSIDER_WINDOW_DAYS) {
 
 const liveOf = (s, name) =>
   s ? { name: name || null, price: r1(s.price, 2), change1d: r1(s.change1d, 2), ret1m: r1(s.ret1m), ret3m: r1(s.ret3m), ret1y: r1(s.ret1y), rsi: r1(s.rsi, 0), vs200: r1(s.vs200) } : { name: name || null };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtD = (iso) => (iso ? `${MON[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}` : '');
 
-// Runs every rule on the closes and attaches live numbers and insider buys.
+// Runs every rule on the latest closes and the replay, and attaches live
+// numbers, today's changes and the track record since TRACK_START.
 export function runStrategies(blob) {
-  const S = new Map(Object.entries(blob).map(([t, v]) => [t, stats(v)]));
-  return STRATEGIES.map(({ run, ...st }) => {
-    const r = run(S);
-    const dec = (x) => ({ ...x, ...liveOf(S.get(x.ticker), (blob[x.ticker] || {}).name) });
-    return { ...st, status: r.status, regime: r.regime || null, cash: r.cash || 0, cashTicker: r.cashTicker || (st.id === 'rsi' ? TBILLS : null), holdings: r.holdings.map(dec), watch: (r.watch || []).map(dec) };
-  });
+  const P = {};
+  for (const [t, v] of Object.entries(blob)) if (v && v.c && v.c.length >= 30) P[t] = prep(v);
+  const S = new Map(Object.entries(P).map(([t, p]) => [t, statsAt(p, p.c.length - 1, true)]));
+  const R = replay(P);
+  const spyTrack = R ? trackStats(R.spy) : null;
+  return {
+    replay: R,
+    spyTrack,
+    strategies: STRATEGIES.map(({ run, ...st }) => {
+      const r = run(S);
+      const dec = (x) => ({ ...x, ...liveOf(S.get(x.ticker), (blob[x.ticker] || {}).name) });
+      let holdings = r.holdings, status = r.status, cash = r.cash || 0;
+      // Grok and the RSI buyer hold between signals, so today's book comes from the replay.
+      if (R && st.id === 'grok') {
+        holdings = R.holdings.grok.list.map((h) => {
+          const s = S.get(h.ticker);
+          return { ...h, why: s && s.smooth ? `Trend ${r1(s.smooth.annual, 0)}% a year, smoothness ${r1(s.smooth.r2 * 100, 0)}%` : '' };
+        });
+        status = `Bought ${fmtD(R.grokSince)} and held. Next rebuy in ${R.grokNext} trading day${R.grokNext === 1 ? '' : 's'}; today's top 10 would be the list below plus next in line.`;
+      }
+      if (R && st.id === 'rsi') {
+        holdings = R.rsiPos.map((p) => {
+          const s = S.get(p.t);
+          return { ticker: p.t, weight: 20, why: `Bought ${fmtD(p.day)} at RSI ${r1(p.rsiIn, 0)}, now ${s ? r1(s.rsi, 0) : 'n/a'}. Sells above ${RSI_EXIT} or after ${RSI_MAX_DAYS - p.daysHeld} more day${RSI_MAX_DAYS - p.daysHeld === 1 ? '' : 's'}` };
+        });
+        cash = 100 - holdings.length * 20;
+        status = holdings.length ? `${holdings.length} open position${holdings.length === 1 ? '' : 's'}. ${r.status}` : r.status;
+      }
+      const ch = R ? R.changes[st.id] : [];
+      const last = ch[ch.length - 1] || null;
+      const today = R && last && last.day === R.days[R.days.length - 1] ? last : null;
+      return {
+        ...st,
+        status,
+        regime: r.regime || null,
+        cash,
+        cashTicker: r.cashTicker || (st.id === 'rsi' ? TBILLS : null),
+        holdings: holdings.map(dec),
+        watch: (r.watch || []).filter((w) => !holdings.some((h) => h.ticker === w.ticker)).map(dec),
+        changes: { today, last, recent: ch.slice(-5).reverse(), count: ch.length },
+        track: R ? { ...trackStats(R.nav[st.id]), nav: R.nav[st.id].map((x) => r1(x, 2)) } : null,
+      };
+    }),
+  };
 }
 
 // Tickers held by two or more strategies today.
@@ -309,8 +531,8 @@ export function overlap(strategies) {
 }
 
 export async function buildAiPicks(env, opts = {}) {
-  const { blob, pending } = await loadCloses(env, UNIVERSE, opts.now, opts.fetcher);
-  const strategies = runStrategies(blob);
+  const { blob, pending, staleLeft } = await loadCloses(env, UNIVERSE, opts.now, opts.fetcher, opts.staleBefore || 0);
+  const { strategies, replay: R, spyTrack } = runStrategies(blob);
   const held = [...new Set(strategies.flatMap((s) => [...s.holdings, ...s.watch].map((h) => h.ticker)))];
   const insR = await settle(insiderBuys(env, held));
   const ins = (insR.ok && insR.value) || new Map();
@@ -321,11 +543,28 @@ export async function buildAiPicks(env, opts = {}) {
     horizons: HORIZONS,
     strategies,
     overlap: overlap(strategies),
-    market: spy ? { price: r1(spy.price, 2), vs200: r1(spy.vs200), sma200: r1(spy.sma200, 2), ret1m: r1(spy.ret1m), drawdown1y: r1(maxDrawdown(blob[INDEX].c)) } : null,
+    market: spy ? { price: r1(spy.price, 2), vs200: r1(spy.vs200), sma200: r1(spy.sma200, 2), ret1m: r1(spy.ret1m), drawdown1y: r1(maxDrawdown(blob[INDEX].c.slice(-252))) } : null,
+    track: R ? { start: R.days[0], end: R.days[R.days.length - 1], days: R.days, spy: R.spy.map((x) => r1(x, 2)), spyStats: spyTrack } : null,
     insiderDays: INSIDER_WINDOW_DAYS,
     universe: { stocks: LARGE_CAPS.length, funds: Object.keys(SECTOR_FUNDS).length, drugmakers: DRUGMAKERS.length },
     pending,
+    staleLeft,
     pricesAsOf: Object.values(blob).reduce((m, v) => Math.max(m, v.at || 0), 0) || null,
     updated: new Date(opts.now || Date.now()).toISOString(),
   };
+}
+
+// The daily after-close run (from the 10 minute cron, see cronJobsAt):
+// refetches every history taken before today's close, a batch per run, and
+// saves the rebuilt page so it is fresh without a visitor.
+export function closeCutoff(now = Date.now()) {
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), CLOSE_UTC_H, CLOSE_UTC_M);
+}
+export async function runAiPicksJob(env, opts = {}) {
+  const now = opts.now || Date.now();
+  const cutoff = closeCutoff(now);
+  const d = await buildAiPicks(env, { ...opts, now, staleBefore: now >= cutoff ? cutoff : 0 });
+  if (!d.pending) await env.CACHE.put(AIPICKS_KEY, JSON.stringify(d), { expirationTtl: RESULT_TTL_MS / 1000 }).catch(() => {});
+  return { pending: d.pending, staleLeft: d.staleLeft, end: d.track && d.track.end };
 }

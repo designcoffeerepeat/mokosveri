@@ -38,7 +38,63 @@ export function holdingsTable(s, budget) {
   return `<div class="tbl-wrap"><table class="tbl ap-tbl"><thead><tr><th>Buy</th><th>Weight</th><th>Price</th><th>Today</th><th class="hide-sm">1 month</th><th>Why the rule picks it</th><th class="hide-sm">Insider buys</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-export function strategyCard(s, budget) {
+const LINE = { chatgpt: '#10a37f', claude: '#d97757', gemini: '#4285f4', grok: 'var(--ink)', rsi: '#a855f7', spy: 'var(--muted)' };
+
+// "What changed" line: today's buys and sells, else the most recent change.
+export function changesHtml(s) {
+  const c = s.changes;
+  if (!c) return '';
+  const fmt = (x) => [x.buys.length ? `bought ${x.buys.map(esc).join(', ')}` : '', x.sells.length ? `sold ${x.sells.map(esc).join(', ')}` : ''].filter(Boolean).join(', ');
+  if (c.today) return `<p class="ap-chg on"><b>Changed today:</b> ${fmt(c.today)}.</p>`;
+  if (c.last) return `<p class="ap-chg"><b>No changes today.</b> <span class="muted">Last change ${esc(fmtDay(c.last.day))}: ${fmt(c.last)}.</span></p>`;
+  return '<p class="ap-chg"><b>No changes since the start.</b></p>';
+}
+
+export function trackHtml(s, spy) {
+  const t = s.track;
+  if (!t) return '';
+  const vs = spy && spy.ret != null ? t.ret - spy.ret : null;
+  return `<dl class="ap-track">
+    <div><dt>Since start</dt><dd>${pct(t.ret)}</dd></div>
+    <div><dt>vs S&amp;P 500</dt><dd>${vs == null ? 'n/a' : `<span class="${tone(vs)}">${vs > 0 ? '+' : ''}${vs.toFixed(1)} pts</span>`}</dd></div>
+    <div><dt>Today</dt><dd>${pct(t.today, 2)}</dd></div>
+    <div><dt>Worst drop</dt><dd>${pct(t.maxDD)}</dd></div>
+  </dl>`;
+}
+
+// Growth of $100 for every strategy and the S&P 500 since the start.
+export function navChart(d) {
+  const tr = d.track;
+  if (!tr || !tr.days || tr.days.length < 2) return '';
+  const series = [...d.strategies.map((s) => ({ id: s.id, label: s.model, v: (s.track && s.track.nav) || [] })), { id: 'spy', label: 'S&P 500', v: tr.spy }];
+  const all = series.flatMap((x) => x.v).filter((x) => x != null);
+  const min = Math.min(...all), max = Math.max(...all), rng = max - min || 1;
+  const W = 640, H = 220, n = tr.days.length;
+  const x = (i) => ((i / (n - 1)) * W).toFixed(1);
+  const y = (v) => (H - 6 - ((v - min) / rng) * (H - 12)).toFixed(1);
+  const base = `<line class="ap-base" x1="0" x2="${W}" y1="${y(100)}" y2="${y(100)}"/>`;
+  const lines = series.map((s) => `<polyline class="ap-l ap-l-${s.id}" style="stroke:${LINE[s.id]}" points="${s.v.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"><title>${esc(s.label)}</title></polyline>`).join('');
+  return `<svg class="ap-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Growth of $100 since ${esc(fmtDay(tr.start))}">${base}${lines}</svg>
+    <div class="ap-axis small muted"><span>${esc(fmtDay(tr.start))}</span><span>${esc(fmtDay(tr.end))}</span></div>`;
+}
+
+export function scoreboardHtml(d) {
+  const tr = d.track;
+  if (!tr) return '';
+  const rows = d.strategies.filter((s) => s.track).sort((a, b) => b.track.ret - a.track.ret);
+  const spy = tr.spyStats || {};
+  const row = (id, label, t, extra = '') => `<tr${extra}><td><span class="ap-key" style="background:${LINE[id]}"></span>${esc(label)}</td><td class="mono">${pct(t.ret)}</td><td class="mono">${pct(t.today, 2)}</td><td class="mono">${pct(t.maxDD)}</td><td class="mono hide-sm">${pct(t.worstDay)}</td></tr>`;
+  return `<section class="ap-sec" id="ap-track"><h2 class="section">Track record <small class="muted">since ${esc(fmtDay(tr.start))}, updated after each close</small></h2>
+    <div class="card ap-board">
+      ${navChart(d)}
+      <div class="tbl-wrap"><table class="tbl ap-tbl"><thead><tr><th>Strategy</th><th>Since start</th><th>Today</th><th>Worst drop</th><th class="hide-sm">Worst day</th></tr></thead><tbody>
+        ${rows.map((s) => row(s.id, s.model, s.track)).join('')}${row('spy', 'S&P 500 (SPY)', spy, ' class="ap-bench"')}
+      </tbody></table></div>
+      <p class="small muted">Paper returns of each rule replayed day by day on closing prices from the experiment's start, as this page runs it, without trading costs. They are not the Reddit agents' own results.</p>
+    </div></section>`;
+}
+
+export function strategyCard(s, budget, spy) {
   const watch = s.watch && s.watch.length ? `<div class="ap-watch"><span class="muted small">${s.id === 'gemini' ? 'Sold or next in line' : 'Next in line'}:</span> ${s.watch.map((w) => `<a class="chip" href="#/t/${encodeURIComponent(w.ticker)}" title="${esc(w.why)}">${esc(w.ticker)} ${pct(w.change1d)}</a>`).join(' ')}</div>` : '';
   return `<article class="card ap-strat" id="ap-s-${esc(s.id)}">
     <header class="ap-sh">
@@ -48,6 +104,8 @@ export function strategyCard(s, budget) {
     </header>
     <ol class="ap-rules">${s.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
     <p class="ap-status${s.regime === 'index' ? ' warn' : ''}"><b>Today:</b> ${esc(s.status)}</p>
+    ${changesHtml(s)}
+    ${trackHtml(s, spy)}
     ${holdingsTable(s, budget)}
     ${watch}
     <p class="ap-result small"><b>In the experiment:</b> ${esc(s.result)}</p>
@@ -63,29 +121,30 @@ export function aiPicksHtml(d) {
   const ov = d.overlap && d.overlap.length
     ? `<section class="ap-sec"><h2 class="section">Picked by more than one rule today</h2><div class="ap-agree">${d.overlap.map((o) => `<a class="card ap-agree-i" href="#/t/${encodeURIComponent(o.ticker)}"><b class="mono">${esc(o.ticker)}</b><span class="muted small">${esc(o.by.join(', '))}</span></a>`).join('')}</div></section>`
     : '';
-  const jump = `<nav class="rd-filter ap-jump">${d.horizons.map((h) => `<a class="chip" href="#ap-${h.id}" data-ap-jump="ap-${h.id}">${esc(h.label)}</a>`).join('')}</nav>`;
+  const jump = `<nav class="rd-filter ap-jump">${d.track ? '<a class="chip" href="#ap-track" data-ap-jump="ap-track">Track record</a>' : ''}${d.horizons.map((h) => `<a class="chip" href="#ap-${h.id}" data-ap-jump="ap-${h.id}">${esc(h.label)}</a>`).join('')}</nav>`;
   const groups = d.horizons
     .map((h) => {
       const list = d.strategies.filter((s) => s.horizon === h.id);
       return `<section class="ap-sec" id="ap-${h.id}">
       <h2 class="section">${esc(h.label)} <small class="muted">${esc(h.span)}</small></h2>
       <p class="ap-note">${esc(h.note)}</p>
-      ${list.map((s) => strategyCard(s, budget)).join('')}
+      ${list.map((s) => strategyCard(s, budget, d.track && d.track.spyStats)).join('')}
     </section>`;
     })
     .join('');
   const pend = d.pending ? `<div class="notice">Still loading ${d.pending} price histor${d.pending === 1 ? 'y' : 'ies'}; picks may change in a moment.</div>` : '';
-  return `${jump}${mkt}${pend}${ov}${groups}`;
+  return `${jump}${mkt}${pend}${scoreboardHtml(d)}${ov}${groups}`;
 }
 
 const METHOD = (d) => `<section class="card lw-method ap-method">
   <h2>How this page works</h2>
   <ul>
-    <li>The rules come from the Reddit post above, where each AI was asked for fixed rules to beat the S&amp;P 500 by year end starting with $100,000, and each rule traded on its own. The post shows the actual holdings only in images, so these are the stocks and funds each rule picks <b>today</b>, computed from live prices. They are not the post's own positions.</li>
+    <li>The rules come from a Reddit experiment (r/TheRaceTo10Million) where each AI was asked for fixed rules to beat the S&amp;P 500 by year end starting with $100,000, and each rule traded on its own. The post shows the actual holdings only in images, so these are the stocks and funds each rule picks <b>today</b>, computed from live prices. They are not the post's own positions.</li>
     <li>Where the post leaves a detail open (which 25 stocks Claude holds, how many drugmakers Gemini keeps, the RSI buyer's settings), this page uses the plain reading noted in each rule.</li>
     <li>"S&amp;P 500 stocks" here means ${d ? d.universe.stocks : 56} of its largest companies; a full 500-name scan does not fit the site's free hosting. Sector rotation uses the ${d ? d.universe.funds : 11} SPDR sector funds and the drugmaker rule ${d ? d.universe.drugmakers : 10} large US drugmakers.</li>
     <li>Insider buys count only SEC Form 4 code P open market purchases at a real price in the last ${d ? d.insiderDays : 90} days. Grants, option exercises and $0 transactions are left out, and 10b5-1 plan buys are flagged.</li>
-    <li>Prices are daily closes, refreshed every few hours.</li>
+    <li>The page rebuilds itself every trading day after the 4 PM New York close, and again during the day when someone visits (prices at most a few hours old).</li>
+    <li>The track record replays each rule day by day from the experiment's start: Grok rebuys every 21 trading days, the RSI buyer holds each position until RSI tops 55 or 10 days pass, and the others follow their rule each day. "Changed today" compares today's holdings with the last trading day's.</li>
   </ul>
   <p class="small"><b>Not financial advice.</b> These are an internet experiment's rules, not recommendations. Every one of them lost money at some point in a single month, and Grok's fell 30%.</p>
 </section>`;

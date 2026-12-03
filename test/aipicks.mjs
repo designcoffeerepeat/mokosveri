@@ -2,7 +2,9 @@
 // price loading, the insider query (Form 4 code P only) and the page HTML.
 // Run: node test/aipicks.mjs
 import assert from 'node:assert/strict';
+import { rsi } from '../src/analysis/technicals.js';
 import {
+  rsiSeries, prep, statsAt, replay, trackStats, closeCutoff, runAiPicksJob, AIPICKS_KEY, TRACK_START,
   smoothness, maxDrawdown, stats, grokRule, rsiRule, chatgptRule, geminiRule, claudeRule, runStrategies, overlap, loadCloses, insiderBuys, buildAiPicks,
   UNIVERSE, LARGE_CAPS, DRUGMAKERS, SECTOR_FUNDS, FETCH_PER_REQUEST, CLOSES_KEY,
 } from '../src/aipicks.js';
@@ -108,7 +110,8 @@ const mk = (spec) => new Map(Object.entries(spec).map(([t, c]) => [t, stats({ c 
   const kv = new Map();
   const env = { CACHE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) } };
   let calls = 0;
-  const fetcher = async (t) => ((calls += 1), { meta: { name: `${t} Inc` }, bars: series(260, 0.001, 0.01, t.length + 1).map((c) => ({ c })) });
+  const END = Date.parse('2026-12-02T21:00:00Z') / 1000;
+  const fetcher = async (t) => ((calls += 1), { meta: { name: `${t} Inc` }, bars: series(500, 0.001, 0.01, t.length + 1).map((c, i, a) => ({ c, t: END - (a.length - 1 - i) * 86400 })) });
   const a = await loadCloses(env, UNIVERSE, 1e12, fetcher);
   assert.equal(calls, FETCH_PER_REQUEST);
   assert.equal(a.pending, UNIVERSE.length - FETCH_PER_REQUEST);
@@ -133,6 +136,20 @@ const mk = (spec) => new Map(Object.entries(spec).map(([t, c]) => [t, stats({ c 
   const html = aiPicksHtml(d);
   for (const label of ['Near term', 'Medium term', 'Long term', 'Grok', 'ChatGPT', 'Gemini', 'Claude', 'RSI buyer', 'In the experiment']) assert.ok(html.includes(label), label);
   assert.ok(html.includes('$10,000') || html.includes('$4,000'), 'dollar amounts of the $100k');
+  assert.ok(d.track && d.track.start >= TRACK_START && d.track.end === '2026-12-02', 'track record from the start to the last close');
+  assert.equal(d.track.days.length, d.strategies[0].track.nav.length);
+  assert.ok(html.includes('Track record') && html.includes('Since start') && /Changed today|No changes today|No changes since/.test(html));
+
+  // The after-close job refetches anything fetched before today's close and saves the page.
+  calls = 0;
+  const afterClose = Date.parse('2026-12-03T21:40:00Z');
+  const j = await runAiPicksJob(env, { now: afterClose, fetcher });
+  assert.equal(calls, FETCH_PER_REQUEST);
+  assert.equal(j.staleLeft, UNIVERSE.length - FETCH_PER_REQUEST);
+  assert.ok(kv.has(AIPICKS_KEY), 'page saved for visitors');
+  left = j.staleLeft;
+  while (left) left = (await runAiPicksJob(env, { now: afterClose + 60e3, fetcher })).staleLeft;
+  assert.equal(closeCutoff(afterClose), Date.parse('2026-12-03T21:10:00Z'));
 }
 
 // Overlap and insider cell.
@@ -141,5 +158,48 @@ assert.match(insiderCell({ buys: 2, buyers: 1, value: 250000, plan10b5: true, la
 assert.match(insiderCell(null), /None/);
 // Escapes text.
 assert.doesNotMatch(strategyCard({ id: 'x', model: '<i>', name: 'n', hold: 'h', rules: ['<script>'], status: 's', result: 'r', holdings: [], watch: [], cash: 0 }, 100000), /<script>|<i>/);
-assert.equal(runStrategies({}).length, 5, 'runs with no data');
+assert.equal(runStrategies({}).strategies.length, 5, 'runs with no data');
+
+// Fast indicators match the plain ones.
+{
+  const c = series(300, 0.001, 0.03, 17);
+  const rs = rsiSeries(c);
+  for (const k of [14, 50, 299]) assert.ok(Math.abs(rs[k] - rsi(c.slice(0, k + 1))) < 1e-9, `rsi at ${k}`);
+  const P = prep({ c });
+  const a = statsAt(P, 299, true), b = stats({ c });
+  for (const f of ['price', 'ret1m', 'ret6m', 'sma50', 'sma200', 'vs200']) assert.ok(Math.abs(a[f] - b[f]) < 1e-9, f);
+  assert.ok(Math.abs(a.smooth.score - b.smooth.score) < 1e-9);
+}
+
+// Replay: Grok holds its list for 21 trading days, NAV follows the holdings,
+// changes are logged, and the RSI buyer exits on time.
+{
+  const D0 = Math.floor(Date.parse(TRACK_START) / 864e5) - 300;
+  const blob = {};
+  const mkS = (drift, seed) => {
+    const c = series(360, drift, 0.01, seed);
+    return { c, d: c.map((_, i) => D0 + i) };
+  };
+  blob.SPY = mkS(0.0008, 1);
+  LARGE_CAPS.forEach((t, i) => (blob[t] = mkS(i % 3 ? 0.001 : -0.0005, i + 50)));
+  Object.keys(SECTOR_FUNDS).forEach((t, i) => (blob[t] = mkS(0.0005 + i * 0.0001, i + 90)));
+  DRUGMAKERS.forEach((t, i) => (blob[t] = mkS(0.0007, i + 120)));
+  blob.SGOV = mkS(0.0002, 3);
+  const P = Object.fromEntries(Object.entries(blob).map(([t, v]) => [t, prep(v)]));
+  const R = replay(P);
+  assert.equal(R.days[0], TRACK_START);
+  assert.equal(R.days.length, 360 - 300);
+  for (const id of ['grok', 'rsi', 'chatgpt', 'gemini', 'claude']) assert.equal(R.nav[id].length, R.days.length);
+  const grokDays = new Set(R.changes.grok.map((c) => R.days.indexOf(c.day)));
+  for (const i of grokDays) assert.equal(i % 21, 0, 'Grok only trades on rebuy days');
+  assert.equal(R.grokNext, 21 - ((R.days.length - 1) % 21));
+  for (const p of R.rsiPos) assert.ok(p.daysHeld < 10);
+  // NAV check for one day by hand (ChatGPT holds funds equal weight plus cash).
+  const t = trackStats([100, 110, 99]);
+  assert.equal(t.ret, -1);
+  assert.equal(t.maxDD, -10);
+  assert.equal(t.worstDay, -10);
+  // SPY line starts at 100.
+  assert.equal(R.spy[0], 100);
+}
 console.log('aipicks: ok');
