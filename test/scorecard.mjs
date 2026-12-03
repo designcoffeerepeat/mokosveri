@@ -4,7 +4,7 @@
 // Run: node test/scorecard.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, bucketValidation, BOARD_EVERY_MS, BOARD_KEY, RUN_KEY } from '../src/congressboard.js';
+import { copyScore, priceOn, priceTicker, fromCapitolTrades, seriesFrom, runCongressBoard, readBoard, writeCap, bucketValidation, BOARD_EVERY_MS, BOARD_KEY, RUN_KEY } from '../src/congressboard.js';
 import { filterMembers, sortMembers, tableHtml, freshState, coverageNote, pctFmt, verdict, checkHtml } from '../public/scorecard.js';
 
 for (const f of ['src/congressboard.js', 'public/scorecard.js', 'migrations/0006_congress_scorecard.sql', 'public/trades.css']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes('—'), `${f} has no em dash`);
@@ -215,6 +215,15 @@ if (!sqlite) {
   const r4b = await runCongressBoard(env);
   assert.equal(r4b.prices.nodata, 0, 'not retried right away');
   assert.equal((await readBoard(env)).members.find((m) => m.member === 'Sam Smart').y3.buys, 6, 'unpriced buy left out');
+
+  // Past the daily write cap it neither fetches nor prices until the next UTC day.
+  const today = new Date().toISOString().slice(0, 10);
+  db.prepare('INSERT OR REPLACE INTO kvstate (k, v) VALUES (?, ?)').run(`writes:${today}:job:cboard`, String(writeCap(env)));
+  db.prepare("UPDATE congress_tx SET priced = 0 WHERE ticker = 'AAA'").run();
+  const pagesBefore = ctPages;
+  const r5 = await runCongressBoard(env);
+  assert.equal(r5.skipped, 'daily write cap', 'stops for the day once its D1 write share is used');
+  assert.equal(ctPages, pagesBefore, 'no Capitol Trades fetches past the cap');
 }
 
 console.log('scorecard: all tests passed');

@@ -15,6 +15,7 @@
 // few pages per run, and Yahoo daily closes. Everything is kept in D1
 // (migration 0006) so each run stays inside the Workers Free subrequest budget.
 import { getJSON, BROWSER_UA, cached, daysAgo, yahooSymbol, settle } from './util.js';
+import { writesToday } from './d1meter.js';
 
 export const BOARD_KEY = 'cboard:v1';
 export const YEARS = 3;
@@ -32,6 +33,24 @@ export const BOARD_EVERY_MS = 12 * 3600e3;
 export const RUN_EVERY_MS = 12 * 3600e3;
 export const RUN_KEY = 'cboard:ran';
 const BOARD_TTL_MS = 7 * 864e5;
+// The backfill and pricing write about 3,000 D1 rows per hourly run (every
+// new trade also writes its three index entries). Left alone that was half of
+// D1's free 100,000 daily writes, which paused every other background job by
+// mid afternoon. Past this many writes in a UTC day the scorecard stops
+// fetching and pricing until midnight UTC; the backfill just takes more days.
+export const DEFAULT_WRITE_CAP = 15_000;
+export const writeCap = (env) => {
+  const n = parseInt((env && env.CBOARD_WRITE_CAP) || '', 10);
+  return n > 0 ? n : DEFAULT_WRITE_CAP;
+};
+async function overWriteCap(env) {
+  try {
+    const w = await writesToday(env);
+    return (w.by['job:cboard'] || 0) >= writeCap(env);
+  } catch {
+    return false;
+  }
+}
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 const CT_H = { ...H, Origin: 'https://www.capitoltrades.com', Referer: 'https://www.capitoltrades.com/' };
 
@@ -486,9 +505,11 @@ export async function runCongressBoard(env) {
   const now = Date.now();
   const ran = await kvGet(env, RUN_KEY, 0);
   if (now - ran < RUN_EVERY_MS && !(await catchingUp(env, now))) return { skipped: 'caught up', lastRun: new Date(ran).toISOString() };
+  const capped = await overWriteCap(env);
+  if (capped && now - ran < RUN_EVERY_MS) return { skipped: 'daily write cap', cap: writeCap(env) };
   await kvSet(env, RUN_KEY, now).run();
-  const sync = await settle(syncTrades(env));
-  const px = await settle(priceTrades(env, parseInt(env.CBOARD_TICKERS || '20', 10)));
+  const sync = capped ? { ok: true, value: 'skipped (daily write cap)' } : await settle(syncTrades(env));
+  const px = capped ? { ok: true, value: 'skipped (daily write cap)' } : await settle(priceTrades(env, parseInt(env.CBOARD_TICKERS || '20', 10)));
   const prev = await env.DB.prepare('SELECT exp FROM cache WHERE k = ?').bind(BOARD_KEY).first();
   const builtAt = prev ? Number(prev.exp) - BOARD_TTL_MS : 0;
   const sum = { sync: sync.ok ? sync.value : sync.error, prices: px.ok ? px.value : px.error };

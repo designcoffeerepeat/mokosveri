@@ -553,6 +553,42 @@ async function handleApi(request, env, ctx, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+// Shared, slow changing GET routes the browser may keep for a while, so moving
+// between pages and back does not call the Worker again. Each is already kept
+// server side for at least this long. Per user routes (watchlists, pins,
+// account) and answers that say they are still building are never cached.
+export const BROWSER_CACHE = [
+  [/^\/api\/(breakout|radar)\/track$/, 1800],
+  [/^\/api\/winners$/, 900],
+  [/^\/api\/(breakout|radar|marketnews|sentiment)$/, 300],
+  [/^\/api\/aipicks$/, 600],
+  [/^\/api\/congress\/board$/, 1800],
+  [/^\/api\/(trades|insiders|congress)$/, 600],
+  [/^\/api\/dividends(\/funds)?$/, 1800],
+  [/^\/api\/dividends\/calc\/[^/]+$/, 3600],
+  [/^\/api\/(events|earnings\/month|earnings\/day)$/, 900],
+  [/^\/api\/cryptolong\/[^/]+$/, 3600],
+  [/^\/api\/search$/, 3600],
+];
+export function browserMaxAge(path, body = null) {
+  if (body && (body.pending || body.error)) return 0;
+  const hit = BROWSER_CACHE.find(([re]) => re.test(path));
+  return hit ? hit[1] : 0;
+}
+async function withBrowserCache(request, path, res) {
+  if (request.method !== 'GET' || res.status !== 200 || res.headers.get('cache-control') !== 'no-store') return res;
+  if (!browserMaxAge(path)) return res;
+  const text = await res.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {}
+  const age = browserMaxAge(path, body && typeof body === 'object' && !Array.isArray(body) ? body : null);
+  const headers = new Headers(res.headers);
+  if (age) headers.set('cache-control', `private, max-age=${age}`);
+  return new Response(text, { status: res.status, headers });
+}
+
 // D1's free plan stops every read for the rest of the UTC day once the account
 // passes 5 million rows read. Say so plainly instead of a generic error.
 export const D1_LIMIT_RE = /exceeded D1's free tier daily|D1_ERROR.*daily row (read|write) limit|rows? written.*limit/i;
@@ -582,7 +618,8 @@ export default {
         await flushMeter(menv);
       };
       try {
-        return await handleApi(request, menv, mctx, url);
+        const path = url.pathname.replace(/\/+$/, '');
+        return await withBrowserCache(request, path, await handleApi(request, menv, mctx, url));
       } catch (e) {
         const msg = String(e && e.message ? e.message : e);
         if (D1_LIMIT_RE.test(msg)) return json({ error: D1_LIMIT_MSG, detail: msg }, 503);

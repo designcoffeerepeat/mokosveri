@@ -2,6 +2,7 @@
 // (ticker, price, today's change), with live prices for the open sections.
 // Open sections and each list's sort are remembered in this browser.
 import { esc, req, getMe, me } from './session.js';
+import { quiet } from './idle.js';
 
 const OPEN_KEY = 'homeListsOpen';
 const SORT_KEY = 'homeListsSort';
@@ -63,25 +64,28 @@ export function defaultHtml(d, signedIn = false) {
 
 function mountDefault(el, signedIn) {
   let timer = null;
+  let fastTries = 0;
   const placeholder = { groups: [{ id: 'markets', name: 'Markets', items: [] }, { id: 'news', name: 'In the news', items: [] }] };
   el.innerHTML = defaultHtml(placeholder, signedIn);
   async function refresh() {
     clearTimeout(timer);
     if (!el.isConnected) return;
     let d = null;
-    if (document.visibilityState !== 'hidden') {
+    if (!quiet()) {
       d = await req('GET', '/api/homedefault').catch(() => null);
       if (d && el.isConnected) el.innerHTML = defaultHtml(d, signedIn);
     }
-    // Poll sooner while the news picks are still building.
-    const empty = d && d.groups.some((g) => !g.items.length);
+    // Poll sooner while the news picks are still building, a few times at most
+    // (a quiet news day can leave a group empty for hours).
+    const empty = d && d.groups.some((g) => !g.items.length) && fastTries++ < 3;
     if (el.isConnected) timer = setTimeout(refresh, (empty ? 20 : (d && d.refreshSec) || 60) * 1000);
   }
   const onVisible = () => {
-    if (!el.isConnected) return document.removeEventListener('visibilitychange', onVisible);
+    if (!el.isConnected) return document.removeEventListener('visibilitychange', onVisible), window.removeEventListener('mk-active', onVisible);
     if (document.visibilityState === 'visible') refresh();
   };
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('mk-active', onVisible);
   refresh();
 }
 
@@ -173,7 +177,7 @@ async function mountLists(el) {
     clearTimeout(timer);
     if (!el.isConnected) return;
     const openLists = lists.filter((l) => el.querySelector(`.side-item[data-id="${l.id}"]`).open && l.tickers.length);
-    if (document.visibilityState !== 'hidden' && openLists.length) {
+    if (!quiet() && openLists.length) {
       const results = await Promise.all(openLists.map((l) => req('GET', `/api/watchlist/live?list=${l.id}`).catch(() => null)));
       results.forEach((d, i) => {
         if (!d) return;
@@ -217,9 +221,10 @@ async function mountLists(el) {
   });
 
   const onVisible = () => {
-    if (!el.isConnected) return document.removeEventListener('visibilitychange', onVisible);
+    if (!el.isConnected) return document.removeEventListener('visibilitychange', onVisible), window.removeEventListener('mk-active', onVisible);
     if (document.visibilityState === 'visible') refresh();
   };
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('mk-active', onVisible);
   refresh();
 }

@@ -147,9 +147,11 @@ export async function liveQuotes(env, tickers) {
 // How often clients should poll, from the market state of what they hold.
 export function refreshSeconds(quotes) {
   const states = [...quotes.values()].map((q) => q.marketState);
-  if (states.includes('REGULAR')) return 15;
-  if (states.some((s) => s === 'PRE' || s === 'POST' || s === 'PREPRE' || s === 'POSTPOST')) return 30;
-  return 120;
+  // Every poll is a Worker request, so these set most of the site's daily
+  // request count: 30 seconds in the session, 60 around it, 5 minutes closed.
+  if (states.includes('REGULAR')) return 30;
+  if (states.some((s) => s === 'PRE' || s === 'POST' || s === 'PREPRE' || s === 'POSTPOST')) return 60;
+  return 300;
 }
 
 export function marketLabel(quotes) {
