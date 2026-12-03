@@ -63,3 +63,24 @@ assert.ok(swapped.lo === 150 && swapped.hi === 300, 'low and high typed backward
 const lowOnly = priceBounds(100, 0.3, 0.25, 0, '250', '');
 assert.ok(lowOnly.hi > 250, 'low above the price still gets a window');
 console.log('price bounds tests passed');
+
+// Covered calls: 1000 shares, sell 2 calls
+import { coveredCall } from '../public/options.js';
+const cc = coveredCall({ price: 200, shares: 1000, contracts: 2, strike: 210, premium: 3.5, days: 30, basis: 150, iv: 0.25 });
+assert.equal(cc.n, 2);
+assert.equal(cc.covered, 200);
+assert.equal(cc.uncovered, 800);
+assert.equal(cc.upfront, 700);
+assert.equal(cc.proceeds, 42000);
+assert.equal(cc.totalIfCalled, 42700);
+assert.equal(cc.effectiveSale, 213.5);
+assert.equal(cc.breakeven, 196.5);
+assert.equal(cc.gainIfCalledVsNow, 2700);
+assert.equal(cc.gainVsBasis, 12700);
+assert.ok(Math.abs(cc.staticRet - 0.0175) < 1e-9);
+assert.ok(Math.abs(cc.staticAnn - 0.0175 * 365 / 30) < 1e-9);
+assert.ok(cc.chanceCalled > 0.1 && cc.chanceCalled < 0.4, 'out of the money call: modest chance');
+// Contracts are capped at shares / 100
+assert.equal(coveredCall({ price: 50, shares: 250, contracts: 9, strike: 55, premium: 1, days: 30 }).n, 2);
+assert.equal(coveredCall({ price: 50, shares: 80, contracts: 1, strike: 55, premium: 1, days: 30 }).n, 0);
+console.log('covered call tests passed');
