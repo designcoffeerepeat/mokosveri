@@ -89,6 +89,8 @@ const S = {
   dateIdx: 0,
   loading: false,
   error: '',
+  // Covered call section: shares owned, contracts to sell, strike, premium ('' = from the chain), cost basis
+  cc: { shares: 1000, contracts: 1, strike: null, premium: '', basis: '' },
 };
 
 let root = null;
@@ -290,6 +292,187 @@ function priceRows(sigma) {
   return { rows: rows.sort((a, b) => b - a), step, pct, lo, hi, custom };
 }
 
+// ---------- covered calls ----------
+// Selling calls against shares you own. Contracts are capped at shares / 100.
+// premium is per share; chanceCalled uses a lognormal model with the call's IV.
+export function coveredCall({ price, shares, contracts, strike, premium, days, basis = null, iv = null, rate = 0.04, divYield = 0 }) {
+  shares = Math.max(0, Math.floor(+shares || 0));
+  const maxN = Math.floor(shares / 100);
+  const n = Math.max(0, Math.min(maxN, Math.floor(+contracts || 0)));
+  const covered = n * 100;
+  const prem = Math.max(0, +premium || 0);
+  const upfront = prem * covered;
+  const proceeds = strike * covered;
+  const totalIfCalled = proceeds + upfront;
+  const effectiveSale = strike + prem;
+  const T = Math.max(days, 0.5) / 365;
+  const staticRet = price > 0 ? prem / price : null;
+  const calledRet = price > 0 ? (strike + prem - price) / price : null;
+  let chanceCalled = null;
+  if (iv > 0 && price > 0 && strike > 0) {
+    const sd = iv * Math.sqrt(T);
+    chanceCalled = ncdf((Math.log(price / strike) + (rate - divYield - (iv * iv) / 2) * T) / sd);
+  }
+  const b = basis != null && basis !== '' && +basis > 0 ? +basis : null;
+  return {
+    maxN,
+    n,
+    covered,
+    uncovered: shares - covered,
+    premium: prem,
+    upfront,
+    proceeds,
+    totalIfCalled,
+    effectiveSale,
+    vsPrice: effectiveSale - price, // per share, vs selling today
+    marketValueNow: covered * price,
+    gainIfCalledVsNow: (strike + prem - price) * covered,
+    upsideCapPct: price > 0 ? (strike - price) / price : null,
+    breakeven: price - prem,
+    cushionPct: price > 0 ? prem / price : null,
+    staticRet,
+    staticAnn: staticRet != null ? staticRet * (365 / Math.max(days, 1)) : null,
+    calledRet,
+    calledAnn: calledRet != null ? calledRet * (365 / Math.max(days, 1)) : null,
+    chanceCalled,
+    gainVsBasis: b != null ? (strike - b) * covered + upfront : null,
+    basis: b,
+  };
+}
+
+// What you can actually sell for right now: the bid. Falls back to mid, last, then a model price.
+function ccPremium(strike) {
+  const q = quoteFor('C', strike);
+  if (q && q.bid > 0) return { v: q.bid, src: 'bid' };
+  if (q && q.ask > 0 && q.bid != null) return { v: +((q.bid + q.ask) / 2).toFixed(2), src: 'mid' };
+  if (q && q.last > 0) return { v: q.last, src: 'last trade' };
+  if (!S.price || !S.expiry) return { v: 0, src: 'none' };
+  const T = yearsTo(Date.now(), S.expiry);
+  return { v: +bs('C', S.price, strike, T, S.rate / 100, S.divYield, (q && q.iv) || S.defaultIv / 100).toFixed(2), src: 'estimate' };
+}
+
+function ccStrikes() {
+  const calls = S.chain && S.chain.calls.length >= 3 ? S.chain.calls.map((c) => c.strike) : strikeList();
+  return [...new Set(calls)].sort((a, b) => a - b);
+}
+
+// Default: the first strike about 5% above the price, a common covered call choice.
+function ccDefaultStrike() {
+  const ks = ccStrikes();
+  return ks.find((k) => k >= S.price * 1.05) || ks.find((k) => k > S.price) || ks[ks.length - 1];
+}
+
+function ccSnapStrike() {
+  const ks = ccStrikes();
+  if (!ks.length) return;
+  if (S.cc.strike == null) S.cc.strike = ccDefaultStrike();
+  else if (!ks.includes(S.cc.strike)) S.cc.strike = ks.reduce((b, k) => (Math.abs(k - S.cc.strike) < Math.abs(b - S.cc.strike) ? k : b), ks[0]);
+}
+
+function ccIv(strike) {
+  const q = quoteFor('C', strike);
+  return (q && q.iv > 0.01 && q.iv) || S.defaultIv / 100;
+}
+
+function ccCalc(strike, premium) {
+  const days = Math.max(0, (S.expiry - Date.now()) / DAY);
+  return coveredCall({
+    price: S.price,
+    shares: S.cc.shares,
+    contracts: S.cc.contracts,
+    strike,
+    premium,
+    days,
+    basis: S.cc.basis,
+    iv: ccIv(strike),
+    rate: S.rate / 100,
+    divYield: S.divYield,
+  });
+}
+
+const pct = (v, d = 1) => (v == null || !isFinite(v) ? 'n/a' : `${(v * 100).toFixed(d)}%`);
+const signedPct = (v, d = 1) => (v == null || !isFinite(v) ? 'n/a' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+
+function ccCardHtml() {
+  if (!S.price || !S.expiry) return '';
+  ccSnapStrike();
+  const ks = ccStrikes();
+  const auto = ccPremium(S.cc.strike);
+  const prem = S.cc.premium !== '' && +S.cc.premium >= 0 ? +S.cc.premium : auto.v;
+  const r = ccCalc(S.cc.strike, prem);
+  const days = Math.max(0, Math.ceil((S.expiry - Date.now()) / DAY));
+  const expTxt = dateLabel(S.expiry, { month: 'short', day: 'numeric', year: 'numeric' });
+  const stat = (k, v, cls = '', hint = '') => `<div class="ox-stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div>${hint ? `<div class="h">${hint}</div>` : ''}</div>`;
+  const tooFew = r.maxN < 1;
+  const contractOpts = Array.from({ length: Math.max(1, r.maxN) }, (_, i) => i + 1)
+    .map((i) => `<option value="${i}" ${i === r.n ? 'selected' : ''}>${i} (${(i * 100).toLocaleString('en-US')} sh)</option>`)
+    .join('');
+  const strikeOpts = ks
+    .map((k) => `<option value="${k}" ${k === S.cc.strike ? 'selected' : ''}>${fmt(k, k % 1 ? 2 : 0)}${k <= S.price ? ' (in the money)' : ''}</option>`)
+    .join('');
+
+  // Compare nearby strikes at or above the price
+  const above = ks.filter((k) => k >= S.price * 0.97);
+  const cmp = above.slice(0, 10).map((k) => {
+    const p = k === S.cc.strike ? prem : ccPremium(k).v;
+    return { k, p, c: ccCalc(k, p) };
+  });
+
+  const summary = tooFew
+    ? `<div class="ox-msg down">You need at least 100 shares to sell one covered call.</div>`
+    : `<p class="ox-cc-say">Sell <b>${r.n}</b> ${S.ticker} ${fmt(S.cc.strike, S.cc.strike % 1 ? 2 : 0)} call${r.n > 1 ? 's' : ''} expiring ${esc(expTxt)} and collect <b class="up">${money(r.upfront)}</b> today. If ${S.ticker} closes above $${fmt(S.cc.strike)} on expiration, ${r.covered.toLocaleString('en-US')} shares are sold at $${fmt(S.cc.strike)} for ${money(r.proceeds)}, so you end up with <b>${money(r.totalIfCalled)}</b> in total, an effective sale price of <b>$${fmt(r.effectiveSale)}</b> a share.${r.uncovered ? ` Your other ${r.uncovered.toLocaleString('en-US')} shares stay yours either way.` : ''}</p>`;
+
+  return `<div class="card ox-card" id="oxCc">
+    <div class="card-h"><h3>Covered call income</h3><span class="muted ox-cc-sub">${esc(S.ticker)} at $${fmt(S.price)} · ${days}d to expiration</span></div>
+    <form class="ox-grid ox-cc-grid" id="oxCcForm" autocomplete="off">
+      <label class="ox-f"><span>Shares you own</span><input id="oxCcShares" type="number" min="0" step="100" inputmode="numeric" value="${S.cc.shares}" /></label>
+      <label class="ox-f"><span>Calls to sell</span><select id="oxCcN" ${tooFew ? 'disabled' : ''}>${tooFew ? '<option>0</option>' : contractOpts}</select></label>
+      <label class="ox-f"><span>Strike</span><select id="oxCcK">${strikeOpts}</select></label>
+      <label class="ox-f"><span>Expiration</span>${expiryControl('oxCcExp')}</label>
+      <label class="ox-f"><span>Premium per share</span><input id="oxCcPrem" type="number" min="0" step="0.01" placeholder="${fmt(auto.v)}" value="${esc(S.cc.premium)}" class="${S.cc.premium !== '' ? 'ox-edited' : ''}" /></label>
+      <label class="ox-f"><span>Your cost per share</span><input id="oxCcBasis" type="number" min="0" step="0.01" placeholder="optional" value="${esc(S.cc.basis)}" /></label>
+    </form>
+    <div class="ox-msg muted">${S.cc.premium !== '' ? 'Using your premium.' : auto.src === 'bid' ? `Premium is the current bid, what a market sell order would get. Ask is ${fmt(quoteFor('C', S.cc.strike)?.ask)}.` : auto.src === 'estimate' ? `No live quote for this strike, so the premium is estimated at ${fmt(ccIv(S.cc.strike) * 100, 0)}% volatility. Enter your broker's bid for an exact figure.` : `No bid right now (market may be closed), so this uses the ${auto.src} price.`} Before commissions and fees.</div>
+    ${summary}
+    ${
+      tooFew
+        ? ''
+        : `<div class="ox-stats ox-cc-stats">
+      ${stat('Cash right away', money(r.upfront), 'up', `${fmt(r.premium)} × ${r.covered.toLocaleString('en-US')} shares`)}
+      ${stat('If called away', money(r.totalIfCalled), '', `${money(r.proceeds)} for shares + premium`)}
+      ${stat('Effective sale price', `$${fmt(r.effectiveSale)}`, '', `${r.vsPrice >= 0 ? '+' : '-'}$${fmt(Math.abs(r.vsPrice))} vs selling today`)}
+      ${stat('Upside given up above', `$${fmt(S.cc.strike)}`, '', `Strike is ${signedPct(r.upsideCapPct)} from today`)}
+      ${stat('Breakeven', `$${fmt(r.breakeven)}`, '', `Premium covers a ${pct(r.cushionPct)} drop`)}
+      ${stat('Chance called away', r.chanceCalled == null ? 'n/a' : `${(r.chanceCalled * 100).toFixed(0)}%`, '', `Lognormal, IV ${fmt(ccIv(S.cc.strike) * 100, 0)}%`)}
+      ${stat('Premium yield', pct(r.staticRet, 2), '', `${pct(r.staticAnn)} a year if repeated`)}
+      ${stat('Return if called', signedPct(r.calledRet, 2), r.calledRet >= 0 ? 'up' : 'down', `${signedPct(r.calledAnn)} annualized, vs today's price`)}
+      ${stat('Gain if called vs today', signedMoney(r.gainIfCalledVsNow), r.gainIfCalledVsNow >= 0 ? 'up' : 'down', `vs ${money(r.marketValueNow)} market value now`)}
+      ${stat('Shares not covered', r.uncovered.toLocaleString('en-US'), '', r.uncovered ? 'Keep all their upside' : 'Every share is covered')}
+      ${r.basis != null ? stat('Gain vs your cost if called', signedMoney(r.gainVsBasis), r.gainVsBasis >= 0 ? 'up' : 'down', `From $${fmt(r.basis)} a share, may be taxable`) : ''}
+    </div>
+    <div class="ox-cc-h">Compare strikes for ${esc(expTxt)} <span class="muted">(${r.n} contract${r.n > 1 ? 's' : ''}, tap a row to use it)</span></div>
+    <div class="tbl-wrap"><table class="ox-cc-cmp">
+      <thead><tr><th class="num">Strike</th><th class="num">Bid</th><th class="num">Cash now</th><th class="num">Total if called</th><th class="num">Sale price</th><th class="num ox-hide-sm">Upside to strike</th><th class="num">Yield / yr</th><th class="num">Chance called</th></tr></thead>
+      <tbody>${cmp
+        .map(
+          ({ k, p, c }) => `<tr data-cck="${k}" class="${k === S.cc.strike ? 'on' : ''}" tabindex="0">
+        <td class="num">$${fmt(k, k % 1 ? 2 : 0)}</td>
+        <td class="num">${fmt(p)}</td>
+        <td class="num up">${money(c.upfront)}</td>
+        <td class="num">${money(c.totalIfCalled)}</td>
+        <td class="num">$${fmt(c.effectiveSale)}</td>
+        <td class="num ox-hide-sm">${signedPct(c.upsideCapPct)}</td>
+        <td class="num">${pct(c.staticAnn)}</td>
+        <td class="num">${c.chanceCalled == null ? 'n/a' : `${(c.chanceCalled * 100).toFixed(0)}%`}</td>
+      </tr>`
+        )
+        .join('')}</tbody>
+    </table></div>`
+    }
+    <div class="ox-msg muted ox-cc-note">Shares can also be called away early, most often just before an ex-dividend date, and you keep the premium either way. If the stock falls, you still own the shares and only the premium softens the loss.</div>
+  </div>`;
+}
+
 // ---------- rendering ----------
 function stratOptions() {
   return Object.entries(STRATS)
@@ -297,9 +480,9 @@ function stratOptions() {
     .join('');
 }
 
-function expiryControl() {
+function expiryControl(id = 'oxExp') {
   if (S.chain && S.chain.expirations.length) {
-    return `<select id="oxExp">${S.chain.expirations
+    return `<select id="${id}">${S.chain.expirations
       .map((e) => {
         const ms = expClose(e);
         const dte = Math.max(0, Math.ceil((ms - Date.now()) / DAY));
@@ -308,7 +491,7 @@ function expiryControl() {
       .join('')}</select>`;
   }
   const iso = S.expiry ? new Date(S.expiry).toISOString().slice(0, 10) : '';
-  return `<input id="oxExpDate" type="date" value="${iso}" min="${new Date().toISOString().slice(0, 10)}" />`;
+  return `<input id="${id}Date" type="date" value="${iso}" min="${new Date().toISOString().slice(0, 10)}" />`;
 }
 
 function legRow(l, i, strikes) {
@@ -343,7 +526,7 @@ function inputsHtml() {
   const strikes = strikeList();
   return `
   <section class="hero ox-hero"><h1>Options profit calculator</h1>
-    <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration.</p></section>
+    <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration. Own shares? <a href="#oxCc" data-act="cc-jump">Work out covered call income</a>.</p></section>
   <div class="card ox-card">
     <form class="ox-grid" id="oxForm" autocomplete="off">
       <label class="ox-f ox-tk"><span>Ticker</span>
@@ -625,6 +808,7 @@ function render() {
     }
   }
   cur = { m, a };
+  out += ccCardHtml();
   out += `<div class="notice"><b>Estimates only, not financial advice.</b> Values before expiration use the Black-Scholes model with each leg's implied volatility, which assumes European exercise and constant volatility. Real option prices also move with changes in volatility, dividends, early assignment and bid/ask spreads. Option quotes may be delayed.</div>`;
   root.innerHTML = out;
   if (focusId) {
@@ -649,6 +833,11 @@ async function loadTicker(t, date = null, preset = null) {
       if (pick !== d.expiration) d = await api(`/api/options/${encodeURIComponent(t)}?date=${pick}`);
     }
     const changedTicker = t !== S.ticker;
+    if (changedTicker) {
+      S.cc.strike = null;
+      S.cc.premium = '';
+      S.cc.basis = '';
+    }
     S.ticker = d.symbol || t;
     S.name = d.name || '';
     S.price = d.price != null ? +(+d.price).toFixed(2) : S.price;
@@ -692,6 +881,7 @@ async function loadTicker(t, date = null, preset = null) {
 
 // ---------- events ----------
 function onSubmit(e) {
+  if (e.target.id === 'oxCcForm') return e.preventDefault();
   if (e.target.id !== 'oxForm') return;
   e.preventDefault();
   loadTicker(root.querySelector('#oxTicker').value);
@@ -704,11 +894,38 @@ function onChange(e) {
     buildLegs();
     return render();
   }
-  if (el.id === 'oxExp') {
+  if (el.id === 'oxCcShares') {
+    const v = Math.max(0, parseInt(el.value, 10) || 0);
+    S.cc.shares = v;
+    S.cc.contracts = Math.max(1, Math.min(S.cc.contracts, Math.floor(v / 100)));
+    return render();
+  }
+  if (el.id === 'oxCcN') {
+    S.cc.contracts = parseInt(el.value, 10) || 1;
+    return render();
+  }
+  if (el.id === 'oxCcK') {
+    S.cc.strike = +el.value;
+    S.cc.premium = '';
+    return render();
+  }
+  if (el.id === 'oxCcPrem') {
+    const v = el.value.trim();
+    S.cc.premium = v !== '' && +v >= 0 ? String(+v) : '';
+    return render();
+  }
+  if (el.id === 'oxCcBasis') {
+    const v = el.value.trim();
+    S.cc.basis = v !== '' && +v > 0 ? String(+v) : '';
+    return render();
+  }
+  if (el.id === 'oxExp' || el.id === 'oxCcExp') {
+    S.cc.premium = '';
     S.dateIdx = 0;
     return loadTicker(S.ticker, el.value);
   }
-  if (el.id === 'oxExpDate') {
+  if (el.id === 'oxExpDate' || el.id === 'oxCcExpDate') {
+    S.cc.premium = '';
     const d = el.value ? Date.parse(`${el.value}T21:00:00Z`) : null;
     if (d && d > Date.now()) {
       S.expiry = d;
@@ -787,7 +1004,24 @@ function onInput(e) {
   }
 }
 
+function pickCcRow(tr) {
+  S.cc.strike = +tr.dataset.cck;
+  S.cc.premium = '';
+  render();
+  const el = root.querySelector(`tr[data-cck="${tr.dataset.cck}"]`);
+  if (el) el.focus({ preventScroll: true });
+}
+
 function onClick(e) {
+  const jump = e.target.closest('[data-act="cc-jump"]');
+  if (jump) {
+    e.preventDefault();
+    const c = root.querySelector('#oxCc');
+    if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const row = e.target.closest('tr[data-cck]');
+  if (row) return pickCcRow(row);
   const b = e.target.closest('button');
   if (!b || !root.contains(b)) return;
   if (b.dataset.view) {
@@ -833,6 +1067,16 @@ export function renderOptions(appEl, apiFn) {
     root.addEventListener('change', guard(onChange));
     root.addEventListener('input', guard(onInput));
     root.addEventListener('click', guard(onClick));
+    root.addEventListener(
+      'keydown',
+      guard((e) => {
+        const row = e.target.closest && e.target.closest('tr[data-cck]');
+        if (row && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          pickCcRow(row);
+        }
+      })
+    );
     let rt;
     window.addEventListener('resize', () => {
       clearTimeout(rt);
