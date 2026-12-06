@@ -1,7 +1,7 @@
 // Offline tests for the market regime board math (public/regime.js).
 // Run: node test/regime.mjs
 import assert from 'node:assert/strict';
-import { gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
+import { plainRead, gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
 
 const now = Date.UTC(2026, 11, 7, 15, 0, 0); // Monday 10 AM New York
 const exp = Date.UTC(2026, 11, 11) / 1000; // Friday
@@ -90,5 +90,25 @@ assert.equal(trendAt(snaps([100, 50, -20, -40]), 'SPX', 6050).state, 'flipped');
 // Compares against about 45 minutes ago, not the session start
 const long = snaps([100, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 290, 280, 260, 250]);
 assert.equal(trendAt(long, 'SPX', 6050).state, 'draining');
+
+// Plain English read
+const node = (k, net, spot) => ({ k, net, from: k, to: k, edge: k, inside: false, side: k > spot ? 'above' : 'below' });
+const spx = { id: 'SPX', spot: 6000, regime: 'absorbing', ratio: 1.4, em: { move: 50 }, levels: { nodes: [node(6100, 9e9, 6000), node(5950, -2e9, 6000)] } };
+const qqq = { id: 'QQQ', spot: 500, regime: 'absorbing', ratio: 1.3, em: { move: 5 }, levels: { nodes: [node(490, -5e9, 500), node(505, 1e9, 500)] } };
+const ratios = { SPX: { ratio: 1.01, fut: 'ES' }, QQQ: { ratio: 42, fut: 'NQ' } };
+let pr3 = plainRead({ state: 'absorbing', count: 2, of: 3 }, [spx, qqq, { id: 'SPY', error: 'x' }], ratios);
+assert.equal(pr3.tone, 'up');
+assert.equal(pr3.plays.length, 2);
+assert.match(pr3.plays[0], /^ES: the pull is up toward the biggest size at ES 6,161/);
+assert.match(pr3.plays[0], /pullback into the edge of the level at ES 6,010/);
+assert.match(pr3.plays[1], /^NQ: the pull is down toward/);
+assert.match(pr3.plays[1], /bounce into/);
+assert.match(pr3.points.join(' '), /bigger day/);
+pr3 = plainRead({ state: 'extending', count: 2, of: 3 }, [{ ...spx, regime: 'extending' }], ratios);
+assert.match(pr3.plays[0], /true end of range/);
+assert.match(pr3.plays[0], /Never chase the breakout/);
+assert.equal(plainRead({ state: 'disagree' }, [spx, qqq], ratios).plays[0].startsWith('Wait.'), true);
+assert.match(plainRead({ state: 'flip', count: 2, of: 3 }, [spx], ratios).headline, /sit this one out/);
+for (const t of [JSON.stringify(pr3)]) assert.ok(!t.includes('\u2014') && !t.includes('—'));
 
 console.log('regime: all tests passed');
