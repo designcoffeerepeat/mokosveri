@@ -434,6 +434,89 @@ export async function refresh(force = false) {
   paint();
 }
 
+// ---------- plain English read ----------
+// Turns the current numbers into a short explanation plus the setup the
+// framework would wait for. Educational, built only from the rules: read the
+// regime first, trade toward the biggest size, enter at the edge of a level on
+// a pullback or a retest, never on a breakout, stand aside when the indices
+// disagree. Returns { tone, headline, points[], plays[] }.
+export function plainRead(agree, boards, ratios = {}, snaps = []) {
+  const live = (boards || []).filter((b) => b && !b.error);
+  const nf = (v) => (ok(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: v > 1000 ? 0 : 2 }) : 'n/a');
+  const lvl = (b, k) => {
+    const r = ratios[b.id];
+    return r && ok(k) ? `${r.fut} ${nf(k * r.ratio)} (${b.id} ${nf(k)})` : `${b.id} ${nf(k)}`;
+  };
+  if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: 'Not enough data for a read yet.', points: [], plays: [] };
+
+  const out = { tone: 'warn', headline: '', points: [], plays: [] };
+  const st = agree.state;
+  if (st === 'disagree' || st === 'flip') {
+    out.headline = st === 'flip' ? 'No clear environment: sit this one out for now.' : 'The indices disagree: sit this one out for now.';
+    out.points.push(
+      st === 'flip'
+        ? 'Most of the indices are sitting right on their flip level, so the market has not decided between calm and trending. A small move could switch it either way.'
+        : 'SPY, QQQ and SPX are not in the same kind of market. When they disagree, this framework does nothing and waits for at least two of them to line up.'
+    );
+    out.plays.push('Wait. Check back after the next refresh or after a decent move, and act only once two of the three agree.');
+    return out;
+  }
+  out.tone = st === 'absorbing' ? 'up' : 'down';
+  out.headline =
+    st === 'absorbing'
+      ? 'Calm, back and forth market: moves tend to get pushed back.'
+      : 'Trending market: moves tend to keep going.';
+  out.points.push(
+    st === 'absorbing'
+      ? 'Big option dealers are positioned so that their hedging buys when price drops and sells when it rises. That cushions moves, so price tends to grind and dips often get bought.'
+      : 'Big option dealers are positioned so that their hedging sells when price drops and buys when it rises. That adds fuel to moves, so a move can run further than expected and pullbacks often do not hold.'
+  );
+
+  // One read per future: ES from SPX (else SPY), NQ from QQQ.
+  const pick = (ids) => ids.map((id) => live.find((b) => b.id === id)).find(Boolean);
+  for (const [fut, b] of [
+    ['ES', pick(['SPX', 'SPY'])],
+    ['NQ', pick(['QQQ'])],
+  ]) {
+    if (!b || !b.levels || !b.levels.nodes.length) continue;
+    const nodes = b.levels.nodes;
+    const big = nodes.reduce((x, n) => (Math.abs(n.net) > Math.abs(x.net) ? n : x), nodes[0]);
+    const tr = trendAt(snaps, b.id, big.k);
+    const trTxt = tr.state === 'building' ? ' It is building through the session, so it is more likely to hold.' : tr.state === 'draining' ? ' It is draining through the session, so it is losing pull and whatever sits behind it matters more.' : '';
+    const own = b.regime !== st ? ` Note: ${b.id} on its own reads ${b.regime === 'flip' ? 'at the flip' : b.regime}, so this side has less backing.` : '';
+    if (big.inside) {
+      out.plays.push(`${fut}: price is sitting inside the biggest size (${lvl(b, big.from)} to ${lvl(b, big.to)}). The middle of a level is where this framework does not enter. Wait for price to leave it and come back to its edge.${trTxt}${own}`);
+      continue;
+    }
+    const up = big.k > b.spot;
+    // The nearest level between price and the big size is where a pullback would be met.
+    const behind = nodes.filter((n) => !n.inside && (up ? n.k < b.spot : n.k > b.spot)).sort((x, y) => Math.abs(x.k - b.spot) - Math.abs(y.k - b.spot))[0];
+    const dir = up ? 'up toward' : 'down toward';
+    const dip = up ? 'pullback' : 'bounce';
+    const target = `the biggest size at ${lvl(b, big.k)}`;
+    if (st === 'absorbing') {
+      out.plays.push(
+        `${fut}: the pull is ${dir} ${target}. The setup this framework waits for is a ${dip} into ${behind ? `the edge of the level at ${lvl(b, behind.edge)}` : 'a level on the other side of price'} that holds, then trading ${dir.split(' ')[0]} toward the size. Not a breakout, and not in the middle of a level.${trTxt}${own}`
+      );
+    } else {
+      const em = b.em && b.em.move;
+      const end = em ? (up ? b.spot - em : b.spot + em) : null;
+      out.plays.push(
+        `${fut}: the pull is ${dir} ${target}. In a trending market a ${dip} entry tends to get run over, so this framework skips them and waits for a true end of range${end != null ? ` (the far edge of today's expected move is around ${lvl(b, end)})` : ''} or a retest of a level after it breaks. Never chase the breakout itself.${trTxt}${own}`
+      );
+    }
+  }
+
+  const ratios2 = live.map((b) => b.ratio).filter(ok);
+  if (ratios2.length) {
+    const avg = ratios2.reduce((x, y) => x + y, 0) / ratios2.length;
+    if (avg >= 1.25) out.points.push(`Options are pricing a bigger day than normal (about ${avg.toFixed(1)}x a usual day). Expect wider swings, so levels can get overshot before they hold.`);
+    else if (avg <= 0.8) out.points.push(`Options are pricing a quieter day than normal (about ${avg.toFixed(1)}x a usual day). Expect smaller moves, so targets sit closer.`);
+    else out.points.push('Options are pricing roughly a normal sized day.');
+  }
+  return out;
+}
+
 // ---------- view ----------
 const fmt = (v, d = 2) => (ok(v) ? Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : 'n/a');
 const strikeFmt = (k) => String(+Number(k).toFixed(2));
@@ -476,6 +559,28 @@ function agreeHtml() {
   const word = a.count === a.of ? `All ${a.of} agree` : `${a.count} of ${a.of} agree`;
   const missing = INDICES.length - live.length;
   return `<div class="rg-agree ${r.cls}"><b>${word}: ${r.label.toLowerCase()}.</b> ${esc(names)}.${missing ? ` <span class="muted">${missing} index unavailable, reading the rest.</span>` : ''}</div>`;
+}
+
+function plainHtml() {
+  const p = plainRead(R.agree, R.boards, R.ratios, R.snaps);
+  if (!p.headline) return '';
+  return `<div class="rg-plain ${p.tone}">
+    <h4>In plain English</h4>
+    <p class="rg-plain-h"><b>${esc(p.headline)}</b></p>
+    ${p.points.map((x) => `<p>${esc(x)}</p>`).join('')}
+    ${p.plays.length ? `<h5>What a good setup would look like</h5><ul>${p.plays.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <details class="rg-gloss"><summary>Quick glossary</summary><dl>
+      <dt>Regime</dt><dd>What kind of market it is right now: calm and back and forth (absorbing) or trending (extending). Read this first, it changes everything else.</dd>
+      <dt>Gamma flip</dt><dd>The price where the market switches between calm and trending. Above it usually calm, below it usually trending.</dd>
+      <dt>Call wall and put wall</dt><dd>The strikes with the most call or put exposure. They often act as a ceiling (call wall) or floor (put wall).</dd>
+      <dt>Biggest size</dt><dd>Prices where the most option exposure sits. Price tends to get pulled toward them. Trade toward them, not away.</dd>
+      <dt>Edge of a level</dt><dd>Where that size stops on the side facing price. The framework enters there on a pullback or a retest, never in the middle and never on a breakout.</dd>
+      <dt>Building or draining</dt><dd>Whether the exposure on a level is growing or shrinking during the day. Building levels tend to hold; draining ones tend to give way.</dd>
+      <dt>Expected move</dt><dd>How far options think the index will move today. Compared with a normal day, it tells you whether to expect a big or small day.</dd>
+      <dt>2 of 3 agree</dt><dd>SPY, QQQ and SPX read together. Two in the same regime is a green light to use the read; disagreement means do nothing.</dd>
+    </dl></details>
+    <p class="rg-plain-note muted">Educational only, built from the numbers above. Not advice or a trade call; delayed data and assumptions about dealer positions can be wrong.</p>
+  </div>`;
 }
 
 function cardHtml(b) {
@@ -575,6 +680,7 @@ function bodyHtml() {
     .join(', ');
   return `${agreeHtml()}
     <div class="rg-grid">${R.boards.map(cardHtml).join('')}</div>
+    ${plainHtml()}
     ${levelsHtml()}
     <div class="rg-meta muted">
       <span>Updated ${R.at ? clock(R.at) : 'n/a'}${R.loading ? ', refreshing…' : ''}. Refreshes every 5 minutes while you are on this page.</span>

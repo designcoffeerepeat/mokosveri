@@ -163,3 +163,21 @@
 .rg-how ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
 .rg-how li { margin-bottom: 6px; }
 @media (max-width: 600px) { .rg-hide-sm { display: none; } .rg-tbl td, .rg-tbl th { padding: 7px 8px; } }
+
+.rg-plain { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); border-left: 4px solid var(--muted); font-size: 14px; line-height: 1.5; }
+.rg-plain.up { border-left-color: var(--up); }
+.rg-plain.down { border-left-color: var(--down); }
+.rg-plain.warn { border-left-color: var(--warn); }
+.rg-plain h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.rg-plain h5 { margin: 12px 0 6px; font-size: 13.5px; font-weight: 600; }
+.rg-plain p { margin: 0 0 6px; color: var(--ink-2); }
+.rg-plain .rg-plain-h { color: var(--ink); font-size: 15px; }
+.rg-plain ul { margin: 0; padding-left: 18px; color: var(--ink-2); }
+.rg-plain li { margin-bottom: 6px; }
+.rg-gloss { margin-top: 10px; font-size: 13px; }
+.rg-gloss summary { cursor: pointer; font-weight: 500; }
+.rg-gloss dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 8px 0 0; }
+.rg-gloss dt { font-weight: 600; }
+.rg-gloss dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 600px) { .rg-gloss dl { grid-template-columns: 1fr; } .rg-gloss dd { margin-bottom: 6px; } }
+.rg-plain-note { font-size: 12px; margin: 10px 0 0 !important; }
