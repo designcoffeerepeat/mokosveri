@@ -1,0 +1,641 @@
+// Market regime board on the options page: SPY, QQQ and SPX read together off
+// the option chain, mapped to ES and NQ.
+//
+// 1. Regime: net dealer gamma exposure (GEX). Positive means dealers are likely
+//    long gamma and hedge against moves (absorbing: dips bought, rallies sold).
+//    Negative means they hedge with moves (extending: moves run, pullbacks fail).
+//    The flip (zero gamma level) is where the net crosses zero.
+// 2. Expected move for the day from at the money implied volatility, compared
+//    with a normal day for that name (20 day realized volatility).
+// 3. Biggest size: strikes with the most exposure, call wall, put wall, and the
+//    edge of each cluster (where the size stops).
+// 4. Index agreement: two of three agreeing on the regime, or stand aside.
+// 5. Building or draining: exposure at each key strike is snapshotted through
+//    the session in this browser (localStorage) and compared over time.
+// 6. ES and NQ: levels converted with the live futures to index ratio.
+//
+// Everything is computed in the browser from the same cached option chain
+// endpoint the calculator uses, so the Worker does no extra CPU work.
+// Assumption, as in every public GEX model: customers sell calls and buy puts,
+// so dealers are long calls and short puts. Real dealer positioning is unknown.
+
+import { quiet } from './idle.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ok = (v) => typeof v === 'number' && isFinite(v);
+const DAY = 864e5;
+const YEAR_MS = 365 * DAY;
+const RATE = 0.04;
+const MIN_T = 2 * 3600e3 / YEAR_MS; // floor for contracts in their last hours
+const REFRESH_MS = 5 * 60e3;
+const SNAP_MS = 5 * 60e3;
+const RECENT_MS = 45 * 60e3; // building/draining compares against about 45 minutes ago
+const TREND_MIN_MS = 15 * 60e3;
+
+export const INDICES = [
+  { id: 'SPY', chain: 'SPY', hist: 'SPY', fut: 'ES', name: 'S&P 500 ETF' },
+  { id: 'QQQ', chain: 'QQQ', hist: 'QQQ', fut: 'NQ', name: 'Nasdaq 100 ETF' },
+  { id: 'SPX', chain: '^SPX', hist: 'SPX', fut: 'ES', name: 'S&P 500 index' },
+];
+const FUTS = { ES: 'ES=F', NQ: 'NQ=F' };
+
+// ---------- math ----------
+const npdf = (x) => Math.exp(-(x * x) / 2) / Math.sqrt(2 * Math.PI);
+
+export function gammaBS(S, K, T, iv, r = RATE) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
+  const sq = iv * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + (iv * iv) / 2) * T) / sq;
+  return npdf(d1) / (S * sq);
+}
+
+// Options expire at the 4 PM New York close, about 21:00 UTC.
+export const expClose = (epochSec) => {
+  const d = new Date(epochSec * 1000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 21, 0, 0);
+};
+
+const validIv = (v) => ok(v) && v >= 0.02 && v <= 3;
+const median = (a) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+// Flatten chains (one per expiration) into contracts with time and volatility.
+// A contract with a broken IV (Yahoo shows 0 or junk on thin quotes) borrows
+// the median IV of its expiration.
+export function contractsFrom(chains, now = Date.now()) {
+  const out = [];
+  for (const ch of chains) {
+    if (!ch || !ch.expiration) continue;
+    const close = expClose(ch.expiration);
+    if (close <= now) continue;
+    const T = Math.max(MIN_T, (close - now) / YEAR_MS);
+    const all = [...(ch.calls || []), ...(ch.puts || [])];
+    const med = median(all.map((c) => c.iv).filter(validIv)) || 0.2;
+    for (const [list, sign] of [
+      [ch.calls || [], 1],
+      [ch.puts || [], -1],
+    ]) {
+      for (const c of list) {
+        if (!ok(c.strike) || !(c.oi > 0)) continue;
+        out.push({ k: c.strike, T, iv: validIv(c.iv) ? c.iv : med, oi: c.oi, vol: c.vol || 0, sign, exp: ch.expiration });
+      }
+    }
+  }
+  return out;
+}
+
+// Dollar gamma per 1% move, in dollars: gamma x OI x 100 x S^2 x 1%.
+const gex = (c, s) => c.sign * gammaBS(s, c.k, c.T, c.iv) * c.oi * 100 * s * s * 0.01;
+
+export function netAt(contracts, s) {
+  let t = 0;
+  for (const c of contracts) t += gex(c, s);
+  return t;
+}
+
+// Per strike exposure at spot, summed over all expirations.
+export function strikeTable(contracts, spot) {
+  const m = new Map();
+  for (const c of contracts) {
+    let r = m.get(c.k);
+    if (!r) m.set(c.k, (r = { k: c.k, call: 0, put: 0, net: 0, callOI: 0, putOI: 0, vol: 0 }));
+    const g = gex(c, spot);
+    if (c.sign > 0) {
+      r.call += g;
+      r.callOI += c.oi;
+    } else {
+      r.put += g;
+      r.putOI += c.oi;
+    }
+    r.net += g;
+    r.vol += c.vol;
+  }
+  return [...m.values()].sort((a, b) => a.k - b.k);
+}
+
+// Zero gamma level: reprice net exposure across hypothetical spots and find
+// the crossing nearest to spot. null when the net does not change sign within
+// the window (the whole area is one regime).
+export function findFlip(contracts, spot, span = 0.07, steps = 112) {
+  let prevS = null;
+  let prevV = null;
+  const hits = [];
+  for (let i = 0; i <= steps; i++) {
+    const s = spot * (1 - span + (2 * span * i) / steps);
+    const v = netAt(contracts, s);
+    if (prevV != null && (prevV < 0) !== (v < 0)) hits.push(prevS + ((s - prevS) * Math.abs(prevV)) / (Math.abs(prevV) + Math.abs(v)));
+    prevS = s;
+    prevV = v;
+  }
+  if (!hits.length) return null;
+  return hits.reduce((b, h) => (Math.abs(h - spot) < Math.abs(b - spot) ? h : b), hits[0]);
+}
+
+// Absorbing, extending, or at the flip (too close to call).
+export function regimeOf(net, spot, flip, nearPct = 0.25) {
+  if (!ok(net)) return 'unknown';
+  if (flip != null && Math.abs((spot - flip) / spot) * 100 < nearPct) return 'flip';
+  return net >= 0 ? 'absorbing' : 'extending';
+}
+
+// The strikes that matter: call wall, put wall, and the largest nodes, each
+// with the cluster around it (neighbouring strikes still carrying at least
+// `keep` of the node's size, same sign) and the cluster edge facing spot.
+export function sizeLevels(rows, spot, { band = 0.05, top = 5, keep = 0.4 } = {}) {
+  const near = rows.filter((r) => Math.abs(r.k / spot - 1) <= band);
+  if (!near.length) return { callWall: null, putWall: null, nodes: [] };
+  const callWall = near.reduce((b, r) => (r.call > b.call ? r : b), near[0]);
+  const putWall = near.reduce((b, r) => (r.put < b.put ? r : b), near[0]);
+  const byNet = [...near].sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+  const nodes = [];
+  const used = new Set();
+  for (const n of byNet) {
+    if (nodes.length >= top) break;
+    if (used.has(n.k) || !n.net) continue;
+    const i = near.indexOf(n);
+    let lo = i;
+    let hi = i;
+    const same = (r) => r && !used.has(r.k) && Math.sign(r.net) === Math.sign(n.net) && Math.abs(r.net) >= keep * Math.abs(n.net);
+    while (same(near[lo - 1])) lo--;
+    while (same(near[hi + 1])) hi++;
+    for (let j = lo; j <= hi; j++) used.add(near[j].k);
+    const from = near[lo].k;
+    const to = near[hi].k;
+    const inside = spot >= from && spot <= to;
+    const edge = inside ? null : n.k > spot ? from : to;
+    nodes.push({ k: n.k, net: n.net, call: n.call, put: n.put, vol: n.vol, oi: n.callOI + n.putOI, from, to, edge, inside, side: inside ? 'at' : n.k > spot ? 'above' : 'below' });
+  }
+  return { callWall: callWall.call > 0 ? callWall.k : null, putWall: putWall.put < 0 ? putWall.k : null, nodes };
+}
+
+// ATM implied volatility of the first expiration at least ~18 hours out (same
+// day contracts have unreliable IV), and the nearest ATM straddle.
+export function expectedMove(chains, spot, now = Date.now()) {
+  const live = chains.filter((c) => c && c.expiration && expClose(c.expiration) > now).sort((a, b) => a.expiration - b.expiration);
+  const atm = (ch) => {
+    const ks = (ch.calls || []).map((c) => c.strike).filter((k) => (ch.puts || []).some((p) => p.strike === k));
+    if (!ks.length) return null;
+    const k = ks.reduce((b, x) => (Math.abs(x - spot) < Math.abs(b - spot) ? x : b), ks[0]);
+    return { k, c: ch.calls.find((x) => x.strike === k), p: ch.puts.find((x) => x.strike === k) };
+  };
+  const mid = (o) => (o && o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o && o.last > 0 ? o.last : null);
+  let iv = null;
+  let ivExp = null;
+  for (const ch of live) {
+    if (expClose(ch.expiration) - now < 18 * 3600e3) continue;
+    const a = atm(ch);
+    if (!a) continue;
+    const ivs = [a.c && a.c.iv, a.p && a.p.iv].filter(validIv);
+    if (ivs.length) {
+      iv = ivs.reduce((x, y) => x + y, 0) / ivs.length;
+      ivExp = ch.expiration;
+      break;
+    }
+  }
+  let straddle = null;
+  if (live[0]) {
+    const a = atm(live[0]);
+    const cm = a && mid(a.c);
+    const pm = a && mid(a.p);
+    if (cm != null && pm != null) straddle = { exp: live[0].expiration, k: a.k, price: cm + pm };
+  }
+  const move = iv != null ? spot * iv * Math.sqrt(1 / 252) : null;
+  return { iv, ivExp, move, straddle };
+}
+
+// A normal day for the name: 20 day realized volatility as a one day move in
+// dollars, plus the average high to low range. Daily bars, oldest first.
+export function normalDay(bars, n = 20) {
+  const b = (bars || []).filter((x) => ok(x.c) && x.c > 0);
+  if (b.length < n + 1) return null;
+  const tail = b.slice(-(n + 1));
+  const rets = [];
+  for (let i = 1; i < tail.length; i++) rets.push(Math.log(tail[i].c / tail[i - 1].c));
+  const mean = rets.reduce((x, y) => x + y, 0) / rets.length;
+  const sd = Math.sqrt(rets.reduce((x, y) => x + (y - mean) ** 2, 0) / (rets.length - 1));
+  const last = tail[tail.length - 1].c;
+  const ranges = tail.slice(1).map((x) => (ok(x.h) && ok(x.l) ? (x.h - x.l) / x.c : null)).filter(ok);
+  return { sd, move: last * sd, rangePct: ranges.length ? (ranges.reduce((x, y) => x + y, 0) / ranges.length) * 100 : null };
+}
+
+export function moveRead(ratio) {
+  if (!ok(ratio)) return '';
+  if (ratio >= 1.25) return 'Priced for a bigger day than normal';
+  if (ratio <= 0.8) return 'Priced for a quieter day than normal';
+  return 'Priced close to a normal day';
+}
+
+// Two of three agreeing on the regime. Anything less is stand aside. With only
+// two indices loaded both must agree.
+export function agreement(regimes) {
+  const live = regimes.filter((r) => r === 'absorbing' || r === 'extending' || r === 'flip');
+  if (live.length < 2) return { state: 'unknown', count: 0, of: live.length };
+  const a = live.filter((r) => r === 'absorbing').length;
+  const e = live.filter((r) => r === 'extending').length;
+  const f = live.length - a - e;
+  if (a >= 2) return { state: 'absorbing', count: a, of: live.length };
+  if (e >= 2) return { state: 'extending', count: e, of: live.length };
+  if (f >= 2) return { state: 'flip', count: f, of: live.length };
+  return { state: 'disagree', count: Math.max(a, e), of: live.length };
+}
+
+// Ratio of a futures price to its index or ETF at the same moment: the latest
+// 5 minute bar both series have, else the latest prices.
+export function pairRatio(futBars, idxBars, futLast = null, idxLast = null) {
+  const f = (futBars || []).filter((b) => ok(b.c));
+  const x = (idxBars || []).filter((b) => ok(b.c));
+  const byT = new Map(f.map((b) => [b.t, b]));
+  for (let i = x.length - 1; i >= Math.max(0, x.length - 400); i--) {
+    const m = byT.get(x[i].t);
+    if (m) return { ratio: m.c / x[i].c, at: x[i].t, matched: true };
+  }
+  const fl = futLast ?? (f.length ? f[f.length - 1].c : null);
+  const xl = idxLast ?? (x.length ? x[x.length - 1].c : null);
+  return fl && xl ? { ratio: fl / xl, at: null, matched: false } : null;
+}
+
+// Building, draining or steady: exposure at a strike now against about 45
+// minutes ago (or the session's first snapshot when tracking is newer).
+export function trendAt(snaps, id, k, now = Date.now()) {
+  const pts = (snaps || []).map((s) => ({ t: s.t, v: s.d && s.d[id] && s.d[id].n ? s.d[id].n[k] : undefined })).filter((p) => ok(p.v));
+  if (pts.length < 2) return { state: 'tracking' };
+  const last = pts[pts.length - 1];
+  const first = pts[0];
+  if (last.t - first.t < TREND_MIN_MS) return { state: 'tracking', since: first.t };
+  let base = first;
+  for (const p of pts) if (p.t <= last.t - RECENT_MS) base = p;
+  const pct = (a, b) => (Math.abs(b) > 0 ? ((Math.abs(a) - Math.abs(b)) / Math.abs(b)) * 100 : null);
+  const recent = pct(last.v, base.v);
+  const session = pct(last.v, first.v);
+  let state = 'steady';
+  if (Math.sign(last.v) !== Math.sign(base.v) && base.v !== 0) state = 'flipped';
+  else if (recent >= 8) state = 'building';
+  else if (recent <= -8) state = 'draining';
+  return { state, recent, session, base: base.t, since: first.t };
+}
+
+// ---------- time ----------
+const nyParts = (ms) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, mins: (+p.hour % 24) * 60 + +p.minute, wd: p.weekday };
+};
+export function marketOpen(ms = Date.now()) {
+  const p = nyParts(ms);
+  return !['Sat', 'Sun'].includes(p.wd) && p.mins >= 570 && p.mins < 960;
+}
+const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+// ---------- snapshots (this browser only) ----------
+const SNAP_KEY = (date) => `rg:snaps:${date}`;
+function loadSnaps(now = Date.now()) {
+  try {
+    return JSON.parse(localStorage.getItem(SNAP_KEY(nyParts(now).date)) || '[]');
+  } catch {
+    return [];
+  }
+}
+function saveSnap(boards, now = Date.now()) {
+  if (!marketOpen(now)) return loadSnaps(now);
+  const snaps = loadSnaps(now);
+  const last = snaps[snaps.length - 1];
+  if (last && now - last.t < SNAP_MS - 20e3) return snaps;
+  const d = {};
+  for (const b of boards) {
+    if (!b.rows) continue;
+    const n = {};
+    for (const r of b.rows) if (Math.abs(r.k / b.spot - 1) <= 0.04) n[r.k] = Math.round(r.net);
+    d[b.id] = { s: b.spot, n };
+  }
+  snaps.push({ t: now, d });
+  try {
+    const date = nyParts(now).date;
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('rg:snaps:') && key !== SNAP_KEY(date)) localStorage.removeItem(key);
+    }
+    localStorage.setItem(SNAP_KEY(date), JSON.stringify(snaps.slice(-120)));
+  } catch {}
+  return snaps;
+}
+
+// ---------- state ----------
+const R = {
+  loading: false,
+  error: '',
+  boards: [], // per index
+  agree: null,
+  ratios: {}, // { SPY: {ratio, fut}, ... }
+  futs: {}, // { ES: price, NQ: price }
+  at: 0,
+  tab: 'SPX',
+  open: true,
+  snaps: [],
+  daily: {}, // cached daily bars per index (loaded once)
+};
+let api = null;
+let timer = null;
+let bound = false;
+
+try {
+  const o = localStorage.getItem('rg:open');
+  if (o === '0') R.open = false;
+  const t = localStorage.getItem('rg:tab');
+  if (t && INDICES.some((x) => x.id === t)) R.tab = t;
+} catch {}
+
+async function loadChains(sym, now) {
+  const base = await api(`/api/options/${encodeURIComponent(sym)}`);
+  if (!base.chain) throw new Error(base.chainError || 'Option chain unavailable');
+  const exps = (base.expirations || []).filter((e) => expClose(e) > now && expClose(e) - now < 45 * DAY);
+  const pick = exps.slice(0, 4);
+  // Plus the next standard monthly (third Friday), which carries the most open interest.
+  const monthly = exps.find((e) => {
+    const d = new Date(e * 1000);
+    return d.getUTCDay() === 5 && d.getUTCDate() >= 15 && d.getUTCDate() <= 21;
+  });
+  if (monthly && !pick.includes(monthly)) pick.push(monthly);
+  const chains = await Promise.all(
+    pick.map((e) => (e === base.expiration ? base : api(`/api/options/${encodeURIComponent(sym)}?date=${e}`).catch(() => null)))
+  );
+  return { spot: base.price, chains: chains.filter((c) => c && c.chain) };
+}
+
+async function buildBoard(ix, now) {
+  const { spot, chains } = await loadChains(ix.chain, now);
+  if (!ok(spot) || !chains.length) throw new Error('No usable option chain');
+  const contracts = contractsFrom(chains, now);
+  if (!contracts.length) throw new Error('No open interest in the chain');
+  const rows = strikeTable(contracts, spot);
+  const net = rows.reduce((t, r) => t + r.net, 0);
+  const flip = findFlip(contracts, spot);
+  const em = expectedMove(chains, spot, now);
+  const levels = sizeLevels(rows, spot);
+  return { id: ix.id, ix, spot, net, flip, regime: regimeOf(net, spot, flip), em, levels, rows, exps: chains.map((c) => c.expiration) };
+}
+
+async function loadDaily(ix) {
+  if (R.daily[ix.id] && Date.now() - R.daily[ix.id].at < 6 * 3600e3) return R.daily[ix.id].bars;
+  const d = await api(`/api/chart/${encodeURIComponent(ix.hist)}?range=3mo`);
+  let bars = d.bars || [];
+  // Drop today's unfinished bar during the session.
+  if (marketOpen() && bars.length && nyParts(bars[bars.length - 1].t * 1000).date === nyParts(Date.now()).date) bars = bars.slice(0, -1);
+  R.daily[ix.id] = { at: Date.now(), bars };
+  return bars;
+}
+
+async function loadRatios() {
+  const get = (t) => api(`/api/chart/${encodeURIComponent(t)}?range=1d`).catch(() => null);
+  const [es, nq, spx, spy, qqq] = await Promise.all([get(FUTS.ES), get(FUTS.NQ), get('SPX'), get('SPY'), get('QQQ')]);
+  const lastC = (d) => (d && d.bars && d.bars.length ? d.bars[d.bars.length - 1].c : null);
+  R.futs = { ES: lastC(es), NQ: lastC(nq) };
+  const mk = (f, x, fut) => {
+    const r = f && x ? pairRatio(f.bars, x.bars) : null;
+    return r ? { ...r, fut } : null;
+  };
+  R.ratios = { SPX: mk(es, spx, 'ES'), SPY: mk(es, spy, 'ES'), QQQ: mk(nq, qqq, 'NQ') };
+}
+
+export async function refresh(force = false) {
+  if (!api || R.loading) return;
+  if (!force && R.at && Date.now() - R.at < REFRESH_MS - 5e3) return;
+  R.loading = true;
+  R.error = '';
+  paint();
+  const now = Date.now();
+  const [boards] = await Promise.all([
+    Promise.all(
+      INDICES.map(async (ix) => {
+        try {
+          const b = await buildBoard(ix, now);
+          try {
+            const nd = normalDay(await loadDaily(ix));
+            b.normal = nd;
+            b.ratio = nd && b.em.move ? b.em.move / nd.move : null;
+          } catch {}
+          return b;
+        } catch (e) {
+          return { id: ix.id, ix, error: e.message || 'Unavailable' };
+        }
+      })
+    ),
+    loadRatios().catch(() => {}),
+  ]);
+  R.boards = boards;
+  const live = boards.filter((b) => !b.error);
+  if (!live.length) R.error = 'Option chains are unavailable right now. Try again in a few minutes.';
+  R.agree = agreement(live.map((b) => b.regime));
+  R.snaps = saveSnap(live, now);
+  R.at = now;
+  R.loading = false;
+  paint();
+}
+
+// ---------- view ----------
+const fmt = (v, d = 2) => (ok(v) ? Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : 'n/a');
+const strikeFmt = (k) => String(+Number(k).toFixed(2));
+const bn = (v) => {
+  if (!ok(v)) return 'n/a';
+  const a = Math.abs(v);
+  const s = v < 0 ? '-' : '+';
+  if (a >= 1e9) return `${s}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(0)}M`;
+  if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(0)}K`;
+  return `${s}$${Math.round(a)}`;
+};
+const pct = (v, d = 2) => (ok(v) ? `${v > 0 ? '+' : ''}${v.toFixed(d)}%` : 'n/a');
+
+const REG = {
+  absorbing: { label: 'Absorbing', cls: 'up', line: 'Net gamma positive. Dealer hedging leans against moves: dips tend to get bought, rallies sold, price grinds.' },
+  extending: { label: 'Extending', cls: 'down', line: 'Net gamma negative. Dealer hedging leans with moves: moves tend to run further both ways and pullbacks hold less often.' },
+  flip: { label: 'At the flip', cls: 'warn', line: 'Price is sitting on the zero gamma level, so the regime can switch on a small move.' },
+  unknown: { label: 'Unknown', cls: 'muted', line: '' },
+};
+
+// A level in futures points: the ratio is approximate.
+function futLevel(id, k) {
+  const r = R.ratios[id];
+  return r && ok(k) ? `${r.fut} ${fmt(k * r.ratio, 2)}` : '';
+}
+
+function agreeHtml() {
+  const a = R.agree;
+  if (!a || a.state === 'unknown') return '';
+  const live = R.boards.filter((b) => !b.error);
+  const names = live.map((b) => `${b.id} ${REG[b.regime].label.toLowerCase()}`).join(', ');
+  if (a.state === 'flip') {
+    return `<div class="rg-agree warn"><b>${a.count === a.of ? `All ${a.of}` : `${a.count} of ${a.of}`} at the flip: no settled regime, stand aside.</b> ${esc(names)}.</div>`;
+  }
+  if (a.state === 'disagree') {
+    return `<div class="rg-agree warn"><b>Indices disagree: stand aside.</b> ${esc(names)}. When the three do not line up the board gives no clear environment.</div>`;
+  }
+  const r = REG[a.state];
+  const word = a.count === a.of ? `All ${a.of} agree` : `${a.count} of ${a.of} agree`;
+  const missing = INDICES.length - live.length;
+  return `<div class="rg-agree ${r.cls}"><b>${word}: ${r.label.toLowerCase()}.</b> ${esc(names)}.${missing ? ` <span class="muted">${missing} index unavailable, reading the rest.</span>` : ''}</div>`;
+}
+
+function cardHtml(b) {
+  if (b.error) {
+    return `<div class="rg-ix"><div class="rg-ix-h"><b>${b.id}</b><span class="muted">${esc(b.ix.name)}</span></div><p class="muted">Unavailable: ${esc(b.error)}</p></div>`;
+  }
+  const r = REG[b.regime];
+  const flipTxt = b.flip != null
+    ? `${strikeFmt(b.flip.toFixed(b.spot > 1000 ? 0 : 2))} <span class="muted">(spot ${b.spot >= b.flip ? 'above' : 'below'} by ${fmt(Math.abs((b.spot / b.flip - 1) * 100), 2)}%)</span>`
+    : `<span class="muted">none within 7%, the whole area is ${b.net >= 0 ? 'positive' : 'negative'}</span>`;
+  const em = b.em.move;
+  const lv = b.levels;
+  const fl = (k) => {
+    const f = futLevel(b.id, k);
+    return f ? `<small class="rg-fut">${f}</small>` : '';
+  };
+  return `<div class="rg-ix">
+    <div class="rg-ix-h"><b>${b.id}</b><span class="muted">${fmt(b.spot)}</span><span class="rg-badge ${r.cls}">${r.label}</span></div>
+    <p class="rg-line">${r.line}</p>
+    <dl class="rg-dl">
+      <dt>Net gamma</dt><dd class="mono ${b.net >= 0 ? 'up' : 'down'}">${bn(b.net)} <span class="muted">per 1% move</span></dd>
+      <dt>Gamma flip</dt><dd class="mono">${flipTxt}${b.flip != null ? fl(b.flip) : ''}</dd>
+      <dt>Expected move</dt><dd class="mono">${em ? `&plusmn;${fmt(em)} (${fmt((em / b.spot) * 100, 2)}%)` : 'n/a'}${em ? `<small class="muted">${fmt(b.spot - em)} to ${fmt(b.spot + em)}${R.ratios[b.id] ? `, ${futLevel(b.id, b.spot - em)} to ${fmt((b.spot + em) * R.ratios[b.id].ratio)}` : ''}</small>` : ''}</dd>
+      <dt>Vs a normal day</dt><dd class="mono">${ok(b.ratio) ? `<b>${fmt(b.ratio, 2)}x</b> <span class="muted rg-sans">${moveRead(b.ratio)}</span>` : 'n/a'}${b.normal ? `<small class="muted">20 day realized &plusmn;${fmt(b.normal.move)}, avg range ${fmt(b.normal.rangePct, 2)}%</small>` : ''}</dd>
+      <dt>Call wall</dt><dd class="mono">${lv.callWall != null ? strikeFmt(lv.callWall) : 'n/a'}${fl(lv.callWall)}</dd>
+      <dt>Put wall</dt><dd class="mono">${lv.putWall != null ? strikeFmt(lv.putWall) : 'n/a'}${fl(lv.putWall)}</dd>
+    </dl>
+  </div>`;
+}
+
+const TREND = {
+  building: { label: 'Building', cls: 'up' },
+  draining: { label: 'Draining', cls: 'down' },
+  steady: { label: 'Steady', cls: 'muted' },
+  flipped: { label: 'Flipped sign', cls: 'warn' },
+  tracking: { label: 'Tracking', cls: 'muted' },
+};
+
+function levelsHtml() {
+  const b = R.boards.find((x) => x.id === R.tab && !x.error) || R.boards.find((x) => !x.error);
+  if (!b) return '';
+  const tabs = INDICES.map((ix) => {
+    const bb = R.boards.find((x) => x.id === ix.id);
+    const dis = !bb || bb.error;
+    return `<button class="rg-tab${ix.id === b.id ? ' on' : ''}" data-rg-tab="${ix.id}"${dis ? ' disabled' : ''}>${ix.id}</button>`;
+  }).join('');
+  const nodes = [...b.levels.nodes].sort((x, y) => y.k - x.k);
+  const max = Math.max(...nodes.map((n) => Math.abs(n.net)), 1);
+  const open = marketOpen();
+  const rows = nodes
+    .map((n) => {
+      const tags = [];
+      if (n.k === b.levels.callWall) tags.push('call wall');
+      if (n.k === b.levels.putWall) tags.push('put wall');
+      const tr = trendAt(R.snaps, b.id, n.k);
+      const t = TREND[tr.state];
+      const trTxt = tr.state === 'tracking' ? (open ? 'Tracking' : 'Market closed') : `${t.label} ${ok(tr.recent) ? `<small>${pct(tr.recent, 0)} since ${clock(tr.base)}</small>` : ''}`;
+      const edge = n.inside ? '<span class="warn">price inside</span>' : `${strikeFmt(n.edge)}${futLevel(b.id, n.edge) ? `<small class="rg-fut">${futLevel(b.id, n.edge)}</small>` : ''}`;
+      const volOi = n.oi > 0 ? (n.vol / n.oi) : null;
+      return `<tr class="${n.side === 'at' ? 'rg-here' : ''}">
+        <td class="mono"><b>${strikeFmt(n.k)}</b>${tags.length ? `<small class="muted">${tags.join(', ')}</small>` : ''}</td>
+        <td class="mono">${futLevel(b.id, n.k) || '<span class="muted">n/a</span>'}</td>
+        <td class="mono ${n.net >= 0 ? 'up' : 'down'}"><div class="rg-bar"><i class="${n.net >= 0 ? 'p' : 'n'}" style="width:${Math.max(4, (Math.abs(n.net) / max) * 100).toFixed(0)}%"></i></div>${bn(n.net)}</td>
+        <td class="mono">${n.from === n.to ? strikeFmt(n.from) : `${strikeFmt(n.from)} to ${strikeFmt(n.to)}`}</td>
+        <td class="mono">${edge}</td>
+        <td class="${tr.state === 'tracking' ? 'muted' : t.cls}">${trTxt}</td>
+        <td class="mono rg-hide-sm">${ok(volOi) ? fmt(volOi, 2) : 'n/a'}</td>
+      </tr>`;
+    });
+  const above = nodes.filter((n) => n.k > b.spot).length;
+  const priceRow = `<tr class="rg-price"><td class="mono" colspan="7">Price ${fmt(b.spot)}${futLevel(b.id, b.spot) ? ` <span class="muted">(${futLevel(b.id, b.spot)})</span>` : ''}</td></tr>`;
+  const body = [...rows];
+  if (body.length && !nodes.some((n) => n.inside)) body.splice(above, 0, priceRow);
+  const snapsFor = R.snaps.filter((s) => s.d && s.d[b.id]);
+  const trackNote = open
+    ? snapsFor.length
+      ? `Exposure snapshots in this browser since ${clock(snapsFor[0].t)} (${snapsFor.length} so far, one every 5 minutes while the page is open).`
+      : 'Exposure snapshots start now, one every 5 minutes while the page is open.'
+    : 'Market closed. Building and draining is tracked during the 9:30 AM to 4 PM New York session while this page is open.';
+  return `<div class="rg-levels">
+    <div class="rg-levels-h"><b>Biggest size</b><div class="rg-tabs">${tabs}</div></div>
+    <div class="tbl-wrap"><table class="rg-tbl">
+      <thead><tr><th>Strike</th><th>${b.ix.fut} approx</th><th>Net gamma</th><th>Cluster</th><th>Edge toward price</th><th>Through the session</th><th class="rg-hide-sm">Vol / OI</th></tr></thead>
+      <tbody>${body.join('') || '<tr><td colspan="7" class="muted">No size within 5% of price.</td></tr>'}</tbody>
+    </table></div>
+    <p class="rg-foot muted">Spot ${fmt(b.spot)}. Largest exposure nodes within 5% of price, highest strike first. The cluster is the run of neighbouring strikes still carrying at least 40% of the node's size; the edge is where that size stops on the side facing price. ${trackNote} Building or draining compares exposure now with about 45 minutes ago (8% or more either way). Vol / OI is today's volume against overnight open interest at that strike.</p>
+  </div>`;
+}
+
+function bodyHtml() {
+  if (R.loading && !R.boards.length) return '<div class="loading"><div class="spinner"></div>Reading SPY, QQQ and SPX option chains…</div>';
+  if (R.error && !R.boards.some((b) => !b.error)) return `<p class="down">${esc(R.error)}</p><button class="ox-btn" data-rg="refresh">Try again</button>`;
+  const r = R.ratios;
+  const ratioTxt = ['SPX', 'SPY', 'QQQ']
+    .map((id) => (r[id] ? `${r[id].fut}/${id} ${fmt(r[id].ratio, id === 'SPX' ? 4 : 3)}${r[id].matched ? '' : ' (last prices)'}` : null))
+    .filter(Boolean)
+    .join(', ');
+  return `${agreeHtml()}
+    <div class="rg-grid">${R.boards.map(cardHtml).join('')}</div>
+    ${levelsHtml()}
+    <div class="rg-meta muted">
+      <span>Updated ${R.at ? clock(R.at) : 'n/a'}${R.loading ? ', refreshing…' : ''}. Refreshes every 5 minutes while you are on this page.</span>
+      <button class="ox-btn" data-rg="refresh"${R.loading ? ' disabled' : ''}>Refresh</button>
+    </div>
+    <details class="rg-how"><summary>How this is read and what it cannot see</summary>
+      <ul>
+        <li><b>Regime first.</b> Absorbing (net gamma positive): moves tend to get faded and price grinds. Extending (net gamma negative): moves tend to keep going and pullbacks hold less often. At the flip: price is within 0.25% of the zero gamma level, so neither read is settled.</li>
+        <li><b>Expected move</b> is one standard deviation for one trading day from at the money implied volatility of the nearest expiration at least a day out. The ratio compares it with 20 day realized volatility, so above 1x means the day is priced to move more than a normal day for that name.</li>
+        <li><b>Index agreement.</b> Two of three (SPY, QQQ, SPX) on the same regime counts as agreement; anything else is shown as stand aside.</li>
+        <li><b>Through the session.</b> Open interest is set overnight, but the exposure sitting on a strike changes all day as price, time and volatility move. A level whose exposure keeps rising is marked building, one that keeps falling is draining. Tracking runs in this browser only, so it starts when you open the page.</li>
+        <li><b>ES and NQ</b> levels multiply the strike by the futures to index ratio at the latest 5 minute bar both trade (${esc(ratioTxt || 'not available right now')}). Treat them as approximate: the basis moves and the quotes are delayed.</li>
+        <li><b>Limits.</b> Free option data is delayed about 15 minutes and open interest updates once a day. Nobody outside the dealers knows their real positions: this uses the standard assumption that dealers are long calls and short puts. Expirations used: the next four plus the next monthly, within 45 days. Descriptive only, not a trade call or advice.</li>
+      </ul>
+    </details>`;
+}
+
+export function regimeHtml() {
+  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details></section>`;
+}
+
+function paint() {
+  const el = typeof document !== 'undefined' && document.getElementById('rgBody');
+  if (el) el.innerHTML = bodyHtml();
+}
+
+// Start (or keep) the board on the options page. apiFn is the app's fetch helper.
+export function startRegime(apiFn) {
+  api = apiFn;
+  if (!bound && typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest && e.target.closest('[data-rg],[data-rg-tab]');
+      if (!t || !document.getElementById('rgBoard')) return;
+      if (t.dataset.rgTab) {
+        R.tab = t.dataset.rgTab;
+        try {
+          localStorage.setItem('rg:tab', R.tab);
+        } catch {}
+        paint();
+      } else if (t.dataset.rg === 'refresh') refresh(true);
+      else if (t.dataset.rg === 'toggle') {
+        // The click lands before the details element toggles itself.
+        R.open = !t.parentElement.open;
+        try {
+          localStorage.setItem('rg:open', R.open ? '1' : '0');
+        } catch {}
+        if (R.open && !R.at) refresh();
+      }
+    });
+    window.addEventListener('mk-active', () => document.getElementById('rgBoard') && R.open && refresh());
+    bound = true;
+  }
+  if (!timer) {
+    timer = setInterval(() => {
+      if (!document.getElementById('rgBoard')) {
+        clearInterval(timer);
+        timer = null;
+        return;
+      }
+      if (R.open && !quiet()) refresh();
+    }, 60e3);
+  }
+  if (R.open) refresh();
+}
