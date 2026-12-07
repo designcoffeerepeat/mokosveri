@@ -69,6 +69,13 @@ a { color: inherit; }
 /* Header */
 .top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .top-inner { display: flex; align-items: center; gap: 16px; height: 64px; }
+/* Hamburger menu: when the list is taller than the screen, scroll inside it
+   instead of running off the bottom (the header is sticky, so the page can't reach it). */
+.menu-list { max-height: calc(100vh - 72px); max-height: calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* On phones, pin the menu to the screen edges so it never runs off the left side. */
+@media (max-width: 600px) { .menu .menu-list { position: fixed; top: 68px; left: 12px; right: 12px; min-width: 0; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px)); } }
+/* The floating Sections button would sit on top of the open menu's last items. */
+body.menu-open .snav-btn { display: none !important; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; font-size: 17px; white-space: nowrap; }
 .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--ink); position: relative; }
 .mark { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%2334d399' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
