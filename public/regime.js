@@ -662,7 +662,7 @@ function plainHtml() {
     })
     .join('');
   return `<div class="rg-plain tone-${p.tone}">
-    <h4>In plain English</h4>
+    <div class="rg-plain-top"><h4>In plain English</h4><button type="button" class="rg-explain" data-rg="explain">What is all this? Explain it simply</button></div>
     ${acts ? `<div class="rg-acts"><div class="rg-acts-h">Most likely action right now</div>${acts}<p class="muted rg-acts-note">Lean calls means the read favours price going up toward the biggest size; lean puts, down toward it; nothing means stand aside. Even when it leans one way, the framework only acts at the level named, never in the middle and never on a breakout. A rules based read of delayed data, not a recommendation.</p></div>` : ''}
     <p class="rg-plain-h"><b>${esc(p.headline)}</b></p>
     ${p.points.map((x) => `<p>${esc(x)}</p>`).join('')}
@@ -798,8 +798,44 @@ function bodyHtml() {
     </details>`;
 }
 
+// The no jargon explainer, opened from a small button as a modal.
+const EXPLAIN = `
+  <h3>The whole idea, no jargon</h3>
+  <h4>Who moves the price</h4>
+  <p>When people buy and sell options (bets on a stock going up or down), there is a big middleman on the other side of each bet. Think of a bookie. The bookie does not want to take sides, so all day long they buy or sell the actual stock to stay balanced. Those balancing trades are huge, and they push the price around.</p>
+  <h4>The two moods</h4>
+  <p>Depending on what bets are out there, the bookie's balancing works one of two ways:</p>
+  <ul>
+    <li><b>Calm (absorbing):</b> they buy when price drops and sell when it rises. That acts like a shock absorber, so price bounces back and forth in a range. In this mood, buying a dip usually works.</li>
+    <li><b>Trending (extending):</b> they sell when price drops and buy when it rises. That adds fuel, so moves keep going. Buying a dip here usually gets you run over, because the drop keeps dropping.</li>
+  </ul>
+  <p>The <b>flip</b> is the price where the mood switches. Above it is usually calm, below it is usually trending.</p>
+  <h4>How big a day</h4>
+  <p>The <b>expected move</b> is how far the option market thinks price will travel today. The board compares it with an ordinary day, so 1.4x means people are bracing for a bigger day than usual.</p>
+  <h4>The magnets</h4>
+  <p>Some prices have a lot of bets piled on them (the <b>biggest size</b>). Price tends to get pulled toward those prices and to stall when it reaches them. The <b>call wall</b> often acts like a ceiling and the <b>put wall</b> like a floor. The <b>edge</b> is where that pile of bets starts. The method says to get in at the edge, not in the middle of the pile.</p>
+  <h4>Getting stronger or weaker</h4>
+  <p>During the day the board watches whether the pile at each magnet is growing (more likely to hold) or shrinking (likely to give way).</p>
+  <h4>Three markets voting</h4>
+  <p>It checks SPY, QQQ and SPX, three versions of the stock market. If at least two are in the same mood, it trusts the read. If they disagree, the answer is to do nothing.</p>
+  <h4>ES and NQ</h4>
+  <p>These are the futures. They move almost exactly with SPX and QQQ, just at different price numbers, so the board converts each level into the futures price.</p>
+  <h4>What the action line means</h4>
+  <ul>
+    <li><b>Lean calls:</b> the magnet is above price, so the bet is on going up.</li>
+    <li><b>Lean puts:</b> the magnet is below price, so the bet is on going down.</li>
+    <li><b>Nothing:</b> the markets disagree or nothing is clear.</li>
+  </ul>
+  <p>Even with a lean, the method waits for price to come back to the named level and hold there. It never jumps in on a breakout.</p>
+  <h4>The honest catch</h4>
+  <p>Nobody can see the bookie's real book. The board assumes the usual setup, and the free data is about 15 minutes late. Treat it as a weather forecast, not a guarantee, and not advice.</p>`;
+
+function explainDialog() {
+  return `<dialog class="rg-dlg" id="rgExplain" aria-labelledby="rgExplainT"><div class="rg-dlg-in"><button type="button" class="rg-dlg-x" data-rg="explain-close" aria-label="Close">&times;</button>${EXPLAIN.replace('<h3>', '<h3 id="rgExplainT">')}<div class="rg-dlg-f"><button type="button" class="ox-btn" data-rg="explain-close">Got it</button></div></div></dialog>`;
+}
+
 export function regimeHtml() {
-  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ, plus your own tickers</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details></section>`;
+  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ, plus your own tickers</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details>${explainDialog()}</section>`;
 }
 
 function paint() {
@@ -823,6 +859,12 @@ export function startRegime(apiFn) {
           localStorage.setItem('rg:tab', R.tab);
         } catch {}
         paint();
+      } else if (t.dataset.rg === 'explain') {
+        const d = document.getElementById('rgExplain');
+        if (d && d.showModal && !d.open) d.showModal();
+      } else if (t.dataset.rg === 'explain-close') {
+        const d = document.getElementById('rgExplain');
+        if (d && d.open) d.close();
       } else if (t.dataset.rg === 'refresh') refresh(true);
       else if (t.dataset.rg === 'toggle') {
         // The click lands before the details element toggles itself.
@@ -832,6 +874,9 @@ export function startRegime(apiFn) {
         } catch {}
         if (R.open && !R.at) refresh();
       }
+    });
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'rgExplain') e.target.close();
     });
     document.addEventListener('submit', (e) => {
       if (!e.target || e.target.id !== 'rgAddForm') return;
