@@ -4,7 +4,11 @@
 import { json } from './util.js';
 
 export const MAX_USERS = 20;
-const SESSION_DAYS = 30;
+// Sessions last a year and slide: every visit (the /api/auth/me check each page
+// makes) pushes the expiry a full year out again, at most once a day, so an
+// active user is never signed out. Browsers cap cookie Max-Age at 400 days.
+const SESSION_DAYS = 365;
+const RENEW_AFTER_MS = 864e5;
 const COOKIE = 'mk_session';
 const PBKDF2_ITER = 100000; // Workers caps PBKDF2 at 100k iterations
 const enc = new TextEncoder();
@@ -89,14 +93,30 @@ async function createSession(env, request, userId) {
 
 // Returns { id, username, is_admin } or null.
 export async function currentUser(env, request) {
+  return (await lookupSession(env, request))?.user || null;
+}
+
+async function lookupSession(env, request) {
   const token = readCookie(request, COOKIE);
   if (!token || token.length > 100) return null;
+  const hash = await sha256(token);
   const row = await env.DB.prepare(
-    'SELECT u.id, u.username, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?'
+    'SELECT u.id, u.username, u.is_admin, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?'
   )
-    .bind(await sha256(token), Date.now())
+    .bind(hash, Date.now())
     .first();
-  return row ? { id: row.id, username: row.username, isAdmin: !!row.is_admin } : null;
+  if (!row) return null;
+  return { token, hash, expiresAt: row.expires_at, user: { id: row.id, username: row.username, isAdmin: !!row.is_admin } };
+}
+
+// Pushes a live session's expiry a full SESSION_DAYS out again and returns a
+// fresh cookie, or null when it was already renewed in the last day.
+async function renewSession(env, request, s) {
+  const now = Date.now();
+  const full = now + SESSION_DAYS * 864e5;
+  if (full - s.expiresAt < RENEW_AFTER_MS) return null;
+  await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(full, s.hash).run();
+  return sessionCookie(s.token, SESSION_DAYS * 86400, isSecure(request));
 }
 
 // ---------- rate limiting (fixed window, stored in D1) ----------
@@ -163,8 +183,10 @@ export async function handleAuth(request, env, path) {
   }
 
   if (path === '/api/auth/me' && method === 'GET') {
-    const u = await currentUser(env, request);
-    return json({ user: u });
+    const s = await lookupSession(env, request);
+    if (!s) return json({ user: null });
+    const cookie = await renewSession(env, request, s);
+    return json({ user: s.user }, 200, cookie ? { 'set-cookie': cookie } : {});
   }
 
   if (path === '/api/auth/signup' && method === 'POST') {

@@ -23,8 +23,11 @@ let current = null;
 
 export function getMe(force = false) {
   if (!mePromise || force) {
-    mePromise = req('GET', '/api/auth/me')
-      .then((d) => (current = d.user || null))
+    // A network blip or server hiccup is not a sign out: try once more before
+    // showing the page as signed out.
+    const ask = () => req('GET', '/api/auth/me').then((d) => (current = d.user || null));
+    mePromise = ask()
+      .catch(() => new Promise((r) => setTimeout(r, 1500)).then(ask))
       .catch(() => (current = null));
   }
   return mePromise;
