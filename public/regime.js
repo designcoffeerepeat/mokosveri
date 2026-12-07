@@ -488,13 +488,44 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
     const end = em ? (up ? b.spot - em : b.spot + em) : null;
     return `${label}: the pull is ${dir} ${target}. In a trending market a ${dip} entry tends to get run over, so this framework skips them and waits for a true end of range${end != null ? ` (the far edge of today's expected move is around ${lvl(b, end)})` : ''} or a retest of a level after it breaks. Never chase the breakout itself.${trTxt}${note}`;
   };
+  // The one basic action the framework leans toward: calls (long), puts
+  // (short) or nothing, plus the condition that has to happen first.
+  const actionFor = (label, b, st, reasonNone = '') => {
+    const none = (when) => ({ label, act: 'none', when });
+    if (reasonNone) return none(reasonNone);
+    if (!b || !b.levels || !b.levels.nodes.length) return none('No clear size near price.');
+    if (st !== 'absorbing' && st !== 'extending') return none(`Sitting on its flip level, no settled regime. Wait until it moves clear of ${b.flip != null ? lvl(b, b.flip) : 'the flip'}.`);
+    const nodes = b.levels.nodes;
+    const big = nodes.reduce((x, n) => (Math.abs(n.net) > Math.abs(x.net) ? n : x), nodes[0]);
+    if (big.inside) return none('Price is inside the biggest size. Wait for it to leave and come back to the edge.');
+    const up = big.k > b.spot;
+    const act = up ? 'calls' : 'puts';
+    const behind = nodes.filter((n) => !n.inside && (up ? n.k < b.spot : n.k > b.spot)).sort((x, y) => Math.abs(x.k - b.spot) - Math.abs(y.k - b.spot))[0];
+    const tgt = `toward ${lvl(b, big.k)}`;
+    let when;
+    if (st === 'absorbing') {
+      const at = behind && Math.abs(b.spot - behind.edge) / b.spot < 0.0015;
+      when = at
+        ? `Price is at the entry edge (${lvl(b, behind.edge)}) now. Only if it holds there, ${tgt}.`
+        : `Not yet. Wait for a ${up ? 'pullback' : 'bounce'} into ${behind ? lvl(b, behind.edge) : 'a level'} that holds, aiming ${tgt}. Do not chase.`;
+    } else {
+      when = `Not yet. Trending, so skip ${up ? 'pullbacks' : 'bounces'}: wait for the end of the range or a retest of a level after it breaks, aiming ${tgt}. Never the breakout itself.`;
+    }
+    return { label, act, when, weak: b.regime !== st };
+  };
   const regWord = (r) => (r === 'flip' ? 'at the flip' : r === 'absorbing' ? 'calm (absorbing)' : r === 'extending' ? 'trending (extending)' : r);
   // Your own tickers: read on their own regime, whatever the indices say.
   const own = mine.map((b) => playFor(`${b.id} (its own read: ${regWord(b.regime)})`, b, b.regime)).filter(Boolean);
+  const ownActs = mine.map((b) => actionFor(b.id, b, b.regime));
+  const pick = (ids) => ids.map((id) => live.find((b) => b.id === id)).find(Boolean);
+  const futs = [
+    ['ES', pick(['SPX', 'SPY'])],
+    ['NQ', pick(['QQQ'])],
+  ].filter(([, b]) => b);
 
-  if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: own.length ? 'Not enough index data for a market read yet.' : 'Not enough data for a read yet.', points: [], plays: [], own };
+  if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: own.length ? 'Not enough index data for a market read yet.' : 'Not enough data for a read yet.', points: [], plays: [], own, actions: ownActs };
 
-  const out = { tone: 'warn', headline: '', points: [], plays: [], own };
+  const out = { tone: 'warn', headline: '', points: [], plays: [], own, actions: [] };
   const st = agree.state;
   if (st === 'disagree' || st === 'flip') {
     out.headline = st === 'flip' ? 'No clear environment: sit this one out for now.' : 'The indices disagree: sit this one out for now.';
@@ -504,6 +535,8 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
         : 'SPY, QQQ and SPX are not in the same kind of market. When they disagree, this framework does nothing and waits for at least two of them to line up.'
     );
     out.plays.push('Wait. Check back after the next refresh or after a decent move, and act only once two of the three agree.');
+    const why = st === 'flip' ? 'No settled regime across the indices. Wait.' : 'The indices disagree. Wait until two of three line up.';
+    out.actions = [...futs.map(([fut]) => actionFor(fut, null, st, why)), ...ownActs];
     return out;
   }
   out.tone = st === 'absorbing' ? 'up' : 'down';
@@ -518,12 +551,8 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
   );
 
   // One read per future: ES from SPX (else SPY), NQ from QQQ.
-  const pick = (ids) => ids.map((id) => live.find((b) => b.id === id)).find(Boolean);
-  for (const [fut, b] of [
-    ['ES', pick(['SPX', 'SPY'])],
-    ['NQ', pick(['QQQ'])],
-  ]) {
-    if (!b) continue;
+  for (const [fut, b] of futs) {
+    out.actions.push(actionFor(fut, b, st));
     const note = b.regime !== st ? ` Note: ${b.id} on its own reads ${b.regime === 'flip' ? 'at the flip' : b.regime}, so this side has less backing.` : '';
     const p = playFor(fut, b, st, note);
     if (p) out.plays.push(p);
@@ -536,6 +565,7 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
     else if (avg <= 0.8) out.points.push(`Options are pricing a quieter day than normal (about ${avg.toFixed(1)}x a usual day). Expect smaller moves, so targets sit closer.`);
     else out.points.push('Options are pricing roughly a normal sized day.');
   }
+  out.actions.push(...ownActs);
   return out;
 }
 
@@ -622,8 +652,18 @@ export function removeCustom(t) {
 function plainHtml() {
   const p = plainRead(R.agree, R.boards, R.ratios, R.snaps);
   if (!p.headline) return '';
-  return `<div class="rg-plain ${p.tone}">
+  const ACT = { calls: ['Lean calls', 'up', '\u25B2'], puts: ['Lean puts', 'down', '\u25BC'], none: ['Nothing', 'flat', '\u25CF'] };
+  const acts = (p.actions || [])
+    .map((a) => {
+      const [txt, cls, icon] = ACT[a.act];
+      const fut = a.label === 'ES' || a.label === 'NQ';
+      const sub = a.act === 'none' ? '' : fut ? (a.act === 'calls' ? ' (long)' : ' (short)') : '';
+      return `<div class="rg-act"><span class="rg-act-l mono">${esc(a.label)}</span><span class="rg-act-p ${cls}">${icon} ${txt}${sub}</span>${a.weak ? '<span class="rg-act-w">low conviction</span>' : ''}<span class="rg-act-when">${esc(a.when)}</span></div>`;
+    })
+    .join('');
+  return `<div class="rg-plain tone-${p.tone}">
     <h4>In plain English</h4>
+    ${acts ? `<div class="rg-acts"><div class="rg-acts-h">Most likely action right now</div>${acts}<p class="muted rg-acts-note">Lean calls means the read favours price going up toward the biggest size; lean puts, down toward it; nothing means stand aside. Even when it leans one way, the framework only acts at the level named, never in the middle and never on a breakout. A rules based read of delayed data, not a recommendation.</p></div>` : ''}
     <p class="rg-plain-h"><b>${esc(p.headline)}</b></p>
     ${p.points.map((x) => `<p>${esc(x)}</p>`).join('')}
     ${p.plays.length ? `<h5>What a good setup would look like</h5><ul>${p.plays.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}

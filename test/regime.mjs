@@ -133,4 +133,24 @@ assert.match(mixed.own[0], /true end of range/);
 assert.equal(plainRead({ state: 'disagree' }, [spx, qqq, tsla], ratios).own.length, 1);
 assert.match(plainRead({ state: 'disagree' }, [{ ...tsla, regime: 'flip', flip: 401 }], ratios).own[0], /Sit it out/);
 
+// Most likely action: calls, puts or nothing
+const acts = (r) => Object.fromEntries(r.actions.map((a) => [a.label, a]));
+let A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [spx, qqq], ratios));
+assert.equal(A.ES.act, 'calls'); // biggest size above price
+assert.equal(A.NQ.act, 'puts'); // biggest size below price
+assert.match(A.ES.when, /^Not yet\. Wait for a pullback into ES 6,010/);
+assert.ok(!A.ES.weak);
+A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [{ ...spx, spot: 5950.5 }], ratios));
+assert.match(A.ES.when, /at the entry edge/);
+A = acts(plainRead({ state: 'extending', count: 2, of: 3 }, [spx, qqq], ratios));
+assert.equal(A.ES.act, 'calls');
+assert.ok(A.ES.weak); // SPX itself reads absorbing
+assert.match(A.ES.when, /Never the breakout/);
+A = acts(plainRead({ state: 'disagree' }, [spx, qqq, tsla], ratios));
+assert.equal(A.ES.act, 'none');
+assert.equal(A.NQ.act, 'none');
+assert.equal(A.TSLA.act, 'puts'); // own ticker reads on its own
+A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [{ ...spx, levels: { nodes: [{ ...node(6000, 9e9, 6000), inside: true }] } }], ratios));
+assert.equal(A.ES.act, 'none');
+
 console.log('regime: all tests passed');
