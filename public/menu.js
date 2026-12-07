@@ -5,10 +5,13 @@ if (btn && list) {
   const close = () => {
     list.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('menu-open');
   };
   const open = () => {
     list.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
+    list.scrollTop = 0;
+    document.body.classList.add('menu-open');
     const first = list.querySelector('a');
     if (first) first.focus();
   };
