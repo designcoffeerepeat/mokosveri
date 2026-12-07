@@ -1,7 +1,7 @@
 // Offline tests for the market regime board math (public/regime.js).
 // Run: node test/regime.mjs
 import assert from 'node:assert/strict';
-import { plainRead, gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
+import { cleanCustom, addCustom, removeCustom, plainRead, gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
 
 const now = Date.UTC(2026, 11, 7, 15, 0, 0); // Monday 10 AM New York
 const exp = Date.UTC(2026, 11, 11) / 1000; // Friday
@@ -110,5 +110,27 @@ assert.match(pr3.plays[0], /Never chase the breakout/);
 assert.equal(plainRead({ state: 'disagree' }, [spx, qqq], ratios).plays[0].startsWith('Wait.'), true);
 assert.match(plainRead({ state: 'flip', count: 2, of: 3 }, [spx], ratios).headline, /sit this one out/);
 for (const t of [JSON.stringify(pr3)]) assert.ok(!t.includes('\u2014') && !t.includes('—'));
+
+// Your own tickers
+assert.equal(cleanCustom(' nvda '), 'NVDA');
+assert.equal(cleanCustom('$brk.b'), 'BRK.B');
+assert.equal(cleanCustom('SPY'), null); // already on the board
+assert.equal(cleanCustom('bad ticker!'), null);
+assert.equal(addCustom('tsla'), true);
+assert.equal(addCustom('TSLA'), false); // duplicate
+assert.equal(addCustom('AAPL'), true);
+assert.equal(addCustom('AMD'), true);
+assert.equal(addCustom('IWM'), false); // cap of 3
+removeCustom('AMD');
+assert.equal(addCustom('IWM'), true);
+const tsla = { id: 'TSLA', ix: { custom: true }, spot: 400, regime: 'extending', em: { move: 12 }, levels: { nodes: [node(380, -4e8, 400), node(410, 1e8, 400)] } };
+const mixed = plainRead({ state: 'absorbing', count: 2, of: 2 }, [spx, qqq, tsla], ratios);
+assert.equal(mixed.plays.length, 2); // custom never joins the index plays
+assert.equal(mixed.own.length, 1);
+assert.match(mixed.own[0], /^TSLA \(its own read: trending \(extending\)\): the pull is down toward the biggest size at TSLA 380/);
+assert.match(mixed.own[0], /true end of range/);
+// Shown even when the indices say stand aside
+assert.equal(plainRead({ state: 'disagree' }, [spx, qqq, tsla], ratios).own.length, 1);
+assert.match(plainRead({ state: 'disagree' }, [{ ...tsla, regime: 'flip', flip: 401 }], ratios).own[0], /Sit it out/);
 
 console.log('regime: all tests passed');
