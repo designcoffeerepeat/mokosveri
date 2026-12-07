@@ -1,7 +1,7 @@
 // Option chain on the ticker page. Nothing loads until the section scrolls
 // near the screen, so the rest of the page stays fast. Calls on the left, puts
 // on the right, strike in the middle, in the money cells shaded. Tapping a
-// contract opens the options calculator with that exact contract filled in.
+// contract opens Options Research with that exact contract filled in.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ok = (v) => v != null && isFinite(v);
@@ -97,7 +97,7 @@ export function chainTableHtml(chain, opts = {}) {
   const verb = side === 1 ? 'Buy' : 'Sell';
   const linkFor = (c, type) =>
     c
-      ? `<a class="oc-go" data-type="${type}" href="${esc(calcHref(chain.symbol, chain.expiration, c.strike, type, side))}" aria-label="${verb} the ${strikeFmt(c.strike)} ${type === 'C' ? 'call' : 'put'} in the options calculator" title="Open in the options calculator"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9 7h6M9 12h1.5M13.5 12H15M9 16h1.5M13.5 16H15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a>`
+      ? `<a class="oc-go" data-type="${type}" href="${esc(calcHref(chain.symbol, chain.expiration, c.strike, type, side))}" aria-label="${verb} the ${strikeFmt(c.strike)} ${type === 'C' ? 'call' : 'put'} in Options Research" title="Open in Options Research"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9 7h6M9 12h1.5M13.5 12H15M9 16h1.5M13.5 16H15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a>`
       : '';
   const colHeads = cols.map(([, l]) => `<th class="num">${l}</th>`).join('');
   // One side only (handy on phones): strike first so it stays in view.
@@ -155,7 +155,7 @@ export function mountChain(box, ticker, api) {
       return;
     }
     if (!c.chain || !c.expirations.length) {
-      box.innerHTML = `<div class="card oc-card"><p class="muted oc-note">No listed options found for ${esc(ticker)} right now. You can still model a trade with estimated prices in the <a href="${esc(`#/options?t=${encodeURIComponent(ticker)}`)}">options calculator</a>.</p></div>`;
+      box.innerHTML = `<div class="card oc-card"><p class="muted oc-note">No listed options found for ${esc(ticker)} right now. You can still model a trade with estimated prices in the <a href="${esc(`#/options?t=${encodeURIComponent(ticker)}`)}">Options Research</a>.</p></div>`;
       return;
     }
     const t = chainTableHtml(c, st);
@@ -168,7 +168,7 @@ export function mountChain(box, ticker, api) {
       </div>
       <div class="tbl-wrap oc-wrap">${t.html}</div>
       <div class="oc-foot">
-        <span class="muted">Shaded cells are in the money. Tap a contract to ${st.side === 1 ? 'buy' : 'sell'} it in the options calculator. Delta is estimated from IV. Quotes can be delayed.</span>
+        <span class="muted">Shaded cells are in the money. Tap a contract to ${st.side === 1 ? 'buy' : 'sell'} it in Options Research. Delta is estimated from IV. Quotes can be delayed.</span>
         ${t.hidden || st.around === 0 ? `<button type="button" class="oc-more" data-act="more">${st.around === 0 ? 'Show strikes near the price' : `Show all strikes (${t.hidden} more)`}</button>` : ''}
       </div>
     </div>`;

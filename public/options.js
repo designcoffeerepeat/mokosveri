@@ -1,4 +1,4 @@
-// Mokosveri options profit calculator. Route: #/options or #/options?t=TICKER
+// Mokosveri Options Research page. Route: #/options or #/options?t=TICKER
 // Black-Scholes for values before expiration, intrinsic value at expiration.
 // The market regime board (SPY, QQQ, SPX dealer exposure) lives in regime.js.
 import { regimeHtml, startRegime } from './regime.js';
@@ -527,7 +527,7 @@ function legRow(l, i, strikes) {
 function inputsHtml() {
   const strikes = strikeList();
   return `
-  <section class="hero ox-hero"><h1>Options profit calculator</h1>
+  <section class="hero ox-hero"><h1>Options Research</h1>
     <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration. Own shares? <a href="#oxCc" data-act="cc-jump">Work out covered call income</a>.</p></section>
   ${regimeHtml()}
   <div class="card ox-card">
@@ -874,7 +874,7 @@ async function loadTicker(t, date = null, preset = null) {
     try {
       if (location.hash !== `#/options?t=${S.ticker}`) history.replaceState(null, '', `#/options?t=${encodeURIComponent(S.ticker)}`);
     } catch {}
-    document.title = `${S.ticker} options calculator · Mokosveri`;
+    document.title = `${S.ticker} Options Research · Mokosveri`;
   } catch (e) {
     S.error = e.message || 'Could not load that ticker.';
   }
@@ -1060,7 +1060,7 @@ let bound = false;
 export function renderOptions(appEl, apiFn) {
   root = appEl;
   api = apiFn;
-  document.title = 'Options calculator · Mokosveri';
+  document.title = 'Options Research · Mokosveri';
   if (!bound) {
     // Delegated listeners on the app container, ignored when another page is showing
     const guard = (fn) => (e) => {
