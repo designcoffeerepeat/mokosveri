@@ -38,6 +38,18 @@ export const INDICES = [
   { id: 'SPX', chain: '^SPX', hist: 'SPX', fut: 'ES', name: 'S&P 500 index' },
 ];
 const FUTS = { ES: 'ES=F', NQ: 'NQ=F' };
+export const MAX_CUSTOM = 3;
+
+// Tickers the reader adds to the board. They get their own card, levels and
+// plain English read, but never count toward the SPY, QQQ, SPX agreement.
+export function cleanCustom(t) {
+  const s = String(t || '').trim().toUpperCase().replace(/^\$/, '');
+  if (!/^\^?[A-Z][A-Z0-9.\-]{0,9}$/.test(s)) return null;
+  if (INDICES.some((x) => x.id === s || x.chain === s)) return null;
+  return s;
+}
+const customIx = (t) => ({ id: t, chain: t, hist: t, fut: null, name: '', custom: true });
+const allIx = () => [...INDICES, ...R.custom.map(customIx)];
 
 // ---------- math ----------
 const npdf = (x) => Math.exp(-(x * x) / 2) / Math.sqrt(2 * Math.PI);
@@ -335,6 +347,8 @@ const R = {
   open: true,
   snaps: [],
   daily: {}, // cached daily bars per index (loaded once)
+  custom: [], // tickers the reader added
+  addError: '',
 };
 let api = null;
 let timer = null;
@@ -343,8 +357,10 @@ let bound = false;
 try {
   const o = localStorage.getItem('rg:open');
   if (o === '0') R.open = false;
+  const c = JSON.parse(localStorage.getItem('rg:custom') || '[]');
+  if (Array.isArray(c)) R.custom = c.map(cleanCustom).filter(Boolean).slice(0, MAX_CUSTOM);
   const t = localStorage.getItem('rg:tab');
-  if (t && INDICES.some((x) => x.id === t)) R.tab = t;
+  if (t && allIx().some((x) => x.id === t)) R.tab = t;
 } catch {}
 
 async function loadChains(sym, now) {
@@ -408,7 +424,7 @@ export async function refresh(force = false) {
   const now = Date.now();
   const [boards] = await Promise.all([
     Promise.all(
-      INDICES.map(async (ix) => {
+      allIx().map(async (ix) => {
         try {
           const b = await buildBoard(ix, now);
           try {
@@ -427,7 +443,7 @@ export async function refresh(force = false) {
   R.boards = boards;
   const live = boards.filter((b) => !b.error);
   if (!live.length) R.error = 'Option chains are unavailable right now. Try again in a few minutes.';
-  R.agree = agreement(live.map((b) => b.regime));
+  R.agree = agreement(live.filter((b) => !b.ix.custom).map((b) => b.regime));
   R.snaps = saveSnap(live, now);
   R.at = now;
   R.loading = false;
@@ -441,15 +457,44 @@ export async function refresh(force = false) {
 // a pullback or a retest, never on a breakout, stand aside when the indices
 // disagree. Returns { tone, headline, points[], plays[] }.
 export function plainRead(agree, boards, ratios = {}, snaps = []) {
-  const live = (boards || []).filter((b) => b && !b.error);
+  const all = (boards || []).filter((b) => b && !b.error);
+  const live = all.filter((b) => !(b.ix && b.ix.custom));
+  const mine = all.filter((b) => b.ix && b.ix.custom);
   const nf = (v) => (ok(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: v > 1000 ? 0 : 2 }) : 'n/a');
   const lvl = (b, k) => {
     const r = ratios[b.id];
     return r && ok(k) ? `${r.fut} ${nf(k * r.ratio)} (${b.id} ${nf(k)})` : `${b.id} ${nf(k)}`;
   };
-  if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: 'Not enough data for a read yet.', points: [], plays: [] };
 
-  const out = { tone: 'warn', headline: '', points: [], plays: [] };
+  // The setup for one name in one regime.
+  const playFor = (label, b, st, note = '') => {
+    if (!b || !b.levels || !b.levels.nodes.length) return null;
+    if (st !== 'absorbing' && st !== 'extending') return `${label}: price is sitting on its flip level, so there is no settled regime. Sit it out until it moves clear of ${b.flip != null ? lvl(b, b.flip) : 'the flip'}.`;
+    const nodes = b.levels.nodes;
+    const big = nodes.reduce((x, n) => (Math.abs(n.net) > Math.abs(x.net) ? n : x), nodes[0]);
+    const tr = trendAt(snaps, b.id, big.k);
+    const trTxt = tr.state === 'building' ? ' It is building through the session, so it is more likely to hold.' : tr.state === 'draining' ? ' It is draining through the session, so it is losing pull and whatever sits behind it matters more.' : '';
+    if (big.inside) return `${label}: price is sitting inside the biggest size (${lvl(b, big.from)} to ${lvl(b, big.to)}). The middle of a level is where this framework does not enter. Wait for price to leave it and come back to its edge.${trTxt}${note}`;
+    const up = big.k > b.spot;
+    // The nearest level between price and the big size is where a pullback would be met.
+    const behind = nodes.filter((n) => !n.inside && (up ? n.k < b.spot : n.k > b.spot)).sort((x, y) => Math.abs(x.k - b.spot) - Math.abs(y.k - b.spot))[0];
+    const dir = up ? 'up toward' : 'down toward';
+    const dip = up ? 'pullback' : 'bounce';
+    const target = `the biggest size at ${lvl(b, big.k)}`;
+    if (st === 'absorbing') {
+      return `${label}: the pull is ${dir} ${target}. The setup this framework waits for is a ${dip} into ${behind ? `the edge of the level at ${lvl(b, behind.edge)}` : 'a level on the other side of price'} that holds, then trading ${dir.split(' ')[0]} toward the size. Not a breakout, and not in the middle of a level.${trTxt}${note}`;
+    }
+    const em = b.em && b.em.move;
+    const end = em ? (up ? b.spot - em : b.spot + em) : null;
+    return `${label}: the pull is ${dir} ${target}. In a trending market a ${dip} entry tends to get run over, so this framework skips them and waits for a true end of range${end != null ? ` (the far edge of today's expected move is around ${lvl(b, end)})` : ''} or a retest of a level after it breaks. Never chase the breakout itself.${trTxt}${note}`;
+  };
+  const regWord = (r) => (r === 'flip' ? 'at the flip' : r === 'absorbing' ? 'calm (absorbing)' : r === 'extending' ? 'trending (extending)' : r);
+  // Your own tickers: read on their own regime, whatever the indices say.
+  const own = mine.map((b) => playFor(`${b.id} (its own read: ${regWord(b.regime)})`, b, b.regime)).filter(Boolean);
+
+  if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: own.length ? 'Not enough index data for a market read yet.' : 'Not enough data for a read yet.', points: [], plays: [], own };
+
+  const out = { tone: 'warn', headline: '', points: [], plays: [], own };
   const st = agree.state;
   if (st === 'disagree' || st === 'flip') {
     out.headline = st === 'flip' ? 'No clear environment: sit this one out for now.' : 'The indices disagree: sit this one out for now.';
@@ -478,33 +523,10 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
     ['ES', pick(['SPX', 'SPY'])],
     ['NQ', pick(['QQQ'])],
   ]) {
-    if (!b || !b.levels || !b.levels.nodes.length) continue;
-    const nodes = b.levels.nodes;
-    const big = nodes.reduce((x, n) => (Math.abs(n.net) > Math.abs(x.net) ? n : x), nodes[0]);
-    const tr = trendAt(snaps, b.id, big.k);
-    const trTxt = tr.state === 'building' ? ' It is building through the session, so it is more likely to hold.' : tr.state === 'draining' ? ' It is draining through the session, so it is losing pull and whatever sits behind it matters more.' : '';
-    const own = b.regime !== st ? ` Note: ${b.id} on its own reads ${b.regime === 'flip' ? 'at the flip' : b.regime}, so this side has less backing.` : '';
-    if (big.inside) {
-      out.plays.push(`${fut}: price is sitting inside the biggest size (${lvl(b, big.from)} to ${lvl(b, big.to)}). The middle of a level is where this framework does not enter. Wait for price to leave it and come back to its edge.${trTxt}${own}`);
-      continue;
-    }
-    const up = big.k > b.spot;
-    // The nearest level between price and the big size is where a pullback would be met.
-    const behind = nodes.filter((n) => !n.inside && (up ? n.k < b.spot : n.k > b.spot)).sort((x, y) => Math.abs(x.k - b.spot) - Math.abs(y.k - b.spot))[0];
-    const dir = up ? 'up toward' : 'down toward';
-    const dip = up ? 'pullback' : 'bounce';
-    const target = `the biggest size at ${lvl(b, big.k)}`;
-    if (st === 'absorbing') {
-      out.plays.push(
-        `${fut}: the pull is ${dir} ${target}. The setup this framework waits for is a ${dip} into ${behind ? `the edge of the level at ${lvl(b, behind.edge)}` : 'a level on the other side of price'} that holds, then trading ${dir.split(' ')[0]} toward the size. Not a breakout, and not in the middle of a level.${trTxt}${own}`
-      );
-    } else {
-      const em = b.em && b.em.move;
-      const end = em ? (up ? b.spot - em : b.spot + em) : null;
-      out.plays.push(
-        `${fut}: the pull is ${dir} ${target}. In a trending market a ${dip} entry tends to get run over, so this framework skips them and waits for a true end of range${end != null ? ` (the far edge of today's expected move is around ${lvl(b, end)})` : ''} or a retest of a level after it breaks. Never chase the breakout itself.${trTxt}${own}`
-      );
-    }
+    if (!b) continue;
+    const note = b.regime !== st ? ` Note: ${b.id} on its own reads ${b.regime === 'flip' ? 'at the flip' : b.regime}, so this side has less backing.` : '';
+    const p = playFor(fut, b, st, note);
+    if (p) out.plays.push(p);
   }
 
   const ratios2 = live.map((b) => b.ratio).filter(ok);
@@ -547,7 +569,7 @@ function futLevel(id, k) {
 function agreeHtml() {
   const a = R.agree;
   if (!a || a.state === 'unknown') return '';
-  const live = R.boards.filter((b) => !b.error);
+  const live = R.boards.filter((b) => !b.error && !b.ix.custom);
   const names = live.map((b) => `${b.id} ${REG[b.regime].label.toLowerCase()}`).join(', ');
   if (a.state === 'flip') {
     return `<div class="rg-agree warn"><b>${a.count === a.of ? `All ${a.of}` : `${a.count} of ${a.of}`} at the flip: no settled regime, stand aside.</b> ${esc(names)}.</div>`;
@@ -561,6 +583,42 @@ function agreeHtml() {
   return `<div class="rg-agree ${r.cls}"><b>${word}: ${r.label.toLowerCase()}.</b> ${esc(names)}.${missing ? ` <span class="muted">${missing} index unavailable, reading the rest.</span>` : ''}</div>`;
 }
 
+function addHtml() {
+  const full = R.custom.length >= MAX_CUSTOM;
+  return `<form class="rg-add" id="rgAddForm" autocomplete="off">
+    <label for="rgAddInput">Add your own ticker</label>
+    <div class="ox-join"><input id="rgAddInput" type="text" placeholder="${full ? `Up to ${MAX_CUSTOM}, remove one first` : 'e.g. NVDA, TSLA, IWM'}" spellcheck="false"${full ? ' disabled' : ''} /><button type="submit"${full ? ' disabled' : ''}>Add</button></div>
+    <span class="muted">Gets its own card, levels and read. Saved in this browser. Not part of the index agreement.</span>
+    ${R.addError ? `<span class="down">${esc(R.addError)}</span>` : ''}
+  </form>`;
+}
+
+function saveCustom() {
+  try {
+    localStorage.setItem('rg:custom', JSON.stringify(R.custom));
+  } catch {}
+}
+
+export function addCustom(raw) {
+  const t = cleanCustom(raw);
+  R.addError = '';
+  if (!t) R.addError = INDICES.some((x) => x.id === String(raw || '').trim().toUpperCase()) ? 'That one is already on the board.' : 'That does not look like a ticker symbol.';
+  else if (R.custom.includes(t)) R.addError = `${t} is already on the board.`;
+  else if (R.custom.length >= MAX_CUSTOM) R.addError = `Up to ${MAX_CUSTOM} of your own tickers. Remove one first.`;
+  if (R.addError) return false;
+  R.custom.push(t);
+  saveCustom();
+  R.tab = t;
+  return true;
+}
+
+export function removeCustom(t) {
+  R.custom = R.custom.filter((x) => x !== t);
+  R.boards = R.boards.filter((b) => b.id !== t);
+  if (R.tab === t) R.tab = 'SPX';
+  saveCustom();
+}
+
 function plainHtml() {
   const p = plainRead(R.agree, R.boards, R.ratios, R.snaps);
   if (!p.headline) return '';
@@ -569,6 +627,7 @@ function plainHtml() {
     <p class="rg-plain-h"><b>${esc(p.headline)}</b></p>
     ${p.points.map((x) => `<p>${esc(x)}</p>`).join('')}
     ${p.plays.length ? `<h5>What a good setup would look like</h5><ul>${p.plays.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${p.own && p.own.length ? `<h5>Your tickers</h5><ul>${p.own.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="muted rg-own-note">Your tickers are read on their own option chain and do not count toward the index agreement. A single stock can sit in a different regime from the market.</p>` : ''}
     <details class="rg-gloss"><summary>Quick glossary</summary><dl>
       <dt>Regime</dt><dd>What kind of market it is right now: calm and back and forth (absorbing) or trending (extending). Read this first, it changes everything else.</dd>
       <dt>Gamma flip</dt><dd>The price where the market switches between calm and trending. Above it usually calm, below it usually trending.</dd>
@@ -585,7 +644,7 @@ function plainHtml() {
 
 function cardHtml(b) {
   if (b.error) {
-    return `<div class="rg-ix"><div class="rg-ix-h"><b>${b.id}</b><span class="muted">${esc(b.ix.name)}</span></div><p class="muted">Unavailable: ${esc(b.error)}</p></div>`;
+    return `<div class="rg-ix"><div class="rg-ix-h"><b>${esc(b.id)}</b><span class="muted">${esc(b.ix.name)}</span>${b.ix.custom ? `<button class="rg-x" data-rg-del="${esc(b.id)}" title="Remove ${esc(b.id)}" aria-label="Remove ${esc(b.id)}">&times;</button>` : ''}</div><p class="muted">Unavailable: ${esc(b.error)}${b.ix.custom ? '. Check the symbol has listed options.' : ''}</p></div>`;
   }
   const r = REG[b.regime];
   const flipTxt = b.flip != null
@@ -598,7 +657,7 @@ function cardHtml(b) {
     return f ? `<small class="rg-fut">${f}</small>` : '';
   };
   return `<div class="rg-ix">
-    <div class="rg-ix-h"><b>${b.id}</b><span class="muted">${fmt(b.spot)}</span><span class="rg-badge ${r.cls}">${r.label}</span></div>
+    <div class="rg-ix-h"><b>${esc(b.id)}</b><span class="muted">${fmt(b.spot)}</span><span class="rg-badge ${r.cls}">${r.label}</span>${b.ix.custom ? `<button class="rg-x" data-rg-del="${esc(b.id)}" title="Remove ${esc(b.id)}" aria-label="Remove ${esc(b.id)}">&times;</button>` : ''}</div>
     <p class="rg-line">${r.line}</p>
     <dl class="rg-dl">
       <dt>Net gamma</dt><dd class="mono ${b.net >= 0 ? 'up' : 'down'}">${bn(b.net)} <span class="muted">per 1% move</span></dd>
@@ -622,7 +681,7 @@ const TREND = {
 function levelsHtml() {
   const b = R.boards.find((x) => x.id === R.tab && !x.error) || R.boards.find((x) => !x.error);
   if (!b) return '';
-  const tabs = INDICES.map((ix) => {
+  const tabs = allIx().map((ix) => {
     const bb = R.boards.find((x) => x.id === ix.id);
     const dis = !bb || bb.error;
     return `<button class="rg-tab${ix.id === b.id ? ' on' : ''}" data-rg-tab="${ix.id}"${dis ? ' disabled' : ''}>${ix.id}</button>`;
@@ -663,7 +722,7 @@ function levelsHtml() {
   return `<div class="rg-levels">
     <div class="rg-levels-h"><b>Biggest size</b><div class="rg-tabs">${tabs}</div></div>
     <div class="tbl-wrap"><table class="rg-tbl">
-      <thead><tr><th>Strike</th><th>${b.ix.fut} approx</th><th>Net gamma</th><th>Cluster</th><th>Edge toward price</th><th>Through the session</th><th class="rg-hide-sm">Vol / OI</th></tr></thead>
+      <thead><tr><th>Strike</th><th>${b.ix.fut ? `${b.ix.fut} approx` : 'Futures'}</th><th>Net gamma</th><th>Cluster</th><th>Edge toward price</th><th>Through the session</th><th class="rg-hide-sm">Vol / OI</th></tr></thead>
       <tbody>${body.join('') || '<tr><td colspan="7" class="muted">No size within 5% of price.</td></tr>'}</tbody>
     </table></div>
     <p class="rg-foot muted">Spot ${fmt(b.spot)}. Largest exposure nodes within 5% of price, highest strike first. The cluster is the run of neighbouring strikes still carrying at least 40% of the node's size; the edge is where that size stops on the side facing price. ${trackNote} Building or draining compares exposure now with about 45 minutes ago (8% or more either way). Vol / OI is today's volume against overnight open interest at that strike.</p>
@@ -671,7 +730,7 @@ function levelsHtml() {
 }
 
 function bodyHtml() {
-  if (R.loading && !R.boards.length) return '<div class="loading"><div class="spinner"></div>Reading SPY, QQQ and SPX option chains…</div>';
+  if (R.loading && !R.boards.length) return `<div class="loading"><div class="spinner"></div>Reading ${esc(['SPY', 'QQQ', 'SPX', ...R.custom].join(', '))} option chains…</div>`;
   if (R.error && !R.boards.some((b) => !b.error)) return `<p class="down">${esc(R.error)}</p><button class="ox-btn" data-rg="refresh">Try again</button>`;
   const r = R.ratios;
   const ratioTxt = ['SPX', 'SPY', 'QQQ']
@@ -680,6 +739,7 @@ function bodyHtml() {
     .join(', ');
   return `${agreeHtml()}
     <div class="rg-grid">${R.boards.map(cardHtml).join('')}</div>
+    ${addHtml()}
     ${plainHtml()}
     ${levelsHtml()}
     <div class="rg-meta muted">
@@ -699,7 +759,7 @@ function bodyHtml() {
 }
 
 export function regimeHtml() {
-  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details></section>`;
+  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ, plus your own tickers</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details></section>`;
 }
 
 function paint() {
@@ -712,9 +772,12 @@ export function startRegime(apiFn) {
   api = apiFn;
   if (!bound && typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
-      const t = e.target.closest && e.target.closest('[data-rg],[data-rg-tab]');
+      const t = e.target.closest && e.target.closest('[data-rg],[data-rg-tab],[data-rg-del]');
       if (!t || !document.getElementById('rgBoard')) return;
-      if (t.dataset.rgTab) {
+      if (t.dataset.rgDel) {
+        removeCustom(t.dataset.rgDel);
+        paint();
+      } else if (t.dataset.rgTab) {
         R.tab = t.dataset.rgTab;
         try {
           localStorage.setItem('rg:tab', R.tab);
@@ -729,6 +792,15 @@ export function startRegime(apiFn) {
         } catch {}
         if (R.open && !R.at) refresh();
       }
+    });
+    document.addEventListener('submit', (e) => {
+      if (!e.target || e.target.id !== 'rgAddForm') return;
+      e.preventDefault();
+      const input = document.getElementById('rgAddInput');
+      if (addCustom(input && input.value)) refresh(true);
+      else paint();
+      const again = document.getElementById('rgAddInput');
+      if (again) again.focus();
     });
     window.addEventListener('mk-active', () => document.getElementById('rgBoard') && R.open && refresh());
     bound = true;
