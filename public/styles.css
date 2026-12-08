@@ -287,9 +287,9 @@ tr.click:hover td { background: var(--surface-2); }
 .snav-sheet { position: fixed; right: 16px; left: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 42; max-height: min(70vh, 520px); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24); padding: 8px; }
 .snav-h { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 8px 10px 6px; }
 .snav-sheet ul { list-style: none; margin: 0; padding: 0; }
-.snav-sheet button { display: block; width: 100%; min-height: 44px; padding: 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: 500 15px/1.3 var(--sans); text-align: left; cursor: pointer; }
-.snav-sheet button:hover, .snav-sheet button:focus-visible { background: var(--surface-2); outline: none; }
-.snav-sheet button[aria-current] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--up); }
+.snav-sheet a, .snav-sheet button { display: block; box-sizing: border-box; text-decoration: none; width: 100%; min-height: 44px; padding: 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: 500 15px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.snav-sheet a:hover, .snav-sheet a:focus-visible, .snav-sheet button:hover, .snav-sheet button:focus-visible { background: var(--surface-2); outline: none; }
+.snav-sheet a[aria-current] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--up); }
 .snav-sheet .snav-top { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
 .snav-sheet .snav-top button { color: var(--ink-2); font-size: 14px; }
 @media (max-width: 760px) { .foot { padding-bottom: 72px; } }
@@ -301,19 +301,28 @@ tr.click:hover td { background: var(--surface-2); }
 .sbar-inner { display: flex; align-items: center; gap: 6px; height: 46px; }
 .sbar-list { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; overflow: hidden; }
 .sbar-list li { flex: none; }
-.sbar-list button, .sbar-more-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 500 13px var(--sans); white-space: nowrap; cursor: pointer; }
-.sbar-list button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; }
-.sbar-list button:hover, .sbar-more-btn:hover { background: var(--surface-2); color: var(--ink); }
-.sbar-list button:focus-visible, .sbar-more-btn:focus-visible { outline: 2px solid var(--up); outline-offset: 1px; }
-.sbar-list button[aria-current] { background: var(--ink); color: var(--bg); font-weight: 600; }
+.sbar-list a, .sbar-more-btn { display: inline-flex; text-decoration: none; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 500 13px var(--sans); white-space: nowrap; cursor: pointer; }
+.sbar-list a { max-width: 240px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; }
+.sbar-list a:hover, .sbar-more-btn:hover { background: var(--surface-2); color: var(--ink); }
+.sbar-list a:focus-visible, .sbar-more-btn:focus-visible { outline: 2px solid var(--up); outline-offset: 1px; }
+.sbar-list a[aria-current] { background: var(--ink); color: var(--bg); font-weight: 600; }
 .sbar-more { position: relative; flex: none; }
 .sbar-more-btn { width: 38px; padding: 0; justify-content: center; }
 .sbar-more-btn.on, .sbar-more-btn[aria-expanded='true'] { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--up); }
 .sbar-menu { position: absolute; top: 40px; right: 0; min-width: 220px; max-width: 340px; max-height: min(60vh, 480px); overflow-y: auto; list-style: none; margin: 0; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); }
-.sbar-menu button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: left; cursor: pointer; }
-.sbar-menu button:hover, .sbar-menu button:focus-visible { background: var(--surface-2); outline: none; }
-.sbar-menu button[aria-current] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--up); }
+.sbar-menu a { display: block; box-sizing: border-box; text-decoration: none; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.sbar-menu a:hover, .sbar-menu a:focus-visible { background: var(--surface-2); outline: none; }
+.sbar-menu a[aria-current] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--up); }
 @media (max-width: 760px) { .sbar { display: none !important; } }
+
+/* # link beside each section heading (sectionnav.js) */
+.hlink { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 6px; vertical-align: middle; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity 0.15s; position: relative; text-decoration: none; }
+h2:hover > .hlink, h3:hover > .hlink, .hlink:focus-visible, .hlink.copied { opacity: 1; }
+.hlink:hover { color: var(--ink); background: var(--surface-2); }
+.hlink:focus-visible { outline: 2px solid var(--up); outline-offset: 1px; }
+.hlink.copied { color: var(--up); }
+.hlink.copied::after { content: 'Link copied'; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 6px; padding: 3px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 600 11px var(--sans); white-space: nowrap; pointer-events: none; }
+@media (hover: none) { .hlink:not(.copied) { opacity: 0.55; } }
 
 /* iPhone and iPad Safari zoom the page in when you tap a text box or menu whose
    text is under 16px, and the page then stays zoomed and scrolls sideways.

@@ -33,7 +33,7 @@ if (btn && list) {
     if (e.target.closest('a')) close();
   });
   const mark = () => {
-    const h = location.hash || '#/';
+    const h = (location.hash || '#/').split('?')[0];
     for (const a of list.querySelectorAll('a')) {
       const target = a.getAttribute('href');
       const on = target === '#/' ? h === '#/' || h === '' || h.startsWith('#/t/') : h.startsWith(target);

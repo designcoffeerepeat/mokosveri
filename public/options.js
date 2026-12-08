@@ -875,7 +875,10 @@ async function loadTicker(t, date = null, preset = null) {
       refreshPremiums();
     }
     try {
-      if (location.hash !== `#/options?t=${S.ticker}`) history.replaceState(null, '', `#/options?t=${encodeURIComponent(S.ticker)}`);
+      // Keep a section link (&s=...) from the section menu.
+      const sec = new URLSearchParams(location.hash.split('?')[1] || '').get('s');
+      const want = `#/options?t=${encodeURIComponent(S.ticker)}${sec ? `&s=${encodeURIComponent(sec)}` : ''}`;
+      if (location.hash !== want) history.replaceState(null, '', want);
     } catch {}
     document.title = `${S.ticker} Options Research · Moko Research`;
   } catch (e) {
