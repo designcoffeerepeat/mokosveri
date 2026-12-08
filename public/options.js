@@ -2,6 +2,8 @@
 // Black-Scholes for values before expiration, intrinsic value at expiration.
 // The market regime board (SPY, QQQ, SPX dealer exposure) lives in regime.js.
 import { regimeHtml, startRegime } from './regime.js';
+// The long-term options check (one ticker, weeks to months out) lives in longopts.js.
+import { longoptsHtml, startLongOpts } from './longopts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DAY = 864e5;
@@ -530,6 +532,7 @@ function inputsHtml() {
   <section class="hero ox-hero"><h1>Options Research</h1>
     <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration. Own shares? <a href="#oxCc" data-act="cc-jump">Work out covered call income</a>.</p></section>
   ${regimeHtml()}
+  ${longoptsHtml()}
   <div class="card ox-card">
     <form class="ox-grid" id="oxForm" autocomplete="off">
       <label class="ox-f ox-tk"><span>Ticker</span>
@@ -1092,6 +1095,7 @@ export function renderOptions(appEl, apiFn) {
   const t = m ? decodeURIComponent(m[1]).toUpperCase() : S.ticker || 'SPY';
   render();
   startRegime(api);
+  startLongOpts(api);
   if (preset) loadTicker(t, preset.exp, preset);
   else if (t !== S.ticker || !S.price) loadTicker(t);
 }

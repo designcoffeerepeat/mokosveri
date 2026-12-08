@@ -223,3 +223,52 @@
 .rg-dlg li { margin-bottom: 4px; }
 .rg-dlg-x { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 20px; line-height: 1; cursor: pointer; }
 .rg-dlg-f { display: flex; justify-content: flex-end; margin-top: 14px; }
+
+/* Long-term options check (longopts.js) */
+.lo-intro { font-size: 14px; color: var(--ink-2); line-height: 1.55; margin: 0 0 12px; }
+.lo-link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; font: inherit; cursor: pointer; }
+.lo-form { max-width: 360px; margin-bottom: 12px; }
+.lo-wait, .lo-err { font-size: 13.5px; }
+.lo-err { color: var(--down); }
+.lo-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 14px; }
+.lo-head b { font-size: 16px; }
+.lo-verdict { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface-2); }
+.lo-verdict.up { background: var(--up-soft); border-color: color-mix(in srgb, var(--up) 35%, var(--line)); }
+.lo-verdict.down { background: var(--down-soft); border-color: color-mix(in srgb, var(--down) 35%, var(--line)); }
+.lo-verdict.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); }
+.lo-v-h { font-size: 19px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lo-verdict.up .lo-v-i { color: var(--up); }
+.lo-verdict.down .lo-v-i { color: var(--down); }
+.lo-verdict.warn .lo-v-i { color: var(--warn); }
+.lo-verdict p { margin: 0 0 6px; font-size: 14px; line-height: 1.55; color: var(--ink); }
+.lo-verdict .lo-cautions { color: var(--ink); }
+.lo-todo { margin-top: 8px !important; }
+.lo-cautions { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+.lo-cautions li { margin-bottom: 4px; }
+.lo-sample { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.lo-sample.ref { margin-top: 0; }
+.lo-sample-h { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.lo-sample-main { margin: 6px 0 10px; font-size: 15px; }
+.lo-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 16px; }
+.lo-facts li span { display: block; font-size: 12px; color: var(--muted); }
+.lo-facts li b { font: 600 15px var(--mono); }
+.lo-facts li small { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; line-height: 1.4; }
+.lo-thin { font-size: 12.5px; color: var(--warn); margin: 10px 0 0; }
+.lo-model { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 500; color: var(--ink); }
+.lo-refnote { font-size: 13px; margin: 12px 0 8px; }
+.lo-refs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lo-why { margin: 18px 0 8px; font-size: 14.5px; font-weight: 600; }
+.lo-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.lo-check { padding: 10px 14px; border-top: 1px solid var(--line); }
+.lo-check:first-child { border-top: 0; }
+.lo-check-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lo-check-h b { font-size: 13.5px; }
+.lo-check p { margin: 4px 0 2px; font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
+.lo-check small { display: block; font-size: 12px; line-height: 1.45; }
+.lo-pill { font: 600 12px var(--sans); padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
+.lo-pill.up { background: var(--up-soft); color: var(--up); }
+.lo-pill.down { background: var(--down-soft); color: var(--down); }
+.lo-pill.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.lo-meta { font-size: 12.5px; margin: 12px 0 0; }
+.lo-nfa { font-size: 12px; color: var(--muted); margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.5; }
+@media (max-width: 640px) { .lo-refs { grid-template-columns: 1fr; } }

@@ -7,6 +7,7 @@ import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList
 import { congressRecent, congressAll } from './sources/congress.js';
 import { searchSymbols } from './sources/yahoo.js';
 import { optionChain } from './sources/options.js';
+import { longOptions } from './longopts.js';
 import { priceHistory, RANGES } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
 import { handleAuth } from './auth.js';
@@ -423,6 +424,15 @@ async function handleApi(request, env, ctx, url) {
     const t = cleanTicker(decodeURIComponent(om[1]));
     if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
     const r = await settle(optionChain(env, t, url.searchParams.get('date')));
+    return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+
+  // Long-term options signal: lean calls, lean puts or no trade for one ticker.
+  const lo = path.match(/^\/api\/longopts\/([^/]+)$/);
+  if (lo) {
+    const t = cleanTicker(decodeURIComponent(lo[1]));
+    if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
+    const r = await settle(longOptions(env, t));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
   }
 
