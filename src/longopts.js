@@ -227,7 +227,7 @@ export function ivLevel({ iv, hv30, pct, rank }) {
     if (rank.value >= 80 || R >= 1.6) level = 'pricey';
     else if (rank.value <= 30 && R < 1.3) level = 'cheap';
   } else if (R >= 1.5 || (ok(pct) && pct >= 90 && R >= 1.25)) level = 'pricey';
-  else if (R <= 0.95 || (ok(pct) && pct <= 35 && R < 1.2)) level = 'cheap';
+  else if ((R <= 0.95 && (!ok(pct) || pct <= 60)) || (ok(pct) && pct <= 35 && R < 1.2)) level = 'cheap';
   return { level, ratio };
 }
 
@@ -240,7 +240,7 @@ function ivCheck(v) {
     fair: { value: 'Normal', tone: 'neutral', plain: `Options cost about what they usually do for this stock. Nothing special either way.` },
     pricey: { value: 'Expensive', tone: 'caution', plain: `Options are priced for bigger moves than usual. Buyers overpay here, and the price can drop even if you guess the direction right. Experts wait, or buy one option and sell a further one against it (a spread) to cut the cost.` },
   }[level];
-  const bits = [`Implied volatility ${ivp}% a year${v.days ? ` (${v.days} days out)` : ''} vs ${hvp}% the stock actually moved over the last 30 days${ok(ratio) ? ` (${r1(ratio, 2)}x)` : ''}.`];
+  const bits = [`Implied volatility ${ivp}% a year${v.days ? ` (${v.days} days out)` : ''} vs about ${hvp}% the stock usually moves${ok(ratio) ? ` (${r1(ratio, 2)}x)` : ''}.`];
   if (v.rank) bits.push(`IV rank ${r1(v.rank.value, 0)} of 100 from our last ${v.rank.days} daily readings.`);
   else if (ok(v.pct)) bits.push(`Higher than ${r1(v.pct, 0)}% of the stock's realized volatility readings over the past year.`);
   return { id: 'iv', label: 'Option prices (implied volatility)', score: 0, tone: words.tone, value: words.value, detail: bits.join(' '), plain: words.plain, level };
@@ -264,6 +264,13 @@ function termCheck(near, far, earnSoon) {
     plain = 'Near-term options are much cheaper than far ones. The market expects little drama soon.';
   }
   return { id: 'term', label: 'Near vs far option prices', score: 0, tone, value, detail: `${Math.round(near.days)} day IV ${r1(near.atmIv * 100, 0)}% vs ${Math.round(far.days)} day IV ${r1(far.atmIv * 100, 0)}%.`, plain };
+}
+
+// Index funds always have pricey protection and heavy put trading (hedgers),
+// so for funds these two are shown but not scored.
+function forFund(c) {
+  if (!c.score) return c;
+  return { ...c, score: 0, tone: 'neutral', plain: `${c.plain} For funds this reading is bent by big investors hedging their portfolios, so it is shown but not counted.` };
 }
 
 function skewCheck(e) {
@@ -453,7 +460,7 @@ export function verdict(checks, { ivLevelName, earnSoon, rsiNow, vs200 }) {
 }
 
 // Everything above from raw inputs (pure, tested offline).
-export function analyzeLong({ ticker, name, price, dividendYield, closes, spyCloses, chains, earn, insiders, ivHist, now = Date.now(), stale = false }) {
+export function analyzeLong({ fund = false, ticker, name, price, dividendYield, closes, spyCloses, chains, earn, insiders, ivHist, now = Date.now(), stale = false }) {
   const S = price;
   const q = ok(dividendYield) ? dividendYield : 0;
   const exps = chains.map((ch) => readExpiry(ch, S, now, q)).filter((e) => e.rows.length);
@@ -468,7 +475,10 @@ export function analyzeLong({ ticker, name, price, dividendYield, closes, spyClo
   // The cost gate reads the expiration the sample trade uses.
   const ivE = main && ok(main.atmIv) ? main : e45;
   const iv = ivE ? ivE.atmIv : null;
-  const hv30 = realizedVol(closes, 30);
+  // "How much it usually moves": the middle of its 30 day, 90 day and 1 year
+  // realized vol, so one wild month (an earnings gap) does not make options look cheap.
+  const hvs = [realizedVol(closes, 30), realizedVol(closes, 90), realizedVol(closes, 250)].filter(ok).sort((a, b) => a - b);
+  const hv30 = hvs.length === 3 ? hvs[1] : hvs.length ? hvs[hvs.length - 1] : null;
   const pct = ivVsHistory(closes, iv);
   const rank = ivHist && ivHist.length >= 30 && ok(iv) ? (() => {
     const vals = ivHist.map((x) => x[1]).concat(iv);
@@ -480,7 +490,7 @@ export function analyzeLong({ ticker, name, price, dividendYield, closes, spyClo
   const trend = trendCheck(closes);
   const earnC = earningsCheck(earn, main ? main.days : MAIN_DAYS, now);
   const ivC = ok(iv) && ok(hv30) ? ivCheck({ iv, hv30, pct, rank, days: ivE ? Math.round(ivE.days) : null }) : { id: 'iv', label: 'Option prices (implied volatility)', score: 0, tone: 'neutral', value: 'n/a', plain: 'Could not price the options well enough to judge.', level: 'fair' };
-  const checks = [trend, strengthCheck(closes, spyCloses), ivC, termCheck(near, far, earnC.soon), skewCheck(main), flowCheck(exps), insiderCheck(insiders), earnC];
+  const checks = [trend, strengthCheck(closes, spyCloses), ivC, termCheck(near, far, earnC.soon), fund ? forFund(skewCheck(main)) : skewCheck(main), fund ? forFund(flowCheck(exps)) : flowCheck(exps), insiderCheck(insiders), earnC];
   const rsiNow = rsi(closes.slice(-250), 14);
   const v = verdict(checks, { ivLevelName: ivC.level, earnSoon: !!earnC.soon, rsiNow, vs200: trend.vs200 });
   const samples = {};
@@ -570,6 +580,7 @@ async function gather(env, ticker) {
   const fund = stats.etf === true || barsR.value.meta.instrumentType === 'ETF' || ticker.startsWith('^');
   const earn = !fund && stats.earnings ? { at: stats.earnings, estimate: !!stats.earningsEst } : null;
   const out = analyzeLong({
+    fund,
     ticker,
     name: base.name || barsR.value.meta.name || '',
     price: base.price,
@@ -589,5 +600,5 @@ async function gather(env, ticker) {
 }
 
 export async function longOptions(env, ticker) {
-  return cached(env, `lopt:v2:${ticker}`, 300, () => gather(env, ticker));
+  return cached(env, `lopt:v3:${ticker}`, 300, () => gather(env, ticker));
 }

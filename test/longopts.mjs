@@ -98,6 +98,10 @@ assert.ok(r.samples.call.days >= 75 && r.samples.call.days <= 270);
 assert.ok(r.samples.call.strike < S, 'in the money');
 assert.equal(r.samples.call.cost, Math.round(r.samples.call.mid * 100));
 assert.ok(r.leaps && r.leaps.days > 300, 'LEAPS sample');
+// Funds: skew and put/call trading are shown but not scored
+const rf = analyzeLong({ fund: true, ticker: 'FUND', name: 'F', price: S, dividendYield: 0, closes, spyCloses: spy, chains: [chainAt(33, 0.19), chainAt(124, 0.2), chainAt(180, 0.2)], earn: null, insiders: null, ivHist: [], now });
+assert.equal(rf.checks.find((c) => c.id === 'flow').score, 0);
+assert.match(rf.checks.find((c) => c.id === 'flow').plain, /not counted/);
 // No em dashes anywhere in what the page shows
 assert.ok(!JSON.stringify(r).includes('—'), 'no em dashes');
 if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
