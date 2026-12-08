@@ -848,7 +848,7 @@ async function loadTicker(t, date = null, preset = null) {
     if (d.chain) {
       S.chain = d;
       S.expiry = expClose(d.expiration);
-      S.chainNote = `${S.ticker}${S.name ? ` (${S.name})` : ''}: $${fmt(S.price)}. Mid prices from the live option chain, editable.`;
+      S.chainNote = `${S.ticker}${S.name ? ` (${S.name})` : ''}: $${fmt(S.price)}. ${d.stale ? `Mid prices from the last saved option chain (Yahoo did not answer just now${d.at ? `, saved ${new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}), editable.` : 'Mid prices from the live option chain, editable.'}`;
     } else {
       S.chain = null;
       if (!S.expiry || S.expiry < Date.now()) S.expiry = nextFridayAfter(30);

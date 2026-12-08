@@ -377,11 +377,13 @@ async function loadChains(sym, now) {
   const chains = await Promise.all(
     pick.map((e) => (e === base.expiration ? base : api(`/api/options/${encodeURIComponent(sym)}?date=${e}`).catch(() => null)))
   );
-  return { spot: base.price, chains: chains.filter((c) => c && c.chain) };
+  const ok2 = chains.filter((c) => c && c.chain);
+  const staleAt = ok2.filter((c) => c.stale && c.at).reduce((m, c) => (m == null || c.at < m ? c.at : m), null);
+  return { spot: base.price, chains: ok2, staleAt };
 }
 
 async function buildBoard(ix, now) {
-  const { spot, chains } = await loadChains(ix.chain, now);
+  const { spot, chains, staleAt } = await loadChains(ix.chain, now);
   if (!ok(spot) || !chains.length) throw new Error('No usable option chain');
   const contracts = contractsFrom(chains, now);
   if (!contracts.length) throw new Error('No open interest in the chain');
@@ -390,7 +392,7 @@ async function buildBoard(ix, now) {
   const flip = findFlip(contracts, spot);
   const em = expectedMove(chains, spot, now);
   const levels = sizeLevels(rows, spot);
-  return { id: ix.id, ix, spot, net, flip, regime: regimeOf(net, spot, flip), em, levels, rows, exps: chains.map((c) => c.expiration) };
+  return { id: ix.id, ix, spot, net, flip, regime: regimeOf(net, spot, flip), em, levels, rows, exps: chains.map((c) => c.expiration), staleAt };
 }
 
 async function loadDaily(ix) {
@@ -421,10 +423,33 @@ export async function refresh(force = false) {
   R.loading = true;
   R.error = '';
   paint();
+  let boards = await loadBoards();
+  // Yahoo refuses bursts now and then. Retry the failed boards once before
+  // showing an error.
+  if (boards.some((b) => b.error)) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const again = await loadBoards(boards.filter((b) => b.error).map((b) => b.ix));
+    boards = boards.map((b) => (b.error ? again.find((x) => x.id === b.id) || b : b));
+  }
+  const now = Date.now();
+  R.boards = boards;
+  const live = boards.filter((b) => !b.error);
+  if (!live.length) R.error = 'Option chains are unavailable right now. Try again in a few minutes.';
+  R.stale = live.some((b) => b.staleAt);
+  R.agree = agreement(live.filter((b) => !b.ix.custom).map((b) => b.regime));
+  R.snaps = saveSnap(live, now);
+  R.at = now;
+  R.loading = false;
+  paint();
+}
+
+async function loadBoards(list = null) {
+  const withRatios = !list;
+  if (!list) list = allIx();
   const now = Date.now();
   const [boards] = await Promise.all([
     Promise.all(
-      allIx().map(async (ix) => {
+      list.map(async (ix) => {
         try {
           const b = await buildBoard(ix, now);
           try {
@@ -438,16 +463,9 @@ export async function refresh(force = false) {
         }
       })
     ),
-    loadRatios().catch(() => {}),
+    withRatios ? loadRatios().catch(() => {}) : null,
   ]);
-  R.boards = boards;
-  const live = boards.filter((b) => !b.error);
-  if (!live.length) R.error = 'Option chains are unavailable right now. Try again in a few minutes.';
-  R.agree = agreement(live.filter((b) => !b.ix.custom).map((b) => b.regime));
-  R.snaps = saveSnap(live, now);
-  R.at = now;
-  R.loading = false;
-  paint();
+  return boards;
 }
 
 // ---------- plain English read ----------
@@ -783,7 +801,7 @@ function bodyHtml() {
     ${plainHtml()}
     ${levelsHtml()}
     <div class="rg-meta muted">
-      <span>Updated ${R.at ? clock(R.at) : 'n/a'}${R.loading ? ', refreshing…' : ''}. Refreshes every 5 minutes while you are on this page.</span>
+      <span>Updated ${R.at ? clock(R.at) : 'n/a'}${R.loading ? ', refreshing…' : ''}.${R.stale ? ' Yahoo did not answer, so some chains are the last saved copy.' : ''} Refreshes every 5 minutes while you are on this page.</span>
       <button class="ox-btn" data-rg="refresh"${R.loading ? ' disabled' : ''}>Refresh</button>
     </div>
     <details class="rg-how"><summary>How this is read and what it cannot see</summary>
