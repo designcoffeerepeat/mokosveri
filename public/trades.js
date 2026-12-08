@@ -307,7 +307,7 @@ const NOUN = { insiders: ['company', 'companies'], purchases: ['insider', 'insid
 
 export async function renderTrades(app, api) {
   const tab = tabFromHash(location.hash);
-  document.title = 'Insider and Congress trades · Mokosveri';
+  document.title = 'Insider and Congress trades · Moko Research';
   const hero = `<section class="hero"><h1>Insider and Congress trades</h1><p>Every open market insider purchase made with the insider's own cash (SEC Form 4, code P, at a real price; grants, bonuses, option exercises and RSU conversions are left out) and every Congress trade disclosed under the STOCK Act in the window, one row per company, insider or member. Tap a row to see its trades, a ticker to open its breakdown, or a column to sort.</p>`;
   app.innerHTML = `${hero}</section><div class="loading"><div class="spinner"></div>Loading every insider purchase and Congress trade…</div>`;
   let d;

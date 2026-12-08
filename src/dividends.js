@@ -168,7 +168,7 @@ export const RESEARCH = {
   longRun: 'Over the 10 years to Sep 30, 2026 the aristocrats index returned about 9.9% a year against about 15.3% for the S&P 500 (AllInvestView), so the group trades some growth for steadier, rising income.',
 };
 
-// What r/dividends keeps coming back to, summarized by Mokosveri from the
+// What r/dividends keeps coming back to, summarized by Moko Research from the
 // subreddit's long running discussions. These are paraphrased themes, not
 // quotes, and they are not recommendations.
 export const COMMUNITY = {
