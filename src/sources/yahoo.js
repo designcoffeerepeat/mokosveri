@@ -52,24 +52,77 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
   };
 }
 
+// Yahoo cookie + crumb pair, shared by every authenticated Yahoo call and
+// cached in KV for 6 hours. Concurrent refreshes in one isolate share a single
+// request (the regime board fires a dozen chain calls at once), and the crumb
+// is tried on both Yahoo API hosts and with a second cookie source, since
+// fc.yahoo.com and query2 each fail on their own from time to time.
+let crumbInFlight = null;
+
 export async function getCrumb(env, force = false) {
   const key = 'yahoo:crumb';
   if (!force && env.CACHE) {
-    const c = await env.CACHE.get(key, 'json');
-    if (c && c.crumb) return c;
+    try {
+      const c = await env.CACHE.get(key, 'json');
+      if (c && c.crumb) return c;
+    } catch {}
   }
-  const r1 = await fetchWithTimeout('https://fc.yahoo.com/', { headers: { 'User-Agent': BROWSER_UA }, redirect: 'manual' });
-  const list = typeof r1.headers.getSetCookie === 'function' ? r1.headers.getSetCookie() : (r1.headers.get('set-cookie') || '').split(/,(?=\s*[A-Za-z0-9_]+=)/);
-  const cookie = list
+  if (!crumbInFlight) {
+    crumbInFlight = freshCrumb()
+      .then(async (val) => {
+        if (env.CACHE) {
+          try {
+            await env.CACHE.put(key, JSON.stringify(val), { expirationTtl: 60 * 60 * 6 });
+          } catch {}
+        }
+        return val;
+      })
+      .finally(() => {
+        crumbInFlight = null;
+      });
+  }
+  return crumbInFlight;
+}
+
+function cookiesOf(r) {
+  const list = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : (r.headers.get('set-cookie') || '').split(/,(?=\s*[A-Za-z0-9_]+=)/);
+  return list
     .map((c) => c.split(';')[0].trim())
     .filter(Boolean)
     .join('; ');
-  const r2 = await fetchWithTimeout('https://query2.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': BROWSER_UA, Cookie: cookie } });
-  const crumb = (await r2.text()).trim();
-  if (!r2.ok || !crumb || crumb.length > 40 || /</.test(crumb)) throw new Error('Yahoo crumb unavailable');
-  const val = { crumb, cookie };
-  if (env.CACHE) await env.CACHE.put(key, JSON.stringify(val), { expirationTtl: 60 * 60 * 6 });
-  return val;
+}
+
+const COOKIE_SOURCES = ['https://fc.yahoo.com/', 'https://finance.yahoo.com/quote/SPY/'];
+const CRUMB_HOSTS = ['query2.finance.yahoo.com', 'query1.finance.yahoo.com'];
+
+async function freshCrumb() {
+  let last = 'Yahoo crumb unavailable';
+  let tried = false;
+  for (const src of [...COOKIE_SOURCES, null]) {
+    let cookie = '';
+    if (src) {
+      try {
+        const r1 = await fetchWithTimeout(src, { headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html' }, redirect: 'manual' }, 7000);
+        cookie = cookiesOf(r1);
+      } catch (e) {
+        last = `Yahoo cookie: ${e && e.message ? e.message : e}`;
+        continue;
+      }
+      if (!cookie) continue;
+    } else if (tried) break; // last resort: no cookie came back at all
+    tried = true;
+    for (const host of CRUMB_HOSTS) {
+      try {
+        const r2 = await fetchWithTimeout(`https://${host}/v1/test/getcrumb`, { headers: { 'User-Agent': BROWSER_UA, Cookie: cookie } }, 7000);
+        const crumb = (await r2.text()).trim();
+        if (r2.ok && crumb && crumb.length <= 40 && !/[<\s]/.test(crumb)) return { crumb, cookie };
+        last = `Yahoo crumb HTTP ${r2.status}`;
+      } catch (e) {
+        last = `Yahoo crumb: ${e && e.message ? e.message : e}`;
+      }
+    }
+  }
+  throw new Error(last);
 }
 
 const MODULES = [
