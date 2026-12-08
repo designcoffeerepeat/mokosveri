@@ -240,7 +240,7 @@ function ivCheck(v) {
     fair: { value: 'Normal', tone: 'neutral', plain: `Options cost about what they usually do for this stock. Nothing special either way.` },
     pricey: { value: 'Expensive', tone: 'caution', plain: `Options are priced for bigger moves than usual. Buyers overpay here, and the price can drop even if you guess the direction right. Experts wait, or buy one option and sell a further one against it (a spread) to cut the cost.` },
   }[level];
-  const bits = [`Implied volatility ${ivp}% a year vs ${hvp}% the stock actually moved over the last 30 days${ok(ratio) ? ` (${r1(ratio, 2)}x)` : ''}.`];
+  const bits = [`Implied volatility ${ivp}% a year${v.days ? ` (${v.days} days out)` : ''} vs ${hvp}% the stock actually moved over the last 30 days${ok(ratio) ? ` (${r1(ratio, 2)}x)` : ''}.`];
   if (v.rank) bits.push(`IV rank ${r1(v.rank.value, 0)} of 100 from our last ${v.rank.days} daily readings.`);
   else if (ok(v.pct)) bits.push(`Higher than ${r1(v.pct, 0)}% of the stock's realized volatility readings over the past year.`);
   return { id: 'iv', label: 'Option prices (implied volatility)', score: 0, tone: words.tone, value: words.value, detail: bits.join(' '), plain: words.plain, level };
@@ -465,7 +465,9 @@ export function analyzeLong({ ticker, name, price, dividendYield, closes, spyClo
   const main = exps.filter((e) => e.days >= 75 && e.days <= 270).sort((a, b) => Math.abs(a.days - MAIN_DAYS) - Math.abs(b.days - MAIN_DAYS))[0] || closest(MAIN_DAYS);
   const leapsExp = exps.filter((e) => e.days >= 300).sort((a, b) => Math.abs(a.days - LEAPS_DAYS) - Math.abs(b.days - LEAPS_DAYS))[0] || null;
 
-  const iv = e45 ? e45.atmIv : null;
+  // The cost gate reads the expiration the sample trade uses.
+  const ivE = main && ok(main.atmIv) ? main : e45;
+  const iv = ivE ? ivE.atmIv : null;
   const hv30 = realizedVol(closes, 30);
   const pct = ivVsHistory(closes, iv);
   const rank = ivHist && ivHist.length >= 30 && ok(iv) ? (() => {
@@ -477,7 +479,7 @@ export function analyzeLong({ ticker, name, price, dividendYield, closes, spyClo
 
   const trend = trendCheck(closes);
   const earnC = earningsCheck(earn, main ? main.days : MAIN_DAYS, now);
-  const ivC = ok(iv) && ok(hv30) ? ivCheck({ iv, hv30, pct, rank }) : { id: 'iv', label: 'Option prices (implied volatility)', score: 0, tone: 'neutral', value: 'n/a', plain: 'Could not price the options well enough to judge.', level: 'fair' };
+  const ivC = ok(iv) && ok(hv30) ? ivCheck({ iv, hv30, pct, rank, days: ivE ? Math.round(ivE.days) : null }) : { id: 'iv', label: 'Option prices (implied volatility)', score: 0, tone: 'neutral', value: 'n/a', plain: 'Could not price the options well enough to judge.', level: 'fair' };
   const checks = [trend, strengthCheck(closes, spyCloses), ivC, termCheck(near, far, earnC.soon), skewCheck(main), flowCheck(exps), insiderCheck(insiders), earnC];
   const rsiNow = rsi(closes.slice(-250), 14);
   const v = verdict(checks, { ivLevelName: ivC.level, earnSoon: !!earnC.soon, rsiNow, vs200: trend.vs200 });
@@ -525,7 +527,7 @@ async function insiderRows(env, ticker) {
 const IVH_KEEP = 400 * DAY;
 async function readIvHist(env, ticker) {
   try {
-    const row = env.DB && (await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(`ivh:v1:${ticker}`).first());
+    const row = env.DB && (await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(`ivh:v2:${ticker}`).first());
     return row ? JSON.parse(row.v) : [];
   } catch {
     return [];
@@ -542,7 +544,7 @@ async function saveIvHist(env, ticker, hist, iv, now) {
   const day = new Date(now).toISOString().slice(0, 10);
   if (!env.DB || !ok(iv) || (hist.length && hist[hist.length - 1][0] === day)) return;
   try {
-    await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(`ivh:v1:${ticker}`, JSON.stringify(addIvReading(hist, day, iv)), now + IVH_KEEP).run();
+    await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(`ivh:v2:${ticker}`, JSON.stringify(addIvReading(hist, day, iv)), now + IVH_KEEP).run();
   } catch {}
 }
 
@@ -587,5 +589,5 @@ async function gather(env, ticker) {
 }
 
 export async function longOptions(env, ticker) {
-  return cached(env, `lopt:v1:${ticker}`, 300, () => gather(env, ticker));
+  return cached(env, `lopt:v2:${ticker}`, 300, () => gather(env, ticker));
 }
