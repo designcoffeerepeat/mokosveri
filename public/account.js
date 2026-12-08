@@ -58,7 +58,7 @@ const field = (id, label, attrs = '') => `<label class="fld"><span>${label}</spa
 
 // ---------- login ----------
 export async function renderLogin(app) {
-  document.title = 'Log in · Mokosveri';
+  document.title = 'Log in · Moko Research';
   const next = hashParams().get('next') || '#/account';
   await getMe();
   if (me()) {
@@ -103,7 +103,7 @@ export async function renderLogin(app) {
 
 // ---------- signup ----------
 export async function renderSignup(app) {
-  document.title = 'Sign up · Mokosveri';
+  document.title = 'Sign up · Moko Research';
   await getMe();
   if (me()) {
     location.hash = '#/account';
@@ -174,7 +174,7 @@ const writeCur = (id) => {
 };
 
 export async function renderAccount(app) {
-  document.title = 'Watchlists · Mokosveri';
+  document.title = 'Watchlists · Moko Research';
   await getMe();
   const user = me();
   const toLogin = () => {

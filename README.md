@@ -1,4 +1,4 @@
-# Mokosveri Research
+# Moko Research
 
 **Live site: [https://mokosveri.mokosveri.workers.dev](https://mokosveri.mokosveri.workers.dev)**
 

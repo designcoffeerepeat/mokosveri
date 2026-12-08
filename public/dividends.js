@@ -164,7 +164,7 @@ export function redditHtml(d, byT) {
     <div class="dv-themes">${themes
       .map((th) => `<div class="card dv-theme"><h3>${esc(th.title)}</h3><p>${esc(th.body)}</p>${th.tickers.length ? `<div class="dv-tks">${th.tickers.map((t) => tk(t, byT)).join('')}</div>` : ''}</div>`)
       .join('')}</div>
-    <p class="small muted">Themes are Mokosveri's summary of long running r/dividends discussions (reviewed ${esc(d.community.reviewed)}), paraphrased, not quotes. Community opinion is not research, and popular picks can still fall.</p>`;
+    <p class="small muted">Themes are Moko Research's summary of long running r/dividends discussions (reviewed ${esc(d.community.reviewed)}), paraphrased, not quotes. Community opinion is not research, and popular picks can still fall.</p>`;
 }
 
 export function researchHtml(d, byT) {

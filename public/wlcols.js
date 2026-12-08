@@ -44,7 +44,7 @@ export const COLUMNS = [
   { key: 'rsi', label: 'RSI', group: 'Technicals', num: true, help: '14 day RSI. Over 70 is often called overbought, under 30 oversold' },
   { key: 'vs50', label: 'vs 50D', group: 'Technicals', num: true, help: 'Price against the 50 day average' },
   { key: 'vs200', label: 'vs 200D', group: 'Technicals', num: true, help: 'Price against the 200 day average' },
-  { key: 'score', label: 'Score', group: 'Technicals', num: true, help: 'Mokosveri score. Marked ~ when it is a quick estimate' },
+  { key: 'score', label: 'Score', group: 'Technicals', num: true, help: 'Moko Research score. Marked ~ when it is a quick estimate' },
 
   { key: 'addedAt', label: 'Added', group: 'Your list', num: true, help: 'Date you added it' },
   { key: 'sinceAdded', label: 'Since added', group: 'Your list', num: true, help: 'Change since you added it' },

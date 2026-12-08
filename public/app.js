@@ -1,4 +1,4 @@
-// Mokosveri front end. Vanilla JS, hash routing: #/ and #/t/TICKER
+// Moko Research front end. Vanilla JS, hash routing: #/ and #/t/TICKER
 import { mountWatchButton } from './session.js';
 import { etfTax, taxCardHtml } from './etftax.js';
 // Coins with long-term power law and rainbow models (kept in step with public/cryptolong.js).
@@ -162,7 +162,7 @@ async function renderHome() {
     app.append(grid);
   };
   import('/homelists.js').then((m) => m.mountHomeLists(listsEl));
-  document.title = 'Mokosveri Research';
+  document.title = 'Moko Research';
   app.innerHTML = `<section class="hero"><h1>What the market is buzzing about</h1>
     <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p></section>${loading('Gathering buzz, insider filings and price data…')}`;
   placeLists();
@@ -394,7 +394,7 @@ function paintShell(h) {
 async function renderTicker(t) {
   const seq = ++tickerSeq;
   const live = () => seq === tickerSeq;
-  document.title = `${t} · Mokosveri`;
+  document.title = `${t} · Moko Research`;
   app.innerHTML = loading(`Loading ${t}…`);
   const full = api(`/api/analyze/${encodeURIComponent(t)}`).then((a) => ({ a }), (e) => ({ e }));
   let snap = null;
@@ -442,7 +442,7 @@ async function renderTicker(t) {
 }
 
 function fillAnalysis(a) {
-  document.title = `${a.ticker} ${a.verdict} · Mokosveri`;
+  document.title = `${a.ticker} ${a.verdict} · Moko Research`;
   const tc = a.technicals || {};
   const pos = a.positioning || {};
   const an = a.analyst;
