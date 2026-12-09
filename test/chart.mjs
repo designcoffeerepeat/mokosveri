@@ -2,7 +2,7 @@
 // indicator math. Run: node test/chart.mjs
 import assert from 'node:assert/strict';
 import { shapeHistory, priceHistory, RANGES, tagSessions } from '../src/sources/history.js';
-import { smaSeries, rsiSeries, macdSeries, niceTicks } from '../public/chart.js';
+import { smaSeries, rsiSeries, macdSeries, niceTicks, rangeHiLo } from '../public/chart.js';
 import { rsi } from '../src/analysis/technicals.js';
 
 const off = -18000; // New York, EST
@@ -115,3 +115,8 @@ assert.deepEqual(niceTicks(0, 100, 5), [0, 20, 40, 60, 80, 100]);
 assert.deepEqual(niceTicks(101.3, 109.9, 4), [102.5, 105, 107.5]);
 
 console.log('chart tests passed');
+
+// Range high and low use bar highs and lows, and fall back to the close.
+assert.deepEqual(rangeHiLo([{ c: 10, h: 11, l: 9 }, { c: 12, h: 14, l: 11.5 }, { c: 8, h: 9, l: 7.5 }]), { hi: 14, hiI: 1, lo: 7.5, loI: 2 });
+assert.deepEqual(rangeHiLo([{ c: 5 }, { c: 6, h: null, l: null }, { c: 4 }]), { hi: 6, hiI: 1, lo: 4, loI: 2 });
+assert.equal(rangeHiLo([]), null);
