@@ -110,6 +110,22 @@ export function niceTicks(min, max, count = 5) {
   return out;
 }
 
+// Highest high and lowest low across the bars on screen, with where they
+// happened. Falls back to the close when a bar has no high or low.
+export function rangeHiLo(bars) {
+  let hi = -Infinity;
+  let lo = Infinity;
+  let hiI = -1;
+  let loI = -1;
+  bars.forEach((b, i) => {
+    const h = b.h != null && isFinite(b.h) ? b.h : b.c;
+    const l = b.l != null && isFinite(b.l) ? b.l : b.c;
+    if (h != null && isFinite(h) && h > hi) (hi = h), (hiI = i);
+    if (l != null && isFinite(l) && l < lo) (lo = l), (loI = i);
+  });
+  return hiI < 0 || loI < 0 ? null : { hi, hiI, lo, loI };
+}
+
 // ---------- time labels, in the exchange's own time zone ----------
 function local(t, off) {
   return new Date((t + off) * 1000);
@@ -184,13 +200,14 @@ function build(data, prefs, width) {
   const step = plotW / Math.max(n, 1);
   const x = (i) => P.l + step * (i + 0.5);
 
-  // Price pane scale covers what is drawn.
-  let lo = Infinity;
-  let hi = -Infinity;
+  // Price pane scale covers what is drawn, including the range high and low marks.
+  const hl = rangeHiLo(bars);
+  let lo = hl ? hl.lo : Infinity;
+  let hi = hl ? hl.hi : -Infinity;
   const candles = prefs.type === 'candle';
   bars.forEach((b, i) => {
-    lo = Math.min(lo, candles ? b.l : b.c);
-    hi = Math.max(hi, candles ? b.h : b.c);
+    lo = Math.min(lo, b.c);
+    hi = Math.max(hi, b.c);
     for (const m of [ma1, ma2]) if (m && m[i] != null) (lo = Math.min(lo, m[i])), (hi = Math.max(hi, m[i]));
   });
   if (data.prevClose != null) (lo = Math.min(lo, data.prevClose)), (hi = Math.max(hi, data.prevClose));
@@ -285,6 +302,22 @@ function build(data, prefs, width) {
   if (ma1) out.push(`<path d="${path(ma1, y)}" class="ma ma1"/>`);
   if (ma2) out.push(`<path d="${path(ma2, y)}" class="ma ma2"/>`);
 
+  // Range high and low: a dot on the bar and a price tag beside it.
+  if (hl) {
+    const plotR = W - P.r;
+    const mark = (v, i, kind) => {
+      const cx = x(i);
+      const cy = y(v);
+      const txt = `${kind === 'hi' ? 'High' : 'Low'} ${fmt(v, priceDigits(v))}`;
+      const right = cx < P.l + plotW / 2;
+      const tx = right ? Math.min(cx + 7, plotR - 4) : Math.max(cx - 7, P.l + 4);
+      const ty = kind === 'hi' ? Math.max(top + 9, cy + 3.5) : Math.min(priceBottom - 2, cy + 3.5);
+      out.push(`<g class="hl hl-${kind}"><line x1="${P.l}" x2="${plotR}" y1="${cy.toFixed(1)}" y2="${cy.toFixed(1)}" class="hl-line"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3"/><text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${right ? 'start' : 'end'}">${txt}</text></g>`);
+    };
+    mark(hl.hi, hl.hiI, 'hi');
+    mark(hl.lo, hl.loI, 'lo');
+  }
+
   // Indicator panes.
   for (const p of panes) {
     out.push(`<line x1="${P.l}" x2="${W - P.r}" y1="${p.y0 - PANE.gap / 2}" y2="${p.y0 - PANE.gap / 2}" class="sep"/>`);
@@ -330,7 +363,7 @@ function build(data, prefs, width) {
     <g class="hover" visibility="hidden"><line class="xh" y1="${top}" y2="${axisY - 4}"/><line class="yh" x1="${P.l}" x2="${W - P.r}"/><rect class="ytag" width="${P.r - 2}" height="16" rx="3"/><text class="ytxt" ${mono}></text></g>
     <rect class="hit" x="${P.l}" y="0" width="${plotW}" height="${H}" fill="transparent"/></svg>`;
 
-  return { svg, bars, n, x, y, step, P, W, top, priceBottom, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
+  return { svg, bars, n, x, y, step, P, W, top, priceBottom, hl, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
 }
 
 function summaryHtml(m, data) {
@@ -338,7 +371,16 @@ function summaryHtml(m, data) {
   const pct = (m.last / m.first - 1) * 100;
   const sign = ch > 0 ? '+' : '';
   const ext = data.extended && m.bars[m.n - 1].s ? ` <span class="muted">(last trade ${m.bars[m.n - 1].s === 'pre' ? 'pre-market' : 'after hours'})</span>` : '';
-  return `<span class="${m.up ? 'up' : 'down'}">${sign}${fmt(ch, priceDigits(m.last))} (${sign}${pct.toFixed(2)}%)</span> <span class="muted">${RANGE_WORDS[data.range]}</span>${ext}`;
+  return `<span class="${m.up ? 'up' : 'down'}">${sign}${fmt(ch, priceDigits(m.last))} (${sign}${pct.toFixed(2)}%)</span> <span class="muted">${RANGE_WORDS[data.range]}</span>${ext}${hiLoHtml(m, data)}`;
+}
+
+// Range high and low for the time frame on screen, with when each happened.
+function hiLoHtml(m, data) {
+  if (!m.hl) return '';
+  const off = data.gmtoffset || 0;
+  const when = (i) => esc(tipTime(m.bars[i].t, off, data.interval));
+  const one = (lbl, v, i) => `<span class="pc-hl"><span class="muted">${lbl}</span> <b>${fmt(v, priceDigits(v))}</b> <span class="muted pc-hl-when">${when(i)}</span></span>`;
+  return `<span class="pc-hls">${one('Range high', m.hl.hi, m.hl.hiI)}${one('Range low', m.hl.lo, m.hl.loI)}</span>`;
 }
 
 function legendHtml(m, prefs, data) {
