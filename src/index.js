@@ -29,6 +29,7 @@ const AIPICKS_TTL_S = RESULT_TTL_MS / 1000;
 import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
+import { scanUnusual, readState as unusualState, alertsFrom, marketOpen as optionsMarketOpen } from './unusual.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
@@ -143,8 +144,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual };
 // AI strategies: after the close, refetch the day's prices in batches and
 // save the rebuilt page and track record (src/aipicks.js).
 async function runAiPicks(env) {
@@ -153,6 +154,16 @@ async function runAiPicks(env) {
   return r;
 }
 export const CBOARD_CRON = '4 * * * *';
+// Unusual options scan: every 2 minutes on weekdays from 8 AM to 5 PM New
+// York time (UTC hours cover daylight and standard time). Each run checks a
+// batch of tickers in its own invocation; outside the session it does one
+// sweep after the close and then skips (see src/unusual.js).
+export const UNUSUAL_CRON = '1-59/2 13-21 * * 1-5';
+async function runUnusual(env) {
+  // No logJob here: it writes KV (1,000 free writes a day) and this runs up
+  // to 270 times a day. Errors are kept in the scan's own D1 row instead.
+  return scanUnusual(env);
+}
 async function runCboard(env) {
   const r = await runCongressBoard(env);
   await logJob(env, 'cboard', r);
@@ -319,6 +330,15 @@ async function handleApi(request, env, ctx, url) {
     const b = await readBoard(env).catch(() => null);
     ctx.waitUntil(runDueJobs(env, ['cboard']));
     return json(b || { pending: true, members: [] });
+  }
+
+  // Unusual options orders banner (home and Options Research pages). The
+  // stored scan is answered at once; during the session a visit also runs the
+  // next scan batch when the cron is late, in this request's own budget.
+  if (path === '/api/unusual') {
+    const st = await unusualState(env);
+    if (optionsMarketOpen() || !st) ctx.waitUntil(runDueJobs(env, ['unusual']));
+    return json(alertsFrom(st));
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
@@ -552,11 +572,11 @@ async function handleApi(request, env, ctx, url) {
     });
   }
 
-  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|radar|ingest|daily|events|cboard)$/);
+  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|radar|ingest|daily|events|cboard|unusual)$/);
   if (adm) {
     if (!env.ADMIN_TOKEN || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) return json({ error: 'Unauthorized' }, 401);
     const job = adm[1];
-    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'botrack' ? runBotrack(env) : job === 'radar' ? runRadar(env).then((d) => d.picks.map((p) => p.ticker)) : runDaily(env));
+    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'unusual' ? scanUnusual(env) : job === 'botrack' ? runBotrack(env) : job === 'radar' ? runRadar(env).then((d) => d.picks.map((p) => p.ticker)) : runDaily(env));
     return json(r);
   }
 
@@ -572,6 +592,7 @@ export const BROWSER_CACHE = [
   [/^\/api\/winners$/, 900],
   [/^\/api\/(breakout|radar|marketnews|sentiment)$/, 300],
   [/^\/api\/aipicks$/, 600],
+  [/^\/api\/unusual$/, 60],
   [/^\/api\/congress\/board$/, 1800],
   [/^\/api\/(trades|insiders|congress)$/, 600],
   [/^\/api\/dividends(\/funds)?$/, 1800],
@@ -647,6 +668,10 @@ export default {
       if (!EVENTS_HOURS_ET.includes(nyHour(event.scheduledTime ?? Date.now()))) return;
       const eenv = meterEnv(env, 'job:events');
       ctx.waitUntil(runEvents(eenv).catch((e) => logJob(env, 'events', { error: String(e && e.message ? e.message : e) })).finally(() => flushMeter(eenv)));
+      return;
+    }
+    if (event.cron === UNUSUAL_CRON) {
+      ctx.waitUntil(runDueJobs(env, ['unusual']));
       return;
     }
     if (event.cron === CBOARD_CRON) {

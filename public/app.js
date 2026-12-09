@@ -608,9 +608,18 @@ function fillAnalysis(a) {
 }
 
 // ---------- router ----------
+// Unusual options orders banner: top of the home and Options Research pages.
+const uoaSlot = document.getElementById('uoaSlot');
+function uoaPage() {
+  const h = location.hash;
+  if (/^#\/options\b/.test(h)) return 'options';
+  if (!h || h === '#' || h === '#/' || /^#\/\?/.test(h)) return 'home';
+  return null;
+}
 function route() {
   const m = location.hash.match(/^#\/t\/([^/?]+)/);
   window.scrollTo(0, 0);
+  if (uoaSlot) import('/unusual.js').then((u) => u.showUnusual(uoaSlot, api, uoaPage()));
   if (m) renderTicker(decodeURIComponent(m[1]).toUpperCase());
   else if (/^#\/options\b/.test(location.hash)) import('/options.js').then((o) => o.renderOptions(app, api));
   else if (/^#\/sentiment\b/.test(location.hash)) import('/sentiment.js').then((o) => o.renderSentiment(app, api));
