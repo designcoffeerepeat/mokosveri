@@ -205,6 +205,13 @@ async function addPrints(env, st, tickers, now, fetchFn) {
     if (!list || !list.length) continue;
     const a = analyzePrints(list);
     h.prints = { n: a.prints, volume: a.volume, sweepVol: a.sweepVol, blockVol: a.blockVol, spreadVol: a.spreadVol, buyVol: a.buyVol, sellVol: a.sellVol, largest: a.largest, partial: more || undefined };
+    // Prints run 15 minutes behind, so early in a burst they can cover only a
+    // sliver of the volume. Read them only once they cover 30% of it.
+    if (a.volume < h.volume * 0.3) {
+      h.kind = null;
+      h.read = inferSide(h, null, null);
+      continue;
+    }
     h.kind = orderKind(a);
     h.read = inferSide(h, null, a);
   }

@@ -207,6 +207,11 @@ assert.equal(put.otmPct, 10);
   };
   await scanUnusual(env, { ...deps, now: NOW });
   assert.equal(alpacaUrl.searchParams.get('symbols'), 'AAA261218C00105000');
+  {
+    // Prints covering only a sliver of the volume are not read.
+    const st0 = JSON.parse(store.get('unusual:v1'));
+    assert.ok(st0.tickers.AAA.hits[0].kind, 'full coverage is read');
+  }
   assert.equal(alpacaUrl.searchParams.get('start'), '2026-12-09');
   let d = alertsFrom(JSON.parse(store.get('unusual:v1')), NOW, 12, { prints: true });
   assert.equal(d.alerts[0].kind.kind, 'sweep');
@@ -262,6 +267,24 @@ assert.equal(put.otmPct, 10);
   d = alertsFrom(JSON.parse(store.get('unusual:v1')), NOW + 1200e3);
   assert.equal(d.fresh[0].newAt, NOW + 600e3, 'keeps the time it first crossed');
   assert.equal(alertsFrom(JSON.parse(store.get('unusual:v1')), NOW + 600e3 + 31 * 60e3).fresh.length, 0, 'drops off after 30 minutes');
+}
+
+// Thin print coverage: no order type label.
+{
+  const store = new Map();
+  const env = { ALPACA_KEY_ID: 'k', ALPACA_SECRET: 's', CACHE: { get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => store.set(k, v) } };
+  await scanUnusual(env, {
+    now: NOW, tickers: ['AAA'], getCrumb: async () => ({ crumb: 'c', cookie: 'x=1' }), sleep: async () => {},
+    fetch: async (url) => {
+      const u = new URL(url);
+      if (u.host === 'data.alpaca.markets') return { status: 200, ok: true, json: async () => ({ trades: { AAA261218C00105000: [{ t: '2026-12-09T15:00:00Z', p: 4, s: 10, x: 'C', c: 'f' }, { t: '2026-12-09T15:00:01Z', p: 4, s: 10, x: 'C', c: 'f' }] } }) };
+      const exp = u.searchParams.get('date') ? Number(u.searchParams.get('date')) : TODAY;
+      return { status: 200, ok: true, json: async () => ({ optionChain: { result: [{ underlyingSymbol: 'AAA', expirationDates: [TODAY, FRI, MONTHLY, JAN], quote: { symbol: 'AAA', regularMarketPrice: 100 }, options: [{ expirationDate: exp, calls: exp === MONTHLY ? [{ strike: 105, bid: 4, ask: 4.2, lastPrice: 4.2, openInterest: 500, volume: 20000 }] : [], puts: [] }] }] } }) };
+    },
+  });
+  const h = JSON.parse(store.get('unusual:v1')).tickers.AAA.hits[0];
+  assert.equal(h.kind, null, '20 of 20,000 contracts is too little to call it a spread');
+  assert.equal(h.read.side, 'bought', 'falls back to the snapshot read');
 }
 
 assert.ok(CORE.includes('SPY') && new Set(CORE).size === CORE.length);
