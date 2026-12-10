@@ -36,6 +36,7 @@ const hits = findUnusual(
   NOW
 );
 assert.equal(hits.length, 2);
+assert.equal(findUnusual(chainOf('XOM', FRI, [{ strike: 80, bid: 20, ask: 20.4, last: 20.2, oi: 3, vol: 35000 }]), NOW).length, 0, 'deep in the money dividend style trade left out');
 const call = hits.find((h) => h.type === 'C');
 assert.equal(call.strike, 110);
 assert.equal(call.ratio, 12);
