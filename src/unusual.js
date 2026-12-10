@@ -32,7 +32,8 @@ const FETCH_BUDGET = 26; // chain fetches per run (Workers Free allows 50 subreq
 const EXPS_PER_TICKER = 3;
 const MAX_DAYS_OUT = 75;
 const KEEP_HITS = 4; // per ticker
-const KEEP_MS = 4 * DAY; // drop a ticker's results after this long without a fresh scan
+const KEEP_MS = 4 * DAY;
+export const FRESH_MS = 30 * 60e3; // how long a new flag counts as "just hit the radar" // drop a ticker's results after this long without a fresh scan
 
 // Flag rules. Premium is volume x price x 100 (price is the bid/ask midpoint
 // when both are there, else the last trade).
@@ -273,6 +274,10 @@ export async function scanUnusual(env, deps = {}) {
       const kept = hits.slice(0, KEEP_HITS).map((h) => {
         const p = before.get(keyOf(h));
         const out = { ...h, firstSeen: p ? p.firstSeen || p.at || now : now };
+        // Just hit the radar: the ticker was already scanned today and this
+        // contract was not flagged then, so it crossed the thresholds since.
+        if (p && p.newAt) out.newAt = p.newAt;
+        else if (!p && prev && prev.day === today) out.newAt = now;
         if (p && p.prints) Object.assign(out, { prints: p.prints, kind: p.kind });
         out.read = inferSide(out, p || null, out.prints || null);
         return out;
@@ -326,6 +331,7 @@ export function alertsFrom(st, now = Date.now(), limit = 12, opts = {}) {
   alerts.sort((a, b) => b.premium - a.premium);
   return {
     alerts: alerts.slice(0, limit),
+    fresh: alerts.filter((a) => a.newAt && now - a.newAt <= FRESH_MS).sort((a, b) => b.newAt - a.newAt || b.premium - a.premium).slice(0, 6),
     total: alerts.length,
     updated: st.lastOk || st.updated || null,
     session,

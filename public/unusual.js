@@ -76,7 +76,7 @@ export function bannerHtml(d, open = false) {
     .join('');
   const rows = list
     .map(
-      (a) => `<tr><td><a href="${link(a)}"><b>${esc(a.ticker)}</b></a></td><td class="${a.type === 'C' ? 'up' : 'down'}">${kind(a)}</td><td class="num">${strike(a.strike)}</td><td>${expLabel(a.exp)}${a.dte != null ? ` <span class="muted">(${a.dte}d)</span>` : ''}</td><td class="num">${int(a.volume)}</td><td class="num">${int(a.oi)}</td><td class="num">${a.oi ? `${a.ratio}x` : 'new'}</td><td class="num">$${Number(a.price).toFixed(2)}</td><td class="num"><b>${money(a.premium)}</b></td><td class="num">${a.otmPct == null ? '' : a.otmPct > 0 ? `${a.otmPct}% OTM` : `${-a.otmPct}% ITM`}</td><td>${sideTag(a) || '<span class="muted">unclear</span>'}</td><td>${kindTag(a) || '<span class="muted">n/a</span>'}</td><td class="muted uoa-why">${esc(whyText(a))}</td><td class="muted">${clock(a.at)}</td></tr>`
+      (a) => `<tr><td><a href="${link(a)}"><b>${esc(a.ticker)}</b></a>${isFresh(a) ? ' <span class="uoa-new sm">New</span>' : ''}</td><td class="${a.type === 'C' ? 'up' : 'down'}">${kind(a)}</td><td class="num">${strike(a.strike)}</td><td>${expLabel(a.exp)}${a.dte != null ? ` <span class="muted">(${a.dte}d)</span>` : ''}</td><td class="num">${int(a.volume)}</td><td class="num">${int(a.oi)}</td><td class="num">${a.oi ? `${a.ratio}x` : 'new'}</td><td class="num">$${Number(a.price).toFixed(2)}</td><td class="num"><b>${money(a.premium)}</b></td><td class="num">${a.otmPct == null ? '' : a.otmPct > 0 ? `${a.otmPct}% OTM` : `${-a.otmPct}% ITM`}</td><td>${sideTag(a) || '<span class="muted">unclear</span>'}</td><td>${kindTag(a) || '<span class="muted">n/a</span>'}</td><td class="muted uoa-why">${esc(whyText(a))}</td><td class="muted">${clock(a.at)}</td></tr>`
     )
     .join('');
   return `<div class="uoa uoa-${esc(top.tier)}" role="alert">
@@ -89,6 +89,7 @@ export function bannerHtml(d, open = false) {
       </div>
       <button type="button" class="uoa-more" aria-expanded="${open}">${open ? 'Hide' : 'Details'}</button>
     </div>
+    ${freshHtml(d)}
     ${chips ? `<div class="uoa-chips">${chips}</div>` : ''}
     <div class="uoa-detail"${open ? '' : ' hidden'}>
       <div class="uoa-tbl"><table><thead><tr><th>Ticker</th><th>Type</th><th class="num">Strike</th><th>Expires</th><th class="num">Volume</th><th class="num">Open int.</th><th class="num">Vol/OI</th><th class="num">Price</th><th class="num">Premium</th><th class="num">Moneyness</th><th>Likely side</th><th>Order type</th><th>Why</th><th>Seen</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -110,6 +111,21 @@ function followHtml(f) {
   return `<h4 class="uoa-sub">${esc(day)} flags, checked against the next open interest</h4>
     <div class="uoa-tbl"><table><thead><tr><th>Contract</th><th class="num">Volume</th><th class="num">OI change</th><th class="num">Premium</th><th>Result</th><th>Side read that day</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+
+// Flags that crossed the thresholds in the last 30 minutes.
+const ago = (ms) => {
+  const m = Math.max(1, Math.round((Date.now() - ms) / 60e3));
+  return `${m} min ago`;
+};
+function freshHtml(d) {
+  const f = (d && d.fresh) || [];
+  if (!f.length) return '';
+  const items = f
+    .map((a) => `<a class="uoa-chip ${a.type === 'C' ? 'c' : 'p'}" href="${link(a)}" title="${esc(headline(a))}"><b>${esc(a.ticker)}</b> ${strike(a.strike)}${a.type} ${expLabel(a.exp)} \u00B7 ${money(a.premium)} <span class="muted">${ago(a.newAt)}</span></a>`)
+    .join('');
+  return `<div class="uoa-fresh"><span class="uoa-new">Just hit the radar</span>${items}</div>`;
+}
+const isFresh = (a) => a.newAt && Date.now() - a.newAt <= 30 * 60e3;
 
 function paint() {
   if (!slotEl) return;
