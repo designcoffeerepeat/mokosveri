@@ -338,7 +338,7 @@ async function handleApi(request, env, ctx, url) {
   if (path === '/api/unusual') {
     const st = await unusualState(env);
     if (optionsMarketOpen() || !st) ctx.waitUntil(runDueJobs(env, ['unusual']));
-    return json(alertsFrom(st));
+    return json(alertsFrom(st, Date.now(), 12, { prints: !!(env.ALPACA_KEY_ID && env.ALPACA_SECRET) }));
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));

@@ -56,3 +56,10 @@
   .uoa-chips, .uoa-short { margin-left: 0; }
   .uoa-head { font-size: 14.5px; }
 }
+
+.uoa-tag { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 6px; padding: 1px 7px; margin-right: 6px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.uoa-tag.b { color: var(--up); border-color: currentColor; }
+.uoa-tag.s { color: var(--down); border-color: currentColor; }
+.uoa-tag.k { color: var(--ink-2); }
+.uoa-why { white-space: normal !important; min-width: 220px; font-size: 11.5px; }
+.uoa-sub { font-size: 13px; margin: 14px 0 6px; }

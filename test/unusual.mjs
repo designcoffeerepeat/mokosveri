@@ -125,5 +125,113 @@ assert.equal(put.otmPct, 10);
   for (const s of [html, bannerHtml({ alerts: [], updated: NOW, universe: 1, scanned: 1 })]) assert.ok(!/—/.test(s), 'no em dashes in the banner');
 }
 
+// ---------- flow reads ----------
+{
+  const { analyzePrints, orderKind, inferSide, followUp } = await import('../src/flow.js');
+  const { occSymbol } = await import('../src/sources/alpaca.js');
+  assert.equal(occSymbol('NVDA', MONTHLY, 'C', 150), 'NVDA261218C00150000');
+  assert.equal(occSymbol('BRK.B', MONTHLY, 'P', 512.5), 'BRKB261218P00512500');
+  const t0 = Date.parse('2026-12-09T15:00:00Z');
+  const at = (ms) => new Date(t0 + ms).toISOString();
+  // A sweep: one burst over four exchanges, rising prices.
+  const sweep = analyzePrints([
+    { t: at(0), p: 2.0, s: 10, x: 'C', c: 'I' },
+    { t: at(60000), p: 2.1, s: 400, x: 'C', c: 'S' },
+    { t: at(60100), p: 2.12, s: 300, x: 'X', c: 'S' },
+    { t: at(60200), p: 2.15, s: 250, x: 'N', c: 'I' },
+    { t: at(60300), p: 2.15, s: 200, x: 'Q', c: 'I' },
+    { t: at(90000), p: 2.0, s: 1, x: 'C', c: 'C' }, // a cancel, ignored
+  ]);
+  assert.equal(sweep.volume, 1160);
+  assert.equal(sweep.sweepVol, 1150);
+  assert.equal(orderKind(sweep).kind, 'sweep');
+  assert.equal(orderKind(sweep).confidence, 'high');
+  assert.equal(sweep.buyVol, 1150, 'upticks, then same price keeps the buy side');
+  const r = inferSide({ volume: 1160, side: 'ask' }, null, sweep);
+  assert.equal(r.side, 'bought');
+  assert.equal(r.confidence, 'high');
+  // A block: one 3,000 lot cross, then small selling.
+  const block = analyzePrints([
+    { t: at(0), p: 5.0, s: 5, x: 'C', c: 'I' },
+    { t: at(10000), p: 4.9, s: 3000, x: 'C', c: 'c' },
+    { t: at(20000), p: 4.8, s: 50, x: 'C', c: 'I' },
+  ]);
+  assert.equal(orderKind(block).kind, 'block');
+  assert.equal(block.largest.size, 3000);
+  assert.equal(inferSide({ volume: 3055, side: 'bid' }, null, block).side, 'sold');
+  // Spread legs are named, and left out of the tick test.
+  const spread = analyzePrints([{ t: at(0), p: 1, s: 800, x: 'C', c: 'f' }, { t: at(5), p: 1.2, s: 800, x: 'C', c: 'f' }]);
+  assert.equal(orderKind(spread).kind, 'spread');
+  assert.equal(spread.buyVol + spread.sellVol, 0);
+  // Snapshot only: last at the ask and IV up 3 points on new volume = medium.
+  const snap = inferSide({ volume: 9000, side: 'ask', ivRaw: 0.53 }, { volume: 4000, ivRaw: 0.5 });
+  assert.equal(snap.side, 'bought');
+  assert.equal(snap.confidence, 'medium');
+  assert.match(snap.why.join(' '), /implied volatility rose 3\.0 points/);
+  assert.equal(inferSide({ volume: 9000, side: 'ask', ivRaw: 0.47 }, { volume: 4000, ivRaw: 0.5 }).side, null, 'signals disagree');
+  assert.equal(inferSide({ volume: 9000, side: 'bid' }).confidence, 'low');
+  assert.equal(inferSide({ volume: 9000, side: null }).side, null);
+  // Next day open interest
+  assert.equal(followUp({ volume: 10000, oi: 1000 }, 9500).verdict, 'opened');
+  assert.equal(followUp({ volume: 10000, oi: 8000 }, 4000).verdict, 'closed');
+  assert.equal(followUp({ volume: 10000, oi: 1000 }, 3000).verdict, 'mixed');
+}
+
+// Next day check and trade prints inside a scan.
+{
+  const store = new Map();
+  const env = { ALPACA_KEY_ID: 'k', ALPACA_SECRET: 's', CACHE: { get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => store.set(k, v) } };
+  let oi = 500;
+  let vol = 20000;
+  let alpacaUrl = null;
+  const body = (sym, date) => {
+    const exp = date ? Number(date) : TODAY;
+    return { optionChain: { result: [{ underlyingSymbol: sym, expirationDates: [TODAY, FRI, MONTHLY, JAN], quote: { symbol: sym, regularMarketPrice: 100 }, options: [{ expirationDate: exp, calls: exp === MONTHLY ? [{ strike: 105, bid: 4, ask: 4.2, lastPrice: 4.2, openInterest: oi, volume: vol, impliedVolatility: 0.4 }] : [], puts: [] }] }] } };
+  };
+  const deps = {
+    tickers: ['AAA'],
+    getCrumb: async () => ({ crumb: 'c', cookie: 'x=1' }),
+    sleep: async () => {},
+    fetch: async (url) => {
+      const u = new URL(url);
+      if (u.host === 'data.alpaca.markets') {
+        alpacaUrl = u;
+        const t = Date.parse('2026-12-09T15:00:00Z');
+        return { status: 200, ok: true, json: async () => ({ trades: { AAA261218C00105000: [{ t: new Date(t).toISOString(), p: 4.0, s: 100, x: 'C', c: 'I' }, { t: new Date(t + 60000).toISOString(), p: 4.2, s: 19000, x: 'C', c: 'S' }, { t: new Date(t + 60200).toISOString(), p: 4.2, s: 900, x: 'X', c: 'S' }] }, next_page_token: null }) };
+      }
+      return { status: 200, ok: true, json: async () => body(u.pathname.split('/').pop(), u.searchParams.get('date')) };
+    },
+  };
+  await scanUnusual(env, { ...deps, now: NOW });
+  assert.equal(alpacaUrl.searchParams.get('symbols'), 'AAA261218C00105000');
+  assert.equal(alpacaUrl.searchParams.get('start'), '2026-12-09');
+  let d = alertsFrom(JSON.parse(store.get('unusual:v1')), NOW, 12, { prints: true });
+  assert.equal(d.alerts[0].kind.kind, 'sweep');
+  assert.equal(d.alerts[0].read.side, 'bought');
+  assert.equal(d.prints, true);
+  // Next morning, Yahoo still shows the old open interest: wait.
+  const next = Date.parse('2026-12-10T15:00:00Z');
+  vol = 300;
+  await scanUnusual(env, { ...deps, now: next });
+  let st = JSON.parse(store.get('unusual:v1'));
+  assert.ok(st.pending.AAA, 'waits for the new open interest');
+  assert.equal(alertsFrom(st, next).followups, null);
+  // New open interest is out: 19,500 more contracts open.
+  oi = 20000;
+  await scanUnusual(env, { ...deps, now: next + 120e3 });
+  st = JSON.parse(store.get('unusual:v1'));
+  d = alertsFrom(st, next + 120e3);
+  assert.equal(d.followups.day, '2026-12-09');
+  assert.equal(d.followups.items[0].follow.verdict, 'opened');
+  assert.equal(d.followups.items[0].follow.change, 19500);
+  assert.ok(!st.pending.AAA);
+  const html = bannerHtml({ ...d, alerts: [{ ...d.followups.items[0], ratio: 40, dte: 8, price: 4.1, at: next, otmPct: 5 }], total: 1, updated: next, universe: 1, scanned: 1, prints: true });
+  assert.match(html, /checked against the next open interest/);
+  assert.match(html, /New positions \(confirmed\)/);
+  assert.match(html, /Sweep/);
+  assert.match(html, /Bought \(high confidence\)/);
+  assert.ok(!/—/.test(html));
+}
+
 assert.ok(CORE.includes('SPY') && new Set(CORE).size === CORE.length);
 console.log('unusual options tests passed');

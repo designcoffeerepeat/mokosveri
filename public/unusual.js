@@ -27,11 +27,24 @@ export function headline(a) {
   return `${a.ticker} ${strike(a.strike)} ${kind(a)}s, ${expLabel(a.exp)}: ${int(a.volume)} contracts, about ${money(a.premium)} in premium, ${a.oi ? `${a.ratio}x open interest` : 'no open interest before today'}`;
 }
 
-function sideText(a) {
-  if (a.side === 'ask') return 'last trade near the ask (often a buyer)';
-  if (a.side === 'bid') return 'last trade near the bid (often a seller)';
-  return 'buyer or seller unknown';
+const KIND = { sweep: 'Sweep', block: 'Block', spread: 'Spread leg', split: 'Many small fills' };
+// "Likely bought (medium confidence)", or "side unclear".
+export function sideText(a) {
+  const r = a.read;
+  if (!r || !r.side) return 'side unclear';
+  const word = r.side === 'bought' ? 'bought' : 'sold';
+  return `${r.confidence === 'high' ? word[0].toUpperCase() + word.slice(1) : `Likely ${word}`} (${r.confidence} confidence)`;
 }
+function sideTag(a) {
+  const r = a.read;
+  if (!r || !r.side) return '';
+  return `<span class="uoa-tag ${r.side === 'bought' ? 'b' : 's'}" title="${esc((r.why || []).join('; '))}">${esc(sideText(a))}</span>`;
+}
+function kindTag(a) {
+  if (!a.kind) return '';
+  return `<span class="uoa-tag k" title="${esc(a.kind.why)}">${KIND[a.kind.kind] || esc(a.kind.kind)}${a.kind.confidence === 'high' ? '' : ' (likely)'}</span>`;
+}
+const whyText = (a) => [...((a.read && a.read.why) || []), a.kind && a.kind.why].filter(Boolean).join('; ');
 
 function when(d) {
   if (!d.updated) return '';
@@ -40,8 +53,14 @@ function when(d) {
   return `scanned ${clock(d.updated)}`;
 }
 
-const NOTE =
-  'Delayed about 15 minutes. Free option chain data gives each contract’s total volume for the day, not single orders, so it cannot tell a sweep or block from many small trades, or show for sure whether it was bought or sold. Volume far above open interest means mostly new positions. Not financial advice.';
+// How each read is made, shown under the details table.
+export function methodNote(d) {
+  const side = 'Bought or sold: where the last trade sat in the bid and ask, and whether implied volatility rose (buyers paying up) or fell (sellers) as the new volume came in between scans.';
+  const prints = d && d.prints
+    ? ' With trade prints on, each print is also tick tested against the one before it, and sweeps (intermarket sweep orders, or fills on several exchanges within a second), blocks (single prints of 200+ contracts, crosses and floor trades) and spread legs (multi-leg orders) are read from the exchange condition codes.'
+    : ' Sweep, block and spread leg reads need individual trade prints, which come from a free Alpaca market data account; until one is connected those reads are left out.';
+  return `${side}${prints} Opening or closing: checked the next morning against the new open interest. These are inferences, labelled likely, with a confidence. Delayed about 15 minutes. Not financial advice.`;
+}
 
 export function bannerHtml(d, open = false) {
   const list = (d && d.alerts) || [];
@@ -57,7 +76,7 @@ export function bannerHtml(d, open = false) {
     .join('');
   const rows = list
     .map(
-      (a) => `<tr><td><a href="${link(a)}"><b>${esc(a.ticker)}</b></a></td><td class="${a.type === 'C' ? 'up' : 'down'}">${kind(a)}</td><td class="num">${strike(a.strike)}</td><td>${expLabel(a.exp)}${a.dte != null ? ` <span class="muted">(${a.dte}d)</span>` : ''}</td><td class="num">${int(a.volume)}</td><td class="num">${int(a.oi)}</td><td class="num">${a.oi ? `${a.ratio}x` : 'new'}</td><td class="num">$${Number(a.price).toFixed(2)}</td><td class="num"><b>${money(a.premium)}</b></td><td class="num">${a.otmPct == null ? '' : a.otmPct > 0 ? `${a.otmPct}% OTM` : `${-a.otmPct}% ITM`}</td><td class="muted">${esc(sideText(a))}</td><td class="muted">${clock(a.at)}</td></tr>`
+      (a) => `<tr><td><a href="${link(a)}"><b>${esc(a.ticker)}</b></a></td><td class="${a.type === 'C' ? 'up' : 'down'}">${kind(a)}</td><td class="num">${strike(a.strike)}</td><td>${expLabel(a.exp)}${a.dte != null ? ` <span class="muted">(${a.dte}d)</span>` : ''}</td><td class="num">${int(a.volume)}</td><td class="num">${int(a.oi)}</td><td class="num">${a.oi ? `${a.ratio}x` : 'new'}</td><td class="num">$${Number(a.price).toFixed(2)}</td><td class="num"><b>${money(a.premium)}</b></td><td class="num">${a.otmPct == null ? '' : a.otmPct > 0 ? `${a.otmPct}% OTM` : `${-a.otmPct}% ITM`}</td><td>${sideTag(a) || '<span class="muted">unclear</span>'}</td><td>${kindTag(a) || '<span class="muted">n/a</span>'}</td><td class="muted uoa-why">${esc(whyText(a))}</td><td class="muted">${clock(a.at)}</td></tr>`
     )
     .join('');
   return `<div class="uoa uoa-${esc(top.tier)}" role="alert">
@@ -66,18 +85,30 @@ export function bannerHtml(d, open = false) {
       <div class="uoa-main">
         <div class="uoa-label">Unusual options order${list.length > 1 ? `s (${d.total || list.length})` : ''}</div>
         <a class="uoa-head" href="${link(top)}">${esc(headline(top))}</a>
-        <div class="uoa-meta">${top.otmPct != null ? `${top.otmPct > 0 ? `${top.otmPct}% out of the money` : `${-top.otmPct}% in the money`} · ` : ''}${esc(sideText(top))} · ${esc(when(d))}</div>
+        <div class="uoa-meta">${sideTag(top)}${kindTag(top)}${top.otmPct != null ? `${top.otmPct > 0 ? `${top.otmPct}% out of the money` : `${-top.otmPct}% in the money`} · ` : ''}${esc(when(d))}</div>
       </div>
       <button type="button" class="uoa-more" aria-expanded="${open}">${open ? 'Hide' : 'Details'}</button>
     </div>
     ${chips ? `<div class="uoa-chips">${chips}</div>` : ''}
     <div class="uoa-detail"${open ? '' : ' hidden'}>
-      <div class="uoa-tbl"><table><thead><tr><th>Ticker</th><th>Type</th><th class="num">Strike</th><th>Expires</th><th class="num">Volume</th><th class="num">Open int.</th><th class="num">Vol/OI</th><th class="num">Price</th><th class="num">Premium</th><th class="num">Moneyness</th><th>Side hint</th><th>Seen</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="uoa-tbl"><table><thead><tr><th>Ticker</th><th>Type</th><th class="num">Strike</th><th>Expires</th><th class="num">Volume</th><th class="num">Open int.</th><th class="num">Vol/OI</th><th class="num">Price</th><th class="num">Premium</th><th class="num">Moneyness</th><th>Likely side</th><th>Order type</th><th>Why</th><th>Seen</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="uoa-note">Flagged when a contract trades at least ${int(d.rules?.minVolume ?? 500)} contracts, ${d.rules?.minRatio ?? 2}x its open interest and ${money(d.rules?.minPremium ?? 5e5)} in premium (volume x price x 100). Scans ${int(d.universe)} liquid tickers and names on members’ watchlists, the next three expirations past today. Same day expirations are skipped. Red: $5M or more. Orange: $1M or more.</p>
-      <p class="uoa-note">${esc(NOTE)}</p>
+      ${followHtml(d.followups)}
+      <p class="uoa-note">${esc(methodNote(d))}</p>
     </div>
-    <p class="uoa-note uoa-short"${open ? ' hidden' : ''}>Delayed about 15 minutes. Free data cannot tell sweeps or blocks apart, or whether the order was bought or sold.</p>
+    <p class="uoa-note uoa-short"${open ? ' hidden' : ''}>Delayed about 15 minutes. Bought or sold, sweep or block, and opening or closing are inferred and labelled with a confidence. Details shows how.</p>
   </div>`;
+}
+
+const VERDICT = { opened: 'New positions (confirmed)', closed: 'Positions closed', mixed: 'Mixed or day trades' };
+function followHtml(f) {
+  if (!f || !f.items || !f.items.length) return '';
+  const day = new Date(`${f.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const rows = f.items
+    .map((a) => `<tr><td><a href="${link(a)}"><b>${esc(a.ticker)}</b></a> ${strike(a.strike)}${a.type} ${expLabel(a.exp)}</td><td class="num">${int(a.volume)}</td><td class="num">${a.follow.change >= 0 ? '+' : ''}${int(a.follow.change)}</td><td class="num">${money(a.premium)}</td><td><span class="uoa-tag ${a.follow.verdict === 'opened' ? 'b' : a.follow.verdict === 'closed' ? 's' : 'k'}" title="${esc(a.follow.why)}">${VERDICT[a.follow.verdict]}</span></td><td>${a.read && a.read.side ? esc(sideText(a)) : '<span class="muted">side unclear</span>'}</td></tr>`)
+    .join('');
+  return `<h4 class="uoa-sub">${esc(day)} flags, checked against the next open interest</h4>
+    <div class="uoa-tbl"><table><thead><tr><th>Contract</th><th class="num">Volume</th><th class="num">OI change</th><th class="num">Premium</th><th>Result</th><th>Side read that day</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function paint() {
