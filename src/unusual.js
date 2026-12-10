@@ -36,7 +36,10 @@ const KEEP_MS = 4 * DAY; // drop a ticker's results after this long without a fr
 
 // Flag rules. Premium is volume x price x 100 (price is the bid/ask midpoint
 // when both are there, else the last trade).
-export const RULES = { minVolume: 500, minRatio: 2, minPremium: 500_000, minPrice: 0.05 };
+// Contracts deeper than maxItmPct in the money are left out: huge volume there
+// with no open interest is mostly dividend capture, financing (conversions)
+// or adjusted contracts after a split, not a bet on a move.
+export const RULES = { minVolume: 500, minRatio: 2, minPremium: 500_000, minPrice: 0.05, maxItmPct: 15 };
 // Banner color tiers by premium.
 export const tierOf = (premium) => (premium >= 5e6 ? 'huge' : premium >= 1e6 ? 'large' : 'notable');
 
@@ -89,6 +92,7 @@ export function findUnusual(chain, now = Date.now(), rules = RULES) {
       if (!(px >= rules.minPrice)) continue;
       const premium = vol * px * 100;
       if (premium < rules.minPremium) continue;
+      if (ok(S) && S > 0 && (type === 'C' ? S - c.strike : c.strike - S) / S > rules.maxItmPct / 100) continue;
       out.push({
         ticker: chain.symbol,
         type,

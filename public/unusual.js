@@ -92,7 +92,7 @@ export function bannerHtml(d, open = false) {
     ${chips ? `<div class="uoa-chips">${chips}</div>` : ''}
     <div class="uoa-detail"${open ? '' : ' hidden'}>
       <div class="uoa-tbl"><table><thead><tr><th>Ticker</th><th>Type</th><th class="num">Strike</th><th>Expires</th><th class="num">Volume</th><th class="num">Open int.</th><th class="num">Vol/OI</th><th class="num">Price</th><th class="num">Premium</th><th class="num">Moneyness</th><th>Likely side</th><th>Order type</th><th>Why</th><th>Seen</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="uoa-note">Flagged when a contract trades at least ${int(d.rules?.minVolume ?? 500)} contracts, ${d.rules?.minRatio ?? 2}x its open interest and ${money(d.rules?.minPremium ?? 5e5)} in premium (volume x price x 100). Scans ${int(d.universe)} liquid tickers and names on members’ watchlists, the next three expirations past today. Same day expirations are skipped. Red: $5M or more. Orange: $1M or more.</p>
+      <p class="uoa-note">Flagged when a contract trades at least ${int(d.rules?.minVolume ?? 500)} contracts, ${d.rules?.minRatio ?? 2}x its open interest and ${money(d.rules?.minPremium ?? 5e5)} in premium (volume x price x 100). Scans ${int(d.universe)} liquid tickers and names on members’ watchlists, the next three expirations past today. Same day expirations are skipped, and so are contracts more than ${d.rules?.maxItmPct ?? 15}% in the money (mostly dividend, financing or split adjusted trades, not bets on a move). Red: $5M or more. Orange: $1M or more.</p>
       ${followHtml(d.followups)}
       <p class="uoa-note">${esc(methodNote(d))}</p>
     </div>
