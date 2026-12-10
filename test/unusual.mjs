@@ -101,6 +101,8 @@ assert.equal(put.otmPct, 10);
   assert.ok(st.tickers.BBB && st.tickers.AAA, 'both tickers stored');
   d = alertsFrom(st, NOW + 120e3);
   assert.equal(d.alerts[0].ticker, 'AAA', 'earlier hit kept');
+  assert.equal(d.alerts[0].newAt, undefined, 'first scan of the day is not "just hit"');
+  assert.equal(d.fresh.length, 0);
 
   // After the close: one sweep, then it rests
   const night = Date.parse('2026-12-10T02:00:00Z');
@@ -232,6 +234,34 @@ assert.equal(put.otmPct, 10);
   assert.match(html, /Sweep/);
   assert.match(html, /Bought \(high confidence\)/);
   assert.ok(!/—/.test(html));
+}
+
+// Just hit the radar: a contract that crosses the thresholds after the ticker's first scan.
+{
+  const store = new Map();
+  const env = { CACHE: { get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => store.set(k, v) } };
+  let vol = 100;
+  const deps = {
+    tickers: ['AAA'],
+    getCrumb: async () => ({ crumb: 'c', cookie: 'x=1' }),
+    sleep: async () => {},
+    fetch: async (url) => {
+      const u = new URL(url);
+      const exp = u.searchParams.get('date') ? Number(u.searchParams.get('date')) : TODAY;
+      return { status: 200, ok: true, json: async () => ({ optionChain: { result: [{ underlyingSymbol: 'AAA', expirationDates: [TODAY, FRI, MONTHLY, JAN], quote: { symbol: 'AAA', regularMarketPrice: 100 }, options: [{ expirationDate: exp, calls: exp === FRI ? [{ strike: 102, bid: 3, ask: 3.2, lastPrice: 3.1, openInterest: 100, volume: vol }] : [], puts: [] }] }] } }) };
+    },
+  };
+  await scanUnusual(env, { ...deps, now: NOW });
+  vol = 9000;
+  await scanUnusual(env, { ...deps, now: NOW + 600e3 });
+  let d = alertsFrom(JSON.parse(store.get('unusual:v1')), NOW + 600e3);
+  assert.equal(d.fresh.length, 1);
+  assert.equal(d.fresh[0].newAt, NOW + 600e3);
+  assert.match(bannerHtml({ ...d, updated: NOW }), /Just hit the radar/);
+  await scanUnusual(env, { ...deps, now: NOW + 1200e3 });
+  d = alertsFrom(JSON.parse(store.get('unusual:v1')), NOW + 1200e3);
+  assert.equal(d.fresh[0].newAt, NOW + 600e3, 'keeps the time it first crossed');
+  assert.equal(alertsFrom(JSON.parse(store.get('unusual:v1')), NOW + 600e3 + 31 * 60e3).fresh.length, 0, 'drops off after 30 minutes');
 }
 
 assert.ok(CORE.includes('SPY') && new Set(CORE).size === CORE.length);

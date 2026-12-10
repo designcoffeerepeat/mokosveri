@@ -63,3 +63,8 @@
 .uoa-tag.k { color: var(--ink-2); }
 .uoa-why { white-space: normal !important; min-width: 220px; font-size: 11.5px; }
 .uoa-sub { font-size: 13px; margin: 14px 0 6px; }
+
+.uoa-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0 38px; }
+.uoa-new { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #fff; background: #7c3aed; border-radius: 999px; padding: 3px 9px; }
+.uoa-new.sm { font-size: 10px; padding: 1px 6px; }
+@media (max-width: 640px) { .uoa-fresh { margin-left: 0; } }
