@@ -39,6 +39,7 @@ Manual deploy (only if Builds is unavailable):
 - `SEC_USER_AGENT` (in wrangler.toml): SEC asks for "Name contact@email". Replace the placeholder.
 - Secrets (set with `npx wrangler secret put NAME`):
   - `ADMIN_TOKEN`: lets you trigger jobs via POST /api/admin/{ingest|buzz|daily|events|breakout|botrack} with header x-admin-token.
+  - `ALPACA_KEY_ID` and `ALPACA_SECRET`: from a free Alpaca account (paper trading is enough; Paper account, API Keys). Turns on individual option trade prints (free indicative feed, 15 minutes delayed) for the unusual options banner, which adds sweep, block and spread leg reads and a tick tested bought or sold read.
   - `QUIVER_API_KEY` or `FMP_API_KEY`: more reliable congressional trade data (free Capitol Trades feed is used otherwise).
 
 ## AI lenses
