@@ -22,8 +22,9 @@ const save = (k, v) => {
 const fmt = (v) => (v == null || !isFinite(v) ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (v) => (v == null || !isFinite(v) ? '' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`);
 const cls = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
-const EXT_TAG = { pre: 'Pre', post: 'AH' };
-const EXT_NAME = { pre: 'Pre-market', post: 'After hours' };
+const EXT_TAG = { pre: 'Pre', post: 'AH', overnight: 'Night' };
+const EXT_NAME = { pre: 'Pre-market', post: 'After hours', overnight: 'Overnight' };
+const EXT_MARKETS = ['pre-market', 'after hours', 'overnight'];
 const extTitle = (x) => `${EXT_NAME[x.session]} ${fmt(x.price)} (${pct(x.changePct)} vs the last close), as of ${new Date(x.time).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 
 // Sort cycles per column: first direction, flipped, then back to the list's own order.
@@ -53,7 +54,7 @@ export function defaultHtml(d, signedIn = false) {
       .join('')}</tbody></table>`;
   };
   const live = d && d.market === 'open';
-  const ext = d && (d.market === 'pre-market' || d.market === 'after hours');
+  const ext = d && EXT_MARKETS.includes(d.market);
   const liveHtml = d && d.market ? `<span class="live-dot${live ? ' on' : ext ? ' ext' : ''}"></span>${live ? 'Live' : esc(d.market)}` : '';
   return `<div class="side-card card">
     <div class="side-h"><span>Market watch</span><span class="side-live muted" role="status">${liveHtml}</span></div>
@@ -168,7 +169,7 @@ async function mountLists(el) {
     const s = el.querySelector('.side-live');
     if (!s || !meta.at) return;
     const live = meta.market === 'open';
-    const ext = meta.market === 'pre-market' || meta.market === 'after hours';
+    const ext = EXT_MARKETS.includes(meta.market);
     s.innerHTML = `<span class="live-dot${live ? ' on' : ext ? ' ext' : ''}"></span>${live ? 'Live' : meta.market ? esc(meta.market) : ''}`;
     s.title = `Updated ${new Date(meta.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}. Quotes from Yahoo Finance, some may be delayed.`;
   }

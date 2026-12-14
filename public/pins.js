@@ -104,9 +104,9 @@ function chip(t) {
   const c = q.change1d > 0 ? 'up' : q.change1d < 0 ? 'down' : '';
   const x = q.ext;
   const xc = x ? (x.changePct > 0 ? 'up' : x.changePct < 0 ? 'down' : '') : '';
-  const ext = x ? `<span class="pin-ext"><span class="ext-tag ext-${x.session}">${x.session === 'pre' ? 'Pre' : 'AH'}</span><span class="${xc}">${pct(x.changePct)}</span></span>` : '';
+  const ext = x ? `<span class="pin-ext"><span class="ext-tag ext-${x.session}">${x.session === 'pre' ? 'Pre' : x.session === 'overnight' ? 'Night' : 'AH'}</span><span class="${xc}">${pct(x.changePct)}</span></span>` : '';
   const body = q.price != null ? `<span class="pin-px">${fmt(q.price)}</span><span class="pin-ch ${c}">${pct(q.change1d)}</span>${ext}` : `<span class="pin-px muted">${q.error ? 'n/a' : '...'}</span>`;
-  const title = x ? `${q.name || t}. ${x.session === 'pre' ? 'Pre-market' : 'After hours'} ${fmt(x.price)} (${pct(x.changePct)} vs the last close)` : q.name || t;
+  const title = x ? `${q.name || t}. ${x.session === 'pre' ? 'Pre-market' : x.session === 'overnight' ? 'Overnight' : 'After hours'} ${fmt(x.price)} (${pct(x.changePct)} vs the last close)` : q.name || t;
   return `<a class="pin" data-t="${esc(t)}" href="#/t/${encodeURIComponent(t)}" title="${esc(title)}"><b>${esc(t)}</b>${body}</a>`;
 }
 

@@ -10,18 +10,18 @@ const fmtPct = (v, d = 1) => (v == null || !isFinite(v) ? 'n/a' : `${v > 0 ? '+'
 const cls = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
 const pillCls = (s) => (s >= 15 ? 'up' : s <= -15 ? 'down' : 'flat');
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-const EXT_TAG = { pre: 'Pre', post: 'After' };
-const EXT_NAME = { pre: 'Pre-market', post: 'After hours' };
+const EXT_TAG = { pre: 'Pre', post: 'After', overnight: 'Night' };
+const EXT_NAME = { pre: 'Pre-market', post: 'After hours', overnight: 'Overnight' };
 const extTitle = (x) => {
   const d = new Date(x.time);
   const same = d.toDateString() === new Date().toDateString();
   const when = d.toLocaleString('en-US', same ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   return `${EXT_NAME[x.session]} ${fmtNum(x.price)} (${fmtPct(x.changePct, 2)} vs the last close), as of ${when}`;
 };
-// Second line under the price and today cells for pre-market or after hours trading.
+// Second line under the price and today cells for pre-market, after hours or overnight trading.
 const extPx = (x) => (x ? `<div class="ext" title="${esc(extTitle(x))}"><span class="ext-tag ext-${x.session}">${EXT_TAG[x.session]}</span>${fmtNum(x.price)}</div>` : '');
 const extCh = (x) => (x ? `<div class="ext ${cls(x.changePct)}" title="${esc(extTitle(x))}">${fmtPct(x.changePct, 2)}</div>` : '');
-// Values worked out from the live price: "Pre/After %", "Since added" and "Off high".
+// Values worked out from the live price: "Pre/After/Night %", "Since added" and "Off high".
 const withExt = (r) => {
   r.extPct = r.ext ? r.ext.changePct : null;
   r.sinceAdded = r.addedPrice > 0 && r.price != null && isFinite(r.price) ? (r.price / r.addedPrice - 1) * 100 : null;
@@ -263,7 +263,7 @@ export function mountWatchTable(root, listId, opts = {}) {
     const shown = cols.filter((k) => COL.get(k).sortable !== false);
     const rest = COLUMNS.filter((c) => c.sortable !== false && !cols.includes(c.key)).map((c) => c.key);
     const opt = (k) => `<option value="${k}">${k === 'ticker' ? 'Ticker' : COL.get(k).label}</option>`;
-    return `<option value="custom">My order</option><optgroup label="Shown">${['ticker', ...shown].map(opt).join('')}<option value="extPct">Pre/After %</option></optgroup>${rest.length ? `<optgroup label="Other">${rest.map(opt).join('')}</optgroup>` : ''}`;
+    return `<option value="custom">My order</option><optgroup label="Shown">${['ticker', ...shown].map(opt).join('')}<option value="extPct">Pre/After/Night %</option></optgroup>${rest.length ? `<optgroup label="Other">${rest.map(opt).join('')}</optgroup>` : ''}`;
   }
 
   const sorted = () => {
@@ -525,9 +525,10 @@ export function mountWatchTable(root, listId, opts = {}) {
     const el = $('.wl-live');
     if (!el || !meta.at) return;
     const open = meta.market === 'open';
-    const label = open ? 'Live' : meta.market === 'pre-market' ? 'Pre-market' : meta.market === 'after hours' ? 'After hours' : meta.market ? `Market ${esc(meta.market)}` : 'Prices';
-    el.innerHTML = `<span class="live-dot${open ? ' on' : meta.market === 'pre-market' || meta.market === 'after hours' ? ' ext' : ''}"></span>${label} · updated ${clock(meta.at)}`;
-    el.title = `Prices refresh every ${meta.refreshSec || 60} seconds while this list is open. Price and Today are the regular session. Pre and After lines show pre-market and after hours trading against the last close. Quotes from Yahoo Finance, some may be delayed.`;
+    const ext = meta.market === 'pre-market' || meta.market === 'after hours' || meta.market === 'overnight';
+    const label = open ? 'Live' : meta.market === 'pre-market' ? 'Pre-market' : meta.market === 'after hours' ? 'After hours' : meta.market === 'overnight' ? 'Overnight' : meta.market ? `Market ${esc(meta.market)}` : 'Prices';
+    el.innerHTML = `<span class="live-dot${open ? ' on' : ext ? ' ext' : ''}"></span>${label} · updated ${clock(meta.at)}`;
+    el.title = `Prices refresh every ${meta.refreshSec || 60} seconds while this list is open. Price and Today are the regular session. Pre, After and Night lines show pre-market, after hours and overnight (24 hour session) trading against the last close. Quotes from Yahoo Finance, some may be delayed.`;
   }
   function flash(t, up) {
     const tr = table.querySelector(`tr[data-t="${CSS.escape(t)}"]`);
