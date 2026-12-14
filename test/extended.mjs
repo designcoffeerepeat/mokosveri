@@ -23,6 +23,27 @@ assert.equal(pickExtended({ marketState: 'CLOSED', regularMarketPrice: 100, regu
 // Stale after hours from before the latest close is ignored.
 assert.equal(pickExtended({ marketState: 'POST', regularMarketPrice: 100, regularMarketTime: close, postMarketPrice: 99, postMarketTime: close - 86400 }), null);
 
+// Overnight session: the overnight trade shows while it runs.
+x = pickExtended({ marketState: 'OVERNIGHT', regularMarketPrice: 100, regularMarketTime: close, postMarketPrice: 101, postMarketTime: close + 14000, overnightMarketPrice: 103, overnightMarketTime: close + 20000, overnightMarketChange: 3, overnightMarketChangePercent: 3 });
+assert.deepEqual(x, { session: 'overnight', price: 103, change: 3, changePct: 3, time: (close + 20000) * 1000 });
+
+// Overnight wins while its session runs even if Yahoo stamps after hours later.
+assert.equal(pickExtended({ marketState: 'OVERNIGHT', regularMarketPrice: 100, regularMarketTime: close, postMarketPrice: 101, postMarketTime: close + 30000, overnightMarketPrice: 103, overnightMarketTime: close + 20000 }).session, 'overnight');
+
+// Early morning before pre-market prints: the newer overnight trade beats last evening's after hours.
+x = pickExtended({ marketState: 'PREPRE', regularMarketPrice: 100, regularMarketTime: close, postMarketPrice: 101, postMarketTime: close + 14000, overnightMarketPrice: 98, overnightMarketTime: close + 40000 });
+assert.equal(x.session, 'overnight');
+assert.ok(Math.abs(x.changePct + 2) < 1e-9);
+
+// Pre-market prints still win over overnight once they arrive.
+assert.equal(pickExtended({ marketState: 'PRE', regularMarketPrice: 100, regularMarketTime: close, overnightMarketPrice: 98, overnightMarketTime: close + 40000, preMarketPrice: 97, preMarketTime: close + 50000 }).session, 'pre');
+
+// Last week's overnight trade from before the latest close is ignored; after hours shows instead.
+assert.equal(pickExtended({ marketState: 'CLOSED', regularMarketPrice: 100, regularMarketTime: close, postMarketPrice: 99, postMarketTime: close + 900, overnightMarketPrice: 90, overnightMarketTime: close - 50000 }).session, 'post');
+
+// Regular session: overnight figures are never shown.
+assert.equal(pickExtended({ marketState: 'REGULAR', regularMarketPrice: 100, regularMarketTime: close, overnightMarketPrice: 103, overnightMarketTime: close + 60 }), null);
+
 // End to end: batch endpoint refuses us, chart fallback reads the last after hours bar.
 const db = {
   prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }),
@@ -32,11 +53,15 @@ const off = -18000; // New York, EST
 const day = Math.floor((close + off) / 86400) * 86400 - off; // midnight local, in UTC seconds
 const reg = { start: day + 9.5 * 3600, end: day + 16 * 3600 };
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+let quoteUrl = '';
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes('fc.yahoo.com')) return new Response('', { status: 404 });
   if (u.includes('getcrumb')) return new Response('abc', { status: 200 });
-  if (u.includes('/v7/finance/quote')) return J({}, 500);
+  if (u.includes('/v7/finance/quote')) {
+    quoteUrl = u;
+    return J({}, 500);
+  }
   if (u.includes('/v8/finance/chart/')) {
     assert.ok(u.includes('includePrePost=true'));
     return J({
@@ -55,6 +80,8 @@ globalThis.fetch = async (url) => {
 };
 const out = await liveQuotes({ DB: db }, ['ACME']);
 const q = out.get('ACME');
+// The batch call asks Yahoo for the overnight session fields.
+assert.ok(quoteUrl.includes('overnightPrice=true') && quoteUrl.includes('overnightMarketPrice'));
 assert.equal(q.price, 50);
 assert.equal(q.marketState, 'CLOSED');
 assert.equal(q.ext.session, 'post');

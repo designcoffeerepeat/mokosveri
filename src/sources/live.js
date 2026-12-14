@@ -10,10 +10,11 @@ const FIELDS = [
   'regularMarketPrice,regularMarketChange,regularMarketChangePercent,regularMarketPreviousClose,regularMarketTime,marketState,shortName',
   'preMarketPrice,preMarketChange,preMarketChangePercent,preMarketTime',
   'postMarketPrice,postMarketChange,postMarketChangePercent,postMarketTime',
+  'overnightMarketPrice,overnightMarketChange,overnightMarketChangePercent,overnightMarketTime,hasOvernightMarketData',
 ].join(',');
 const MAX_FALLBACK = 12;
 
-// Extended hours quote: { session: 'pre' | 'post', price, change, changePct, time }
+// Extended hours quote: { session: 'pre' | 'post' | 'overnight', price, change, changePct, time }
 // or null. `base` is the regular session close the move is measured from.
 function extQuote(session, price, base, time, change, changePct) {
   if (price == null || !isFinite(price) || !base) return null;
@@ -27,9 +28,11 @@ function extQuote(session, price, base, time, change, changePct) {
 }
 
 // Picks the extended hours figure worth showing, if any. Pre-market wins while
-// the pre-market session runs. Otherwise the latest after hours trade counts
-// once it is newer than the regular close (this also covers nights, weekends
-// and the early morning before pre-market prints arrive). Nothing during the
+// the pre-market session runs. Otherwise the newest of the after hours and
+// overnight trades counts once it is newer than the regular close (this also
+// covers weekends and the early morning before pre-market prints arrive).
+// Overnight is the 24 hour session (roughly 8 or 9 PM to 4 AM ET, Sunday to
+// Thursday) that Yahoo reports as marketState OVERNIGHT. Nothing during the
 // regular session.
 export function pickExtended(q) {
   const state = q.marketState;
@@ -39,8 +42,15 @@ export function pickExtended(q) {
   if ((state === 'PRE' || state === 'PREPRE') && q.preMarketPrice != null && (q.preMarketTime || 0) > regT) {
     return extQuote('pre', q.preMarketPrice, base, q.preMarketTime * 1000, q.preMarketChange, q.preMarketChangePercent);
   }
-  if (q.postMarketPrice != null && (q.postMarketTime || 0) > regT) {
-    return extQuote('post', q.postMarketPrice, base, q.postMarketTime * 1000, q.postMarketChange, q.postMarketChangePercent);
+  const post = q.postMarketPrice != null && (q.postMarketTime || 0) > regT ? q.postMarketTime : 0;
+  const night = q.overnightMarketPrice != null && (q.overnightMarketTime || 0) > regT ? q.overnightMarketTime : 0;
+  // Overnight wins while its session runs, and afterwards whenever it traded
+  // later than the last after hours print.
+  if (night && (state === 'OVERNIGHT' || night > post)) {
+    return extQuote('overnight', q.overnightMarketPrice, base, night * 1000, q.overnightMarketChange, q.overnightMarketChangePercent);
+  }
+  if (post) {
+    return extQuote('post', q.postMarketPrice, base, post * 1000, q.postMarketChange, q.postMarketChangePercent);
   }
   return null;
 }
@@ -50,7 +60,7 @@ async function batchQuote(env, tickers) {
   const syms = [...bySym.keys()].map(encodeURIComponent).join(',');
   for (let attempt = 0; attempt < 2; attempt++) {
     const { crumb, cookie } = await getCrumb(env, attempt > 0);
-    const r = await fetchWithTimeout(`https://query2.finance.yahoo.com/v7/finance/quote?symbols=${syms}&fields=${FIELDS}&crumb=${encodeURIComponent(crumb)}`, { headers: { ...H, Cookie: cookie } }, 6000);
+    const r = await fetchWithTimeout(`https://query2.finance.yahoo.com/v7/finance/quote?symbols=${syms}&fields=${FIELDS}&overnightPrice=true&crumb=${encodeURIComponent(crumb)}`, { headers: { ...H, Cookie: cookie } }, 6000);
     if (r.status === 401 || r.status === 403) continue;
     if (!r.ok) throw new Error(`Yahoo quote HTTP ${r.status}`);
     const d = await r.json();
@@ -151,6 +161,8 @@ export function refreshSeconds(quotes) {
   // request count: 30 seconds in the session, 60 around it, 5 minutes closed.
   if (states.includes('REGULAR')) return 30;
   if (states.some((s) => s === 'PRE' || s === 'POST' || s === 'PREPRE' || s === 'POSTPOST')) return 60;
+  // Overnight trading is thin and runs for hours, so poll more slowly.
+  if (states.includes('OVERNIGHT')) return 120;
   return 300;
 }
 
@@ -159,5 +171,6 @@ export function marketLabel(quotes) {
   if (states.includes('REGULAR')) return 'open';
   if (states.includes('PRE') || states.includes('PREPRE')) return 'pre-market';
   if (states.includes('POST') || states.includes('POSTPOST')) return 'after hours';
+  if (states.includes('OVERNIGHT')) return 'overnight';
   return states.length ? 'closed' : null;
 }

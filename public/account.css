@@ -238,7 +238,7 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 .imp-dest input:not([type]) { width: 200px; }
 .imp-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 0; }
 
-/* Pre-market and after hours figures (watchlists, home lists, pinned strip, ticker page) */
+/* Pre-market, after hours and overnight figures (watchlists, home lists, pinned strip, ticker page) */
 .ext { margin-top: 2px; font: 11.5px var(--mono); color: var(--ink-2); white-space: nowrap; cursor: help; }
 .ext.up { color: var(--up); }
 .ext.down { color: var(--down); }
@@ -248,6 +248,10 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --ext-post: #a5b4fc; } }
 :root[data-theme='dark'] { --ext-post: #a5b4fc; }
 .ext-tag.ext-post { background: color-mix(in srgb, var(--ext-post) 16%, transparent); color: var(--ext-post); }
+:root { --ext-night: #0e7490; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --ext-night: #67e8f9; } }
+:root[data-theme='dark'] { --ext-night: #67e8f9; }
+.ext-tag.ext-overnight { background: color-mix(in srgb, var(--ext-night) 16%, transparent); color: var(--ext-night); }
 .live-dot.ext { background: var(--warn); }
 .pin-ext { font-size: 11.5px; color: var(--muted); }
 .pin-ext .ext-tag { margin-right: 3px; }

@@ -319,7 +319,7 @@ function stat(k, v, h = '') {
   return `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${h ? `<div class="h">${h}</div>` : ''}</div>`;
 }
 
-// Pre-market or after hours line under the big price, from the live quote.
+// Pre-market, after hours or overnight line under the big price, from the live quote.
 async function showExtended(t) {
   try {
     const d = await api(`/api/quotes?t=${encodeURIComponent(t)}`);
@@ -327,10 +327,10 @@ async function showExtended(t) {
     const x = q && q.ext;
     const el = document.getElementById('extLine');
     if (!x || !el) return;
-    const name = x.session === 'pre' ? 'Pre-market' : 'After hours';
+    const name = x.session === 'pre' ? 'Pre-market' : x.session === 'overnight' ? 'Overnight' : 'After hours';
     const when = new Date(x.time).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     el.innerHTML = `<span class="ext-tag ext-${x.session}">${name}</span>${fmtNum(x.price)} <span class="${cls(x.changePct)}">${fmtPct(x.changePct, 2)}</span> <span class="muted">${esc(when)}</span>`;
-    el.title = `${name} trading against the last regular close. Quotes from Yahoo Finance, some may be delayed.`;
+    el.title = `${name} trading against the last regular close.${x.session === 'overnight' ? ' Overnight is the 24 hour session that runs from about 8 or 9 PM to 4 AM ET, Sunday to Thursday.' : ''} Quotes from Yahoo Finance, some may be delayed.`;
     el.hidden = false;
   } catch {}
 }
