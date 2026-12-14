@@ -2,7 +2,8 @@
 // wrote to beat the S&P 500 with $100k (from a Reddit experiment), each run
 // on live prices to name the exact stocks and funds it would hold today,
 // grouped into near, medium and long term. Insider buying counts Form 4 code P
-// only. Data from /api/aipicks (src/aipicks.js). Pure helpers are exported for
+// only. A sixth rule comes from the Aurora-R1 open-source trading model
+// article. Data from /api/aipicks (src/aipicks.js). Pure helpers are exported for
 // the tests.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tone = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
@@ -17,7 +18,7 @@ export const usd = (v) => {
   return `$${Math.round(v)}`;
 };
 const fmtDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
-const MODEL_CLASS = { chatgpt: 'ap-m-gpt', claude: 'ap-m-claude', gemini: 'ap-m-gemini', grok: 'ap-m-grok', rsi: 'ap-m-rsi' };
+const MODEL_CLASS = { chatgpt: 'ap-m-gpt', claude: 'ap-m-claude', gemini: 'ap-m-gemini', grok: 'ap-m-grok', rsi: 'ap-m-rsi', aurora: 'ap-m-aurora' };
 const dollars = (w, budget = 100000) => (w ? `$${Math.round((w / 100) * budget).toLocaleString('en-US')}` : '');
 
 // Insider cell under the Form 4 rule: only code P open market buys count.
@@ -38,7 +39,7 @@ export function holdingsTable(s, budget) {
   return `<div class="tbl-wrap"><table class="tbl ap-tbl"><thead><tr><th>Buy</th><th>Weight</th><th>Price</th><th>Today</th><th class="hide-sm">1 month</th><th>Why the rule picks it</th><th class="hide-sm">Insider buys</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-const LINE = { chatgpt: '#10a37f', claude: '#d97757', gemini: '#4285f4', grok: 'var(--ink)', rsi: '#a855f7', spy: 'var(--muted)' };
+const LINE = { chatgpt: '#10a37f', claude: '#d97757', gemini: '#4285f4', grok: 'var(--ink)', rsi: '#a855f7', aurora: '#e0a100', spy: 'var(--muted)' };
 
 // "What changed" line: today's buys and sells, else the most recent change.
 export function changesHtml(s) {
@@ -108,7 +109,7 @@ export function strategyCard(s, budget, spy) {
     ${trackHtml(s, spy)}
     ${holdingsTable(s, budget)}
     ${watch}
-    <p class="ap-result small"><b>In the experiment:</b> ${esc(s.result)}</p>
+    <p class="ap-result small"><b>${esc(s.resultLabel || 'In the experiment')}:</b> ${esc(s.result)}${s.source && /^https:\/\//.test(s.source.url) ? ` <a href="${esc(s.source.url)}" target="_blank" rel="noopener">Read the article</a>` : ''}</p>
   </article>`;
 }
 
@@ -140,17 +141,18 @@ const METHOD = (d) => `<section class="card lw-method ap-method">
   <h2>How this page works</h2>
   <ul>
     <li>The rules come from a Reddit experiment (r/TheRaceTo10Million) where each AI was asked for fixed rules to beat the S&amp;P 500 by year end starting with $100,000, and each rule traded on its own. The post shows the actual holdings only in images, so these are the stocks and funds each rule picks <b>today</b>, computed from live prices. They are not the post's own positions.</li>
+    <li>The Aurora-R1 rule is not from the Reddit post. It is the pullback strategy that NexusTrade's open-source Aurora-R1 model wrote for one stock in its <a href="https://nexustrade.io/blog/aurora-r1-open-source-trading-ai-20261210" target="_blank" rel="noopener">Dec 10, 2026 article</a> (buy below the 20 day average while above the 50 day, 5 days between buys, 8% stop). The model itself needs a GPU server, so this page runs its rule, not the model, spread over five slots of 20% across the same large caps.</li>
     <li>Where the post leaves a detail open (which 25 stocks Claude holds, how many drugmakers Gemini keeps, the RSI buyer's settings), this page uses the plain reading noted in each rule.</li>
     <li>"S&amp;P 500 stocks" here means ${d ? d.universe.stocks : 56} of its largest companies; a full 500-name scan does not fit the site's free hosting. Sector rotation uses the ${d ? d.universe.funds : 11} SPDR sector funds and the drugmaker rule ${d ? d.universe.drugmakers : 10} large US drugmakers.</li>
     <li>Insider buys count only SEC Form 4 code P open market purchases at a real price in the last ${d ? d.insiderDays : 90} days. Grants, option exercises and $0 transactions are left out, and 10b5-1 plan buys are flagged.</li>
     <li>The page rebuilds itself every trading day after the 4 PM New York close, and again during the day when someone visits (prices at most a few hours old).</li>
-    <li>The track record replays each rule day by day from the experiment's start: Grok rebuys every 21 trading days, the RSI buyer holds each position until RSI tops 55 or 10 days pass, and the others follow their rule each day. "Changed today" compares today's holdings with the last trading day's.</li>
+    <li>The track record replays each rule day by day from the experiment's start: Grok rebuys every 21 trading days, the RSI buyer holds each position until RSI tops 55 or 10 days pass, Aurora-R1 holds each position until it falls 8% below its entry, and the others follow their rule each day. "Changed today" compares today's holdings with the last trading day's.</li>
   </ul>
-  <p class="small"><b>Not financial advice.</b> These are an internet experiment's rules, not recommendations. Every one of them lost money at some point in a single month, and Grok's fell 30%.</p>
+  <p class="small"><b>Not financial advice.</b> These are an internet experiment's rules and one model's example, not recommendations. Every one of them lost money at some point in a single month, and Grok's fell 30%.</p>
 </section>`;
 
 export async function renderAiPicks(app, api) {
-  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
+  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500, and the open-source Aurora-R1 model wrote a pullback rule of its own. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
   const body = app.querySelector('[data-ap-body]');
   const load = async (retry) => {
     try {

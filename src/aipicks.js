@@ -3,7 +3,9 @@
 // rule as a trading agent. The post describes the rules (its holdings were
 // only in images), so this module runs each rule on live prices to name the
 // exact stocks and funds it would hold today, grouped by time horizon, with
-// SEC Form 4 insider buying (code P only) for each pick.
+// SEC Form 4 insider buying (code P only) for each pick. A sixth rule comes
+// from NexusTrade's Aurora-R1 article (an open-source trading model): the
+// pullback swing strategy it wrote in its showcased example.
 import { daysAgo, settle, pool } from './util.js';
 import { fetchChart } from './sources/yahoo.js';
 import { rsi } from './analysis/technicals.js';
@@ -20,6 +22,14 @@ export const TRACK_START = '2026-10-15';
 export const GROK_HOLD_DAYS = 21; // about a month of trading days
 export const RSI_EXIT = 55;
 export const RSI_MAX_DAYS = 10;
+// Aurora-R1 pullback rule: 8% stop from entry, 5 days between buys of a stock.
+export const AURORA_STOP = 0.92;
+export const AURORA_WAIT_DAYS = 5;
+export const AURORA = {
+  title: 'Aurora-R1: open-source trading AI',
+  url: 'https://nexustrade.io/blog/aurora-r1-open-source-trading-ai-20261210',
+  published: '2026-12-10',
+};
 // Prices are taken as final 10 minutes after the 4 PM New York close in
 // standard time (21:00 UTC); in daylight time that is 70 minutes after.
 export const CLOSE_UTC_H = 21;
@@ -97,7 +107,7 @@ export function stats(series) {
   if (!series || !series.c || series.c.length < 30) return null;
   const c = series.c;
   const price = c[c.length - 1];
-  const s50 = smaN(c, 50), s200 = smaN(c, 200);
+  const s20 = smaN(c, 20), s50 = smaN(c, 50), s200 = smaN(c, 200);
   return {
     price,
     change1d: retN(c, 1),
@@ -107,6 +117,7 @@ export function stats(series) {
     ret1y: c.length > 250 ? retN(c, c.length - 1) : null,
     sma50: s50,
     sma200: s200,
+    vs20: s20 ? (price / s20 - 1) * 100 : null,
     vs50: s50 ? (price / s50 - 1) * 100 : null,
     vs200: s200 ? (price / s200 - 1) * 100 : null,
     rsi: rsi(c, 14),
@@ -146,6 +157,28 @@ export function rsiRule(S, universe = LARGE_CAPS) {
     holdings: hits.map((x) => ({ ticker: x.t, weight: 20, why: `RSI ${r1(x.s.rsi, 0)}, ${r1(x.s.vs200, 0)}% above its 200 day` })),
     watch: near.map((x) => ({ ticker: x.t, why: `RSI ${r1(x.s.rsi, 0)}, buys below 35` })),
     cash: 100 - hits.length * 20,
+  };
+}
+
+// Aurora-R1 pullback swing: a large cap above its 50 day average (uptrend)
+// that dipped below its 20 day average. Five slots at 20%, strongest 6 month
+// trend first. The only exit is an 8% stop from the entry price (the replay
+// handles holding and stops).
+const auroraUp = (S, universe) => universe.map((t) => ({ t, s: S.get(t) })).filter((x) => x.s && x.s.vs20 != null && x.s.vs50 != null && x.s.vs50 > 0);
+// Every buy signal today, strongest 6 month trend first.
+export function auroraSignals(S, universe = LARGE_CAPS) {
+  return auroraUp(S, universe).filter((x) => x.s.vs20 < 0).sort((a, b) => (b.s.ret6m ?? -1e9) - (a.s.ret6m ?? -1e9));
+}
+export function auroraRule(S, universe = LARGE_CAPS) {
+  const hits = auroraSignals(S, universe);
+  const near = auroraUp(S, universe).filter((x) => x.s.vs20 >= 0).sort((a, b) => a.s.vs20 - b.s.vs20).slice(0, 4);
+  const top = hits.slice(0, 5);
+  return {
+    status: hits.length ? `${hits.length} uptrending large cap${hits.length === 1 ? ' is' : 's are'} pulling back below the 20 day average today.` : 'No uptrending large cap is below its 20 day average today, so the rule stays in T-bills. Closest to a signal below.',
+    holdings: top.map((x) => ({ ticker: x.t, weight: 20, why: `${r1(-x.s.vs20)}% below its 20 day, ${r1(x.s.vs50)}% above its 50 day` })),
+    watch: [...hits.slice(5, 7).map((x) => ({ ticker: x.t, why: `Also pulling back, ${r1(-x.s.vs20)}% below its 20 day` })), ...near.map((x) => ({ ticker: x.t, why: `${r1(x.s.vs20)}% above its 20 day, buys below it` }))],
+    cash: 100 - top.length * 20,
+    cashTicker: TBILLS,
   };
 }
 
@@ -230,6 +263,14 @@ export const STRATEGIES = [
     rules: ['Only stocks above their 200 day average (still in an uptrend).', 'Buy when the 14 day RSI drops below 35, up to five at 20% each.', 'Sell when RSI recovers above 55 or after 10 trading days. Idle money waits in T-bills.'],
     result: 'Not one of the four AIs: the post singles out an Alphaground agent called rsi-buyer as beating the S&P 500 and Nasdaq 100 through the drop without shorts. Its exact settings are not in the post; these are standard ones.',
     run: rsiRule,
+  },
+  {
+    id: 'aurora', model: 'Aurora-R1', name: 'Pullback in an uptrend with an 8% stop', horizon: 'near', hold: 'Until the 8% stop loss is hit',
+    rules: ['Only stocks above their 50 day average (the trend is up).', 'Buy when the price dips below its 20 day average, up to five at 20% each, strongest 6 month trend first. Wait 5 days before buying the same stock again.', 'Sell only when the price falls 8% below the entry price. No profit target. Idle money waits in T-bills.'],
+    resultLabel: 'In the Aurora-R1 article',
+    source: AURORA,
+    result: 'Not from the Reddit post: an open-source trading model (Aurora-R1, by NexusTrade) wrote this rule for a single stock in its showcase example, where it averaged +24.8% against +9.4% for buy and hold over three test windows from July 2024 to November 2026. Across all 60 of its blind test prompts, though, Aurora-R1 averaged -1.35%, and no model tested beat buy and hold on average.',
+    run: auroraRule,
   },
   {
     id: 'chatgpt', model: 'ChatGPT', name: 'Three sector fund rotation', horizon: 'medium', hold: 'Weeks to months, swap a fund when it stops rising',
@@ -330,7 +371,7 @@ export function statsAt(P, k, withSmooth = false) {
   const c = P.c, price = c[k];
   const sma = (n) => (k + 1 >= n ? (P.ps[k + 1] - P.ps[k + 1 - n]) / n : null);
   const ret = (n) => (k >= n ? (price / c[k - n] - 1) * 100 : null);
-  const s50 = sma(50), s200 = sma(200);
+  const s20 = sma(20), s50 = sma(50), s200 = sma(200);
   return {
     price,
     change1d: ret(1),
@@ -340,6 +381,7 @@ export function statsAt(P, k, withSmooth = false) {
     ret1y: ret(252),
     sma50: s50,
     sma200: s200,
+    vs20: s20 ? (price / s20 - 1) * 100 : null,
     vs50: s50 ? (price / s50 - 1) * 100 : null,
     vs200: s200 ? (price / s200 - 1) * 100 : null,
     rsi: P.rsi[k],
@@ -371,6 +413,8 @@ export function replay(P, start = TRACK_START) {
   }
   let grok = null, grokAt = -Infinity;
   let rsiPos = []; // { t, at (calendar index), rsiIn }
+  let auroraPos = []; // { t, at, entry }
+  const auroraLastBuy = new Map(); // ticker -> calendar index of its last buy
   let prev = null; // holdings per strategy on the previous day: { id: { list: [{ticker, weight}], cash, cashTicker } }
   let prevK = null;
   const spy0 = spyP.c[idxAt(spyP, cal[0])];
@@ -417,6 +461,25 @@ export function replay(P, start = TRACK_START) {
         const hits = rsiRule(S).holdings.map((h) => h.ticker).filter((t) => !rsiPos.some((p) => p.t === t));
         for (const t of hits) if (rsiPos.length < 5) rsiPos.push({ t, at: i, rsiIn: S.get(t).rsi });
         now.rsi = { list: rsiPos.map((p) => ({ ticker: p.t, weight: 20 })), cash: 100 - rsiPos.length * 20, cashTicker: TBILLS };
+      } else if (st.id === 'aurora') {
+        // Stops first (a stock stopped out today is not rebought today), then
+        // fill open slots with today's signals, 5 days apart per stock.
+        const stopped = new Set();
+        auroraPos = auroraPos.filter((p) => {
+          const s = S.get(p.t);
+          if (s && s.price < p.entry * AURORA_STOP) {
+            stopped.add(p.t);
+            return false;
+          }
+          return true;
+        });
+        for (const { t, s } of auroraSignals(S)) {
+          if (auroraPos.length >= 5) break;
+          if (stopped.has(t) || auroraPos.some((p) => p.t === t) || i - (auroraLastBuy.get(t) ?? -Infinity) < AURORA_WAIT_DAYS) continue;
+          auroraPos.push({ t, at: i, entry: s.price });
+          auroraLastBuy.set(t, i);
+        }
+        now.aurora = { list: auroraPos.map((p) => ({ ticker: p.t, weight: 20 })), cash: 100 - auroraPos.length * 20, cashTicker: TBILLS };
       } else {
         const r = st.run(S);
         now[st.id] = { list: r.holdings.map((h) => ({ ticker: h.ticker, weight: h.weight })), cash: r.cash || 0, cashTicker: r.cashTicker || null };
@@ -433,6 +496,7 @@ export function replay(P, start = TRACK_START) {
   }
   out.holdings = prev;
   out.rsiPos = rsiPos.map((p) => ({ ...p, day: out.days[p.at], daysHeld: cal.length - 1 - p.at }));
+  out.auroraPos = auroraPos.map((p) => ({ ...p, day: out.days[p.at], daysHeld: cal.length - 1 - p.at }));
   out.grokSince = out.days[grokAt] || null;
   out.grokNext = Math.max(0, GROK_HOLD_DAYS - (cal.length - 1 - grokAt));
   return out;
@@ -500,6 +564,15 @@ export function runStrategies(blob) {
         });
         cash = 100 - holdings.length * 20;
         status = holdings.length ? `${holdings.length} open position${holdings.length === 1 ? '' : 's'}. ${r.status}` : r.status;
+      }
+      if (R && st.id === 'aurora') {
+        holdings = R.auroraPos.map((p) => {
+          const s = S.get(p.t);
+          const from = s ? r1((s.price / p.entry - 1) * 100) : null;
+          return { ticker: p.t, weight: 20, why: `Bought ${fmtD(p.day)} at $${r1(p.entry, 2)}${from == null ? '' : `, ${from > 0 ? '+' : ''}${from}% since`}. Stop at $${r1(p.entry * AURORA_STOP, 2)}` };
+        });
+        cash = 100 - holdings.length * 20;
+        status = holdings.length ? `${holdings.length} open position${holdings.length === 1 ? '' : 's'}${holdings.length === 5 ? ', all slots full until a stop is hit' : ''}. ${r.status}` : r.status;
       }
       const ch = R ? R.changes[st.id] : [];
       const last = ch[ch.length - 1] || null;
