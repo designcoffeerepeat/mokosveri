@@ -17,6 +17,7 @@
 .ap-m-gemini { border-color: color-mix(in srgb, #4285f4 60%, var(--line)); }
 .ap-m-grok { border-color: color-mix(in srgb, var(--ink) 60%, var(--line)); }
 .ap-m-rsi { border-style: dashed; }
+.ap-m-aurora { border-color: color-mix(in srgb, #e0a100 60%, var(--line)); border-style: dashed; }
 .ap-rules { margin: 12px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .ap-status { margin: 12px 0; padding: 9px 12px; border-radius: 10px; background: var(--up-soft); font-size: 14px; }
 .ap-status.warn { background: var(--down-soft); }

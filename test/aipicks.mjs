@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { rsi } from '../src/analysis/technicals.js';
 import {
-  rsiSeries, prep, statsAt, replay, trackStats, closeCutoff, runAiPicksJob, AIPICKS_KEY, TRACK_START,
-  smoothness, maxDrawdown, stats, grokRule, rsiRule, chatgptRule, geminiRule, claudeRule, runStrategies, overlap, loadCloses, insiderBuys, buildAiPicks,
+  rsiSeries, prep, statsAt, idxAt, replay, trackStats, closeCutoff, runAiPicksJob, AIPICKS_KEY, TRACK_START,
+  smoothness, maxDrawdown, stats, grokRule, rsiRule, auroraRule, auroraSignals, AURORA_STOP, chatgptRule, geminiRule, claudeRule, runStrategies, overlap, loadCloses, insiderBuys, buildAiPicks,
   UNIVERSE, LARGE_CAPS, DRUGMAKERS, SECTOR_FUNDS, FETCH_PER_REQUEST, CLOSES_KEY,
 } from '../src/aipicks.js';
 import { aiPicksHtml, strategyCard, insiderCell } from '../public/aipicks.js';
@@ -54,6 +54,17 @@ const mk = (spec) => new Map(Object.entries(spec).map(([t, c]) => [t, stats({ c 
   assert.equal(r.cash, 80);
   assert.ok(!r.watch.some((w) => w.ticker === 'NVDA'), 'below 200 day never qualifies');
   const none = rsiRule(mk({ MSFT: up }), ['MSFT']);
+  // Aurora-R1: uptrend (above the 50 day) with a dip below the 20 day buys;
+  // a stock above its 20 day is only watched; a downtrend never qualifies.
+  const adip = withTail(up, [0.995, 0.985, 0.98]);
+  const SA = mk({ AAPL: adip, MSFT: up, NVDA: series(300, -0.002, 0.004, 9) });
+  assert.ok(SA.get('AAPL').vs20 < 0 && SA.get('AAPL').vs50 > 0, 'AAPL is a pullback in an uptrend');
+  const ar = auroraRule(SA, ['AAPL', 'MSFT', 'NVDA']);
+  assert.deepEqual(ar.holdings.map((h) => h.ticker), ['AAPL']);
+  assert.equal(ar.cash, 80);
+  assert.equal(ar.cashTicker, 'SGOV');
+  assert.ok(ar.watch.some((w) => w.ticker === 'MSFT') && !ar.watch.some((w) => w.ticker === 'NVDA'));
+  assert.deepEqual(auroraSignals(SA, ['AAPL', 'MSFT', 'NVDA']).map((x) => x.t), ['AAPL']);
   assert.equal(none.holdings.length, 0);
   assert.equal(none.cash, 100);
 }
@@ -130,11 +141,11 @@ const mk = (spec) => new Map(Object.entries(spec).map(([t, c]) => [t, stats({ c 
   const d = await buildAiPicks(env, { now: 1e12 + 4 * 3600e3 + 1, fetcher });
   assert.match(sql, /code = 'P'/);
   assert.match(sql, /price > 0 AND value > 0/);
-  assert.equal(d.strategies.length, 5);
+  assert.equal(d.strategies.length, 6);
   assert.deepEqual([...new Set(d.strategies.map((s) => s.horizon))], ['near', 'medium', 'long']);
   assert.ok(d.market && d.market.price > 0);
   const html = aiPicksHtml(d);
-  for (const label of ['Near term', 'Medium term', 'Long term', 'Grok', 'ChatGPT', 'Gemini', 'Claude', 'RSI buyer', 'In the experiment']) assert.ok(html.includes(label), label);
+  for (const label of ['Near term', 'Medium term', 'Long term', 'Grok', 'ChatGPT', 'Gemini', 'Claude', 'RSI buyer', 'Aurora-R1', 'In the experiment', 'In the Aurora-R1 article', 'nexustrade.io/blog/aurora-r1']) assert.ok(html.includes(label), label);
   assert.ok(html.includes('$10,000') || html.includes('$4,000'), 'dollar amounts of the $100k');
   assert.ok(d.track && d.track.start >= TRACK_START && d.track.end === '2026-12-02', 'track record from the start to the last close');
   assert.equal(d.track.days.length, d.strategies[0].track.nav.length);
@@ -158,7 +169,7 @@ assert.match(insiderCell({ buys: 2, buyers: 1, value: 250000, plan10b5: true, la
 assert.match(insiderCell(null), /None/);
 // Escapes text.
 assert.doesNotMatch(strategyCard({ id: 'x', model: '<i>', name: 'n', hold: 'h', rules: ['<script>'], status: 's', result: 'r', holdings: [], watch: [], cash: 0 }, 100000), /<script>|<i>/);
-assert.equal(runStrategies({}).strategies.length, 5, 'runs with no data');
+assert.equal(runStrategies({}).strategies.length, 6, 'runs with no data');
 
 // Fast indicators match the plain ones.
 {
@@ -167,7 +178,7 @@ assert.equal(runStrategies({}).strategies.length, 5, 'runs with no data');
   for (const k of [14, 50, 299]) assert.ok(Math.abs(rs[k] - rsi(c.slice(0, k + 1))) < 1e-9, `rsi at ${k}`);
   const P = prep({ c });
   const a = statsAt(P, 299, true), b = stats({ c });
-  for (const f of ['price', 'ret1m', 'ret6m', 'sma50', 'sma200', 'vs200']) assert.ok(Math.abs(a[f] - b[f]) < 1e-9, f);
+  for (const f of ['price', 'ret1m', 'ret6m', 'sma50', 'sma200', 'vs20', 'vs50', 'vs200']) assert.ok(Math.abs(a[f] - b[f]) < 1e-9, f);
   assert.ok(Math.abs(a.smooth.score - b.smooth.score) < 1e-9);
 }
 
@@ -189,11 +200,21 @@ assert.equal(runStrategies({}).strategies.length, 5, 'runs with no data');
   const R = replay(P);
   assert.equal(R.days[0], TRACK_START);
   assert.equal(R.days.length, 360 - 300);
-  for (const id of ['grok', 'rsi', 'chatgpt', 'gemini', 'claude']) assert.equal(R.nav[id].length, R.days.length);
+  for (const id of ['grok', 'rsi', 'aurora', 'chatgpt', 'gemini', 'claude']) assert.equal(R.nav[id].length, R.days.length);
   const grokDays = new Set(R.changes.grok.map((c) => R.days.indexOf(c.day)));
   for (const i of grokDays) assert.equal(i % 21, 0, 'Grok only trades on rebuy days');
   assert.equal(R.grokNext, 21 - ((R.days.length - 1) % 21));
   for (const p of R.rsiPos) assert.ok(p.daysHeld < 10);
+  // Aurora-R1: at most five open positions, none below its stop today, and
+  // every buy was a pullback (below the 20 day, above the 50 day) that day.
+  assert.ok(R.auroraPos.length <= 5);
+  const lastK = (t) => P[t].c.length - 1;
+  for (const p of R.auroraPos) assert.ok(P[p.t].c[lastK(p.t)] >= p.entry * AURORA_STOP, `${p.t} above its stop`);
+  for (const ch of R.changes.aurora) for (const t of ch.buys) {
+    const s = statsAt(P[t], idxAt(P[t], Math.floor(Date.parse(ch.day) / 864e5)));
+    assert.ok(s.vs20 < 0 && s.vs50 > 0, `${t} bought on a pullback ${ch.day}`);
+  }
+  assert.ok(R.changes.aurora.length > 0, 'Aurora-R1 traded in the replay');
   // NAV check for one day by hand (ChatGPT holds funds equal weight plus cash).
   const t = trackStats([100, 110, 99]);
   assert.equal(t.ret, -1);
