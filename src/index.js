@@ -8,6 +8,7 @@ import { congressRecent, congressAll } from './sources/congress.js';
 import { searchSymbols } from './sources/yahoo.js';
 import { optionChain } from './sources/options.js';
 import { longOptions } from './longopts.js';
+import { topStrikes } from './topstrikes.js';
 import { priceHistory, RANGES } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
 import { handleAuth } from './auth.js';
@@ -444,6 +445,15 @@ async function handleApi(request, env, ctx, url) {
     const t = cleanTicker(decodeURIComponent(om[1]));
     if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
     const r = await settle(optionChain(env, t, url.searchParams.get('date')));
+    return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+
+  // Top strikes: the call and put with the most open interest and volume.
+  const ts = path.match(/^\/api\/topstrikes\/([^/]+)$/);
+  if (ts) {
+    const t = cleanTicker(decodeURIComponent(ts[1]));
+    if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
+    const r = await settle(topStrikes(env, t));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
   }
 

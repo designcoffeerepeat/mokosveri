@@ -4,6 +4,8 @@
 import { regimeHtml, startRegime } from './regime.js';
 // The long-term options check (one ticker, weeks to months out) lives in longopts.js.
 import { longoptsHtml, startLongOpts } from './longopts.js';
+// The top strikes lookup (most open interest and volume) lives in topstrikes.js.
+import { topstrikesHtml, startTopStrikes } from './topstrikes.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DAY = 864e5;
@@ -533,6 +535,7 @@ function inputsHtml() {
     <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration. Own shares? <a href="#oxCc" data-act="cc-jump">Work out covered call income</a>.</p></section>
   ${regimeHtml()}
   ${longoptsHtml()}
+  ${topstrikesHtml()}
   <div class="card ox-card">
     <form class="ox-grid" id="oxForm" autocomplete="off">
       <label class="ox-f ox-tk"><span>Ticker</span>
@@ -1099,6 +1102,7 @@ export function renderOptions(appEl, apiFn) {
   render();
   startRegime(api);
   startLongOpts(api);
+  startTopStrikes(api);
   if (preset) loadTicker(t, preset.exp, preset);
   else if (t !== S.ticker || !S.price) loadTicker(t);
 }
