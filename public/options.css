@@ -272,3 +272,33 @@
 .lo-meta { font-size: 12.5px; margin: 12px 0 0; }
 .lo-nfa { font-size: 12px; color: var(--muted); margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.5; }
 @media (max-width: 640px) { .lo-refs { grid-template-columns: 1fr; } }
+
+/* Top strikes lookup */
+.ts-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 1000px) { .ts-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .ts-grid { grid-template-columns: 1fr; } }
+.ts-card { border: 1px solid var(--line); border-top: 3px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.ts-card.up { border-top-color: var(--up); }
+.ts-card.down { border-top-color: var(--down); }
+.ts-card-h { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.ts-main { display: flex; align-items: baseline; gap: 6px; }
+.ts-k { font: 600 22px var(--mono); }
+.ts-kind { font-size: 13px; font-weight: 600; text-transform: uppercase; }
+.ts-card.up .ts-kind { color: var(--up); }
+.ts-card.down .ts-kind { color: var(--down); }
+.ts-exp { font-size: 13px; margin: 2px 0 8px; }
+.ts-big { font-size: 13px; }
+.ts-big b { font: 600 15px var(--mono); }
+.ts-sub { font-size: 12px; margin-top: 3px; line-height: 1.45; }
+.ts-none { font-size: 13px; margin: 6px 0 0; }
+.ts-model { display: inline-block; margin-top: 8px; font-size: 12.5px; color: var(--ink); }
+.ts-more { margin-top: 8px; font-size: 12.5px; }
+.ts-more summary { cursor: pointer; color: var(--muted); }
+.ts-mini { font-size: 12.5px; margin-top: 4px; }
+.ts-mini td { padding: 3px 4px; border: 0; }
+.ts-tot { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
+.ts-exps { margin-top: 12px; }
+.ts-exps > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; }
+.ts-tbl { margin-top: 8px; font-size: 13px; }
+.ts-tbl td, .ts-tbl th { white-space: nowrap; }
+.ts-note { font-size: 12px; margin: 6px 0 0; }
