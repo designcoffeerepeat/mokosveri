@@ -62,6 +62,6 @@ assert.ok(marketMood(sent(0, [{ id: 'vix', available: true, score: -50 }])).reas
     congress: { buys: 2, sells: 0 },
   }), sent(-30, [{ id: 'trend', available: true, score: -40 }]));
   const all = [...v.goods, ...v.bads, ...v.heads, ...v.market.reasons].map((x) => x.text).join(' ') + v.word + v.sub + v.market.line;
-  assert.doesNotMatch(all, /RSI|MACD|put\/call|10b5|SMA|moving average|—/i);
+  assert.doesNotMatch(all, /RSI|MACD|put\/call|10b5|SMA|moving average|\u2014/i);
 }
 console.log('yolo tests passed');
