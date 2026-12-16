@@ -88,28 +88,107 @@ export const RANGE_OPTS = [
 
 export const rsiCls = (v) => (!ok(v) ? '' : v < 30 ? 'oversold' : v > 70 ? 'overbought' : '');
 
-// Grid storage: localStorage, shared by the grid and the detail page's Save toggle.
+// Grid storage. Signed in: one of the account's named watchlists (a list
+// called "Pro desk" by default, made on first visit from this browser's saved
+// tickers), so the grid follows the user across devices and shows on the
+// Watchlists page too. Signed out: localStorage in this browser.
 const KEY = 'desk:grid:v1';
+const LIST_KEY = 'desk:list:v1';
+export const DESK_LIST = 'Pro desk';
 export const DEFAULT_GRID = ['NVDA', 'AAPL', 'TSLA', 'PLTR', 'MSFT', 'AMD'];
-export function gridList() {
+function localList() {
   try {
     const v = JSON.parse(localStorage.getItem(KEY));
     if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');
   } catch {}
   return [...DEFAULT_GRID];
 }
-export function saveGrid(list) {
+function saveLocal(list) {
   try {
     localStorage.setItem(KEY, JSON.stringify([...new Set(list)].slice(0, 40)));
   } catch {}
 }
-export const inGrid = (t) => gridList().includes(t);
-export function toggleGrid(t) {
-  const l = gridList();
-  if (l.includes(t)) saveGrid(l.filter((x) => x !== t));
-  else saveGrid([t, ...l]);
+const st = { mode: 'local', lists: [], listId: null, tickers: [], note: '' };
+let ready = null;
+export const store = () => st;
+export function initStore(force = false) {
+  if (ready && !force) return ready;
+  ready = (async () => {
+    const { getMe, req } = await import('/session.js');
+    const user = await getMe();
+    if (!user) {
+      Object.assign(st, { mode: 'local', lists: [], listId: null, tickers: localList(), note: '' });
+      return st;
+    }
+    try {
+      let { lists } = await req('GET', '/api/watchlist/tickers');
+      let saved = null;
+      try {
+        saved = parseInt(localStorage.getItem(LIST_KEY), 10);
+      } catch {}
+      let list = lists.find((l) => l.id === saved) || lists.find((l) => l.name === DESK_LIST);
+      st.note = '';
+      if (!list) {
+        try {
+          const r = await req('POST', '/api/watchlist/import', { newName: DESK_LIST, tickers: localList() });
+          ({ lists } = await req('GET', '/api/watchlist/tickers'));
+          list = lists.find((l) => l.id === r.list.id);
+          st.note = `Made a "${DESK_LIST}" list in your account from the tickers saved in this browser.`;
+        } catch (e) {
+          list = lists[0];
+          st.note = `Could not make a "${DESK_LIST}" list (${e.message}), so the grid shows "${list.name}".`;
+        }
+      }
+      Object.assign(st, { mode: 'account', lists, listId: list.id, tickers: [...list.tickers] });
+      try {
+        localStorage.setItem(LIST_KEY, String(list.id));
+      } catch {}
+    } catch (e) {
+      Object.assign(st, { mode: 'local', lists: [], listId: null, tickers: localList(), note: `Could not reach your watchlists (${e.message}); showing this browser's list.` });
+    }
+    return st;
+  })();
+  return ready;
+}
+export async function useList(id) {
+  const l = st.lists.find((x) => x.id === id);
+  if (!l) return st;
+  try {
+    localStorage.setItem(LIST_KEY, String(id));
+  } catch {}
+  return initStore(true);
+}
+export const gridList = () => st.tickers;
+export const inGrid = (t) => st.tickers.includes(t);
+export async function addTicker(t) {
+  await initStore();
+  if (inGrid(t)) return;
+  if (st.mode === 'account') {
+    const { req } = await import('/session.js');
+    await req('POST', '/api/watchlist', { ticker: t, list: st.listId });
+    st.tickers = [...st.tickers, t];
+  } else {
+    st.tickers = [t, ...st.tickers];
+    saveLocal(st.tickers);
+  }
+}
+export async function removeTicker(t) {
+  await initStore();
+  if (st.mode === 'account') {
+    const { req } = await import('/session.js');
+    await req('DELETE', `/api/watchlist/${encodeURIComponent(t)}?list=${st.listId}`);
+  }
+  st.tickers = st.tickers.filter((x) => x !== t);
+  if (st.mode === 'local') saveLocal(st.tickers);
+}
+export async function toggleGrid(t) {
+  if (inGrid(t)) await removeTicker(t);
+  else await addTicker(t);
   return inGrid(t);
 }
+window.addEventListener('auth-change', () => {
+  ready = null;
+});
 export function prefs() {
   try {
     return { filter: 'all', sort: 'score', range: 30, ...(JSON.parse(localStorage.getItem('desk:prefs:v1')) || {}) };
