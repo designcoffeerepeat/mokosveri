@@ -1,6 +1,6 @@
 // Pro desk detail page (#/desk/TICKER): dense terminal style analysis built
 // from one DeskReport (/api/desk/TICKER).
-import { $, esc, ok, fmt, fmtPct, fmtMoney, fmtShares, dir, tip, shortDate, ago, rangeBar, RANGE_OPTS, rsiCls, inGrid, toggleGrid, loadDesk, liveQuotes, TIER } from './deskcommon.js';
+import { $, esc, ok, fmt, fmtPct, fmtMoney, fmtShares, dir, tip, shortDate, ago, rangeBar, RANGE_OPTS, rsiCls, inGrid, toggleGrid, initStore, store, loadDesk, liveQuotes, TIER } from './deskcommon.js';
 import { mountChart } from './deskchart.js';
 
 const TABS = [
@@ -72,12 +72,20 @@ function draw(app, api, r) {
   const paint = () => {
     const on = inGrid(r.ticker);
     save.textContent = on ? '✓ Saved' : '+ Save to grid';
+    const l = store().mode === 'account' ? store().lists.find((x) => x.id === store().listId) : null;
+    save.title = l ? `Your "${l.name}" watchlist` : 'Saved in this browser';
     save.classList.toggle('on', on);
     save.setAttribute('aria-pressed', String(on));
   };
-  paint();
-  save.addEventListener('click', () => {
-    toggleGrid(r.ticker);
+  initStore().then(paint);
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      await toggleGrid(r.ticker);
+    } catch (e) {
+      save.title = e.message;
+    }
+    save.disabled = false;
     paint();
   });
 

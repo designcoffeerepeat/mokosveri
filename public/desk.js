@@ -1,7 +1,7 @@
 // Pro desk: saved stocks grid (#/desk) and the institutional detail page
 // (#/desk/TICKER, in deskdetail.js). Data comes only from /api/desk, so the
 // page works the same whichever source feeds it.
-import { $, esc, ok, fmt, fmtPct, dir, tip, spark, rangeBar, RANGE_OPTS, rsiCls, gridList, saveGrid, prefs, savePrefs, loadDesk, peekDesk, pool, liveQuotes, badge, wireSearch, TIER } from './deskcommon.js';
+import { $, esc, ok, fmt, fmtPct, dir, tip, spark, rangeBar, RANGE_OPTS, rsiCls, gridList, initStore, store, useList, addTicker, removeTicker, prefs, savePrefs, loadDesk, peekDesk, pool, liveQuotes, badge, wireSearch, TIER } from './deskcommon.js';
 
 let liveTimer = null;
 
@@ -13,7 +13,10 @@ export function renderDesk(app, api) {
   renderGrid(app, api);
 }
 
-function renderGrid(app, api) {
+async function renderGrid(app, api) {
+  app.innerHTML = '<div class="desk"><div class="dk-loading big">Loading your grid</div></div>';
+  await initStore();
+  if (!location.hash.match(/^#\/desk\/?$/)) return;
   const p = prefs();
   const cards = new Map(); // ticker -> card data or { error }
   app.innerHTML = `<div class="desk">
@@ -43,10 +46,12 @@ function renderGrid(app, api) {
       <label class="dk-sel"${tip('range')}>Range
         <select id="dkRange">${RANGE_OPTS.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select>
       </label>
+      ${listPicker()}
       <span class="dk-live mono" id="dkLive"></span>
     </div>
+    <p class="dk-msg" id="dkMsg" ${store().note ? '' : 'hidden'}>${esc(store().note)}</p>
     <div class="dk-grid" id="dkGrid"></div>
-    <p class="dk-note">Saved in this browser. Research only, not financial advice. Dark pool figures are sample data until a feed is connected and are never scored.</p>
+    <p class="dk-note">${storeNote()} Research only, not financial advice. Dark pool figures are sample data until a feed is connected and are never scored.</p>
   </div>`;
   $('#dkSort', app).value = p.sort;
   $('#dkRange', app).value = String(p.range);
@@ -99,10 +104,22 @@ function renderGrid(app, api) {
     pool(list.filter((t) => !cards.has(t)), 3, fetchOne).then(live);
   };
 
-  const add = (t) => {
+  const flash = (msg) => {
+    const el = $('#dkMsg', app);
+    if (el) {
+      el.textContent = msg;
+      el.hidden = !msg;
+    }
+  };
+  const add = async (t) => {
     if (!/^[A-Z0-9.^=-]{1,15}$/.test(t)) return;
-    const l = gridList();
-    if (!l.includes(t)) saveGrid([t, ...l]);
+    try {
+      await addTicker(t);
+      flash('');
+    } catch (e) {
+      flash(`Could not add ${t}: ${e.message}`);
+      return;
+    }
     draw();
     fetchOne(t);
   };
@@ -117,6 +134,12 @@ function renderGrid(app, api) {
     app.querySelectorAll('#dkFilter button').forEach((x) => x.classList.toggle('on', x === b));
     draw();
   });
+  const lp = $('#dkList', app);
+  if (lp)
+    lp.addEventListener('change', async (e) => {
+      await useList(+e.target.value);
+      renderGrid(app, api);
+    });
   $('#dkSort', app).addEventListener('change', (e) => {
     p.sort = e.target.value;
     savePrefs(p);
@@ -132,9 +155,14 @@ function renderGrid(app, api) {
     if (rm) {
       e.preventDefault();
       e.stopPropagation();
-      saveGrid(gridList().filter((x) => x !== rm.dataset.rm));
-      cards.delete(rm.dataset.rm);
-      draw();
+      const t = rm.dataset.rm;
+      removeTicker(t)
+        .then(() => {
+          cards.delete(t);
+          flash('');
+          draw();
+        })
+        .catch((err) => flash(`Could not remove ${t}: ${err.message}`));
       return;
     }
     const retry = e.target.closest('[data-retry]');
@@ -170,6 +198,21 @@ function renderGrid(app, api) {
   };
   liveTimer = setInterval(live, 60e3);
   loadAll();
+}
+
+function listPicker() {
+  const s = store();
+  if (s.mode !== 'account' || !s.lists.length) return '';
+  return `<label class="dk-sel">List <select id="dkList">${s.lists.map((l) => `<option value="${l.id}"${l.id === s.listId ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`;
+}
+
+function storeNote() {
+  const s = store();
+  if (s.mode === 'account') {
+    const l = s.lists.find((x) => x.id === s.listId);
+    return `Saved to your account watchlist "${esc(l ? l.name : '')}" (also on the <a href="#/account">Watchlists</a> page).`;
+  }
+  return `Saved in this browser. <a href="#/login?next=${encodeURIComponent('#/desk')}">Log in</a> to keep the grid in your account watchlists.`;
 }
 
 function cardHtml(t, c, rangeDays) {
