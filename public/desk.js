@@ -185,7 +185,7 @@ function cardHtml(t, c, rangeDays) {
   const soc = c.social || {};
   const socCls = soc.trend === 'Bullish' ? 'pos' : soc.trend === 'Bearish' ? 'neg' : '';
   const ins = c.insider || {};
-  const insCls = ins.direction === 'Buying' ? 'pos' : ins.direction === 'Selling' ? 'neg' : '';
+  const insCls = ins.direction === 'Buying' ? 'pos' : /Selling|selling/.test(ins.direction || '') ? 'neg' : '';
   return `<article class="dk-card t-${s.tier}" data-open="${esc(t)}" tabindex="0" aria-label="${esc(t)} ${esc(TIER[s.tier].label)} ${s.score} of 100">
     <header>
       <div class="dk-id"><b class="mono dk-tk">${esc(t)}</b><span class="dk-nm">${esc(c.name || '')}</span></div>

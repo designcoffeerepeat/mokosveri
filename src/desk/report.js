@@ -76,7 +76,7 @@ export function insiderNet(rows) {
   // Direction reads discretionary money: open market buys against sales made
   // outside 10b5-1 plans (scheduled plan sales say little about conviction).
   const discNet = buyValue - (sellValue - planSellValue);
-  const direction = !rows.length ? 'None' : discNet > 0 ? 'Buying' : discNet < 0 ? 'Selling' : 'None';
+  const direction = !rows.length ? 'None' : discNet > 0 ? 'Buying' : discNet < 0 ? 'Selling' : netValue < 0 ? 'Plan selling' : 'None';
   return {
     buyers,
     sellers: new Set(sells.map((b) => b.owner)).size,
@@ -314,6 +314,21 @@ export function fundamentalsFrom(analysis, self, peerVals, earn, price) {
   };
 }
 
+// Same day (0DTE) contracts always trade far above open interest and swamp the
+// flow read, so the nearest expiration at least 2 days out is used.
+export function pickFlowExpiry(base, now = Date.now()) {
+  if (!base || !base.expiration) return null;
+  if (base.expiration * 1000 - now >= 2 * DAY) return null;
+  return (base.expirations || []).find((e) => e * 1000 - now >= 2 * DAY) || null;
+}
+async function flowChain(env, ticker, now) {
+  const base = await optionChain(env, ticker);
+  const next = base.chain ? pickFlowExpiry(base, now) : null;
+  if (!next) return base;
+  const r = await settle(optionChain(env, ticker, String(next)));
+  return r.ok && r.value.chain ? r.value : base;
+}
+
 // ---------- assembly ----------
 const HOLDERS = 'institutionOwnership,majorHoldersBreakdown';
 
@@ -338,7 +353,7 @@ export async function buildDeskReport(env, ticker, analysis, opts = {}) {
   const skip = (fn) => (isStock ? settle(fn()) : Promise.resolve({ ok: false, error: 'not applicable' }));
   const [barsR, chainR, holdR, earnR, selfR, peersR, dbIns, ivHist, mentHist, uoa, dark] = await Promise.all([
     settle(chart(env, ticker, '1y')),
-    a.type === 'Index' ? Promise.resolve({ ok: false }) : settle(optionChain(env, ticker)),
+    a.type === 'Index' ? Promise.resolve({ ok: false }) : settle(flowChain(env, ticker, now)),
     skip(() => quoteSummaryModules(env, ticker, HOLDERS, 'holders', 6 * 3600)),
     skip(() => earningsFor(env, ticker)),
     skip(() => valuation(env, ticker)),

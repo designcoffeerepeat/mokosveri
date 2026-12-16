@@ -51,7 +51,7 @@ export const TIPS = {
   inst: 'Change in shares held by the top 10 institutional holders since their prior 13F filing (filed up to 45 days after each quarter).',
   short: 'Short interest as a % of the float, reported twice a month by FINRA. Days to cover = shares short / average daily volume.',
   squeeze: 'Short squeeze risk: High when 20%+ of the float is short and either 5+ days to cover or the price trending up; Elevated at 10%+ short or 5+ days to cover.',
-  insider: 'Net open market insider dollars over 90 days, leaving out sales made under 10b5-1 plans (scheduled in advance). Only SEC Form 4 code P purchases at a real price count as buying; grants (A), exercises (M), $0 and compensation rows are excluded. 10b5-1 plan trades are flagged and buys count at half weight.',
+  insider: 'Net open market insider dollars over 90 days, leaving out sales made under 10b5-1 plans (scheduled in advance). Only SEC Form 4 code P purchases at a real price count as buying; grants (A), exercises (M), $0 and compensation rows are excluded. 10b5-1 plan trades are flagged and buys count at half weight. Plan selling means the only sales were pre-scheduled 10b5-1 sales.',
   velocity: 'Mention velocity: Reddit mentions today vs the average of the prior days we have stored (up to 7), or vs 24 hours ago until that history exists.',
   range: 'Where the price sits between the high and low of the chosen window. 0% = at the low, 100% = at the high.',
 };

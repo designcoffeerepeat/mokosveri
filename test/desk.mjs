@@ -170,3 +170,12 @@ assert.equal(tierOf(NaN).id, 'neutral');
 }
 
 console.log('desk tests passed');
+
+import { pickFlowExpiry } from '../src/desk/report.js';
+{
+  const now = Date.UTC(2026, 11, 16, 16);
+  const s = (d) => Math.floor((now + d * 864e5) / 1000);
+  assert.equal(pickFlowExpiry({ expiration: s(0.2), expirations: [s(0.2), s(2.2), s(9)] }, now), s(2.2));
+  assert.equal(pickFlowExpiry({ expiration: s(3), expirations: [s(3)] }, now), null);
+  console.log('desk expiry ok');
+}

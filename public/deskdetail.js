@@ -220,7 +220,7 @@ function insiderHtml(r) {
   const ins = r.insider;
   if (!ins.applicable) return `<div class="dk-box"><h3>Insider buying and selling (Form 4)</h3><p class="muted">Not applicable to ${esc(r.type)}s.</p></div>`;
   const n = ins.net;
-  const cls = n.direction === 'Buying' ? 'pos' : n.direction === 'Selling' ? 'neg' : '';
+  const cls = n.direction === 'Buying' ? 'pos' : /Selling|selling/.test(n.direction) ? 'neg' : '';
   const rows = ins.rows
     .slice(0, 12)
     .map(
