@@ -311,3 +311,4 @@ body.desk-mode .disclaimer-strip { background: #0f131b; color: #6f7888; border-c
   .dk-mom { grid-template-columns: 1fr; }
 }
 .dk-tbl table { min-width: 460px; }
+.dk-msg { color: var(--dk-amber); font-size: 12px; margin: -4px 0 12px; }
