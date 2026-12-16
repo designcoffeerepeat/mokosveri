@@ -617,6 +617,8 @@ function uoaPage() {
   return null;
 }
 function route() {
+  // YOLO or not lives on its own page with its own look.
+  if (/^#\/yolo\b/.test(location.hash)) return location.replace('/yolo');
   const m = location.hash.match(/^#\/t\/([^/?]+)/);
   window.scrollTo(0, 0);
   if (!/^#\/desk\b/.test(location.hash)) document.body.classList.remove('desk-mode');

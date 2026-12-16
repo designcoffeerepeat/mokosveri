@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YOLO or not? | Moko Research</title>
+  <meta name="description" content="Type a stock and get one green, yellow or red light, explained in plain words. Not financial advice." />
+  <meta name="theme-color" content="#fff4e6" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/yolo.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23ff4fb4'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffe14d' stroke='%23121212' stroke-width='2'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="y-top">
+    <a class="y-back" href="/#/">&larr; Moko Research</a>
+    <span class="y-pill">YOLO meter</span>
+  </header>
+
+  <main>
+    <section class="y-hero">
+      <span class="y-blob y-blob-a" aria-hidden="true"></span>
+      <span class="y-blob y-blob-b" aria-hidden="true"></span>
+      <svg class="y-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 L58 38 L100 50 L58 62 L50 100 L42 62 L0 50 L42 38 Z" /></svg>
+      <h1 class="y-title">YOLO<br />or <span class="y-scribble">not?<svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M4 28 C 60 6, 120 36, 180 16 S 270 10, 296 24" /></svg></span></h1>
+      <p class="y-lede">Type a stock. Get one light. <b>Green</b>, <b>yellow</b> or <b>red</b>, with the reasons in plain words.</p>
+
+      <form class="y-form" id="yForm" autocomplete="off">
+        <label class="y-sr" for="yInput">Stock ticker</label>
+        <input id="yInput" type="text" placeholder="Try NVDA" spellcheck="false" maxlength="12" />
+        <button type="submit">Check it</button>
+      </form>
+      <div class="y-chips" id="yChips">
+        <span>Or tap one:</span>
+        <button data-t="NVDA">NVDA</button>
+        <button data-t="AAPL">AAPL</button>
+        <button data-t="TSLA">TSLA</button>
+        <button data-t="PLTR">PLTR</button>
+        <button data-t="SPY">SPY</button>
+        <button class="y-chip-mkt" data-mkt="1">Just the market mood</button>
+      </div>
+    </section>
+
+    <div class="y-marquee" aria-hidden="true"><div><span>Not financial advice</span><span>Do your own homework</span><span>Lights can be wrong</span><span>Never bet money you need</span><span>Not financial advice</span><span>Do your own homework</span><span>Lights can be wrong</span><span>Never bet money you need</span></div></div>
+
+    <section class="y-result" id="yResult" aria-live="polite"></section>
+
+    <section class="y-how">
+      <h2>How the light works</h2>
+      <ol>
+        <li><b>01</b><span>We check how the price has been moving, what company insiders did with their own money, what options traders are betting, what analysts think and what people are saying online.</span></li>
+        <li><b>02</b><span>All of that adds up to a score from 0 to 100. The mood of the overall market nudges it a little up or down.</span></li>
+        <li><b>03</b><span>65 or more is green. Under 40 is red. Everything in between is yellow.</span></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="y-foot">
+    <p><b>Not financial advice.</b> This is a fun, simplified read of public data. It is not a recommendation to buy or sell anything. Data can be late, missing or wrong, and stocks can drop no matter what color the light is. Only invest money you can afford to lose, and talk to a licensed pro if you are unsure.</p>
+    <p><a href="/#/">Back to Moko Research</a> for the full details on any stock.</p>
+  </footer>
+
+  <script src="/yolo.js" type="module"></script>
+</body>
+</html>
