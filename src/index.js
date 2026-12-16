@@ -1,6 +1,7 @@
 // Moko Research: stock and ETF research. Cloudflare Worker entry point.
 import { json, cleanTicker, cached, settle, isIndex, INDEX_ALIASES, INDEX_NAMES } from './util.js';
 import { analyzeTicker } from './analyze.js';
+import { buildDeskReport, cardOf } from './desk/report.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
 import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
@@ -38,6 +39,7 @@ const BREAKOUT_KEY = 'breakout:v1';
 // new one is built in the background, for up to 6 hours.
 const ANALYZE_FRESH_MS = 15 * 60e3;
 const ANALYZE_STALE_MS = 6 * 3600e3;
+const DESK_FRESH_MS = 10 * 60e3;
 
 async function logJob(env, name, data) {
   try {
@@ -398,6 +400,31 @@ async function handleApi(request, env, ctx, url) {
     if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
     const fresh = url.searchParams.get('fresh') === '1';
     const key = `an:v2:${t}`;
+    // ?warm=1 runs (or reuses) the analysis but answers with a few bytes, so
+    // the Pro desk can split the heavy fetches across two Worker requests.
+    const warm = url.searchParams.get('warm') === '1';
+    if (warm) {
+      const hit = await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(key).first();
+      let asOf = null;
+      try {
+        asOf = hit ? JSON.parse(hit.v).asOf : null;
+      } catch {}
+      const age = asOf ? Date.now() - new Date(asOf).getTime() : Infinity;
+      const run = async () => {
+        const a = await analyzeTicker(env, t, { waitUntil: (p) => ctx.waitUntil(p) });
+        if (a.error) return a;
+        await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(key, JSON.stringify(a), Date.now() + ANALYZE_FRESH_MS).run();
+        ctx.waitUntil(rememberScore(env, a).catch(() => {}));
+        return a;
+      };
+      if (age < ANALYZE_FRESH_MS) return json({ ok: true, asOf });
+      if (age < ANALYZE_STALE_MS) {
+        ctx.waitUntil(run().catch(() => {}));
+        return json({ ok: true, asOf, stale: true });
+      }
+      const a = await run();
+      return a.error ? json(a, a.status || 500) : json({ ok: true, asOf: a.asOf });
+    }
     const now = Date.now();
     const refresh = async () => {
       const a = await analyzeTicker(env, t, { waitUntil: (p) => ctx.waitUntil(p) });
@@ -426,6 +453,52 @@ async function handleApi(request, env, ctx, url) {
     }
     const a = await refresh();
     return a.error ? json(a, a.status || 500) : json(a);
+  }
+
+  // Pro desk: one ticker's DeskReport (src/desk/report.js), or just its grid
+  // card with ?view=card. Reads the analysis from the /api/analyze cache (the
+  // page warms it first with ?warm=1 so the heavy fetches run in their own
+  // request) and keeps the report for 10 minutes, served stale for up to 6
+  // hours while it rebuilds.
+  const dk = path.match(/^\/api\/desk\/([^/]+)$/);
+  if (dk) {
+    const t = cleanTicker(decodeURIComponent(dk[1]));
+    if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
+    const card = url.searchParams.get('view') === 'card';
+    const key = `desk:v1:${t}`;
+    const now = Date.now();
+    const shape = (r) => json(card ? cardOf(r) : r);
+    const build = async () => {
+      let a = null;
+      const hit = await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(`an:v2:${t}`).first();
+      try {
+        a = hit ? JSON.parse(hit.v) : null;
+      } catch {}
+      if (!a || now - new Date(a.asOf).getTime() > ANALYZE_STALE_MS) {
+        a = await analyzeTicker(env, t, { waitUntil: (p) => ctx.waitUntil(p) });
+        if (a.error) return a;
+        ctx.waitUntil(env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(`an:v2:${t}`, JSON.stringify(a), Date.now() + ANALYZE_FRESH_MS).run());
+      }
+      const r = await buildDeskReport(env, t, a, { waitUntil: (p) => ctx.waitUntil(p) });
+      ctx.waitUntil(env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(key, JSON.stringify(r), Date.now() + DESK_FRESH_MS).run());
+      return r;
+    };
+    if (url.searchParams.get('fresh') !== '1') {
+      const hit = await env.DB.prepare('SELECT v, exp FROM cache WHERE k = ?').bind(key).first();
+      let old = null;
+      try {
+        old = hit ? JSON.parse(hit.v) : null;
+      } catch {}
+      if (old && hit.exp > now) return shape(old);
+      if (old && now - new Date(old.asOf).getTime() < ANALYZE_STALE_MS) {
+        await env.DB.prepare('UPDATE cache SET exp = ? WHERE k = ?').bind(now + 120e3, key).run();
+        ctx.waitUntil(build().catch(() => {}));
+        old.stale = true;
+        return shape(old);
+      }
+    }
+    const r = await build();
+    return r.error ? json(r, r.status || 500) : shape(r);
   }
 
   // AI lenses: one framework at a time, run when the reader taps it.

@@ -619,8 +619,10 @@ function uoaPage() {
 function route() {
   const m = location.hash.match(/^#\/t\/([^/?]+)/);
   window.scrollTo(0, 0);
+  if (!/^#\/desk\b/.test(location.hash)) document.body.classList.remove('desk-mode');
   if (uoaSlot) import('/unusual.js').then((u) => u.showUnusual(uoaSlot, api, uoaPage()));
   if (m) renderTicker(decodeURIComponent(m[1]).toUpperCase());
+  else if (/^#\/desk\b/.test(location.hash)) import('/desk.js').then((o) => o.renderDesk(app, api));
   else if (/^#\/options\b/.test(location.hash)) import('/options.js').then((o) => o.renderOptions(app, api));
   else if (/^#\/sentiment\b/.test(location.hash)) import('/sentiment.js').then((o) => o.renderSentiment(app, api));
   else if (/^#\/trades\b/.test(location.hash)) import('/trades.js').then((o) => o.renderTrades(app, api));
