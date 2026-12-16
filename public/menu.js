@@ -1,4 +1,5 @@
-// Header hamburger menu: toggles the dropdown and marks the current page.
+// Header hamburger menu: toggles the dropdown (a grouped megamenu panel on
+// desktop, a single list on phones) and marks the current page.
 const btn = document.getElementById('menuBtn');
 const list = document.getElementById('menuList');
 if (btn && list) {
@@ -28,6 +29,10 @@ if (btn && list) {
       close();
       btn.focus();
     }
+  });
+  // Close when keyboard focus moves out of the menu (Tab past the last link).
+  list.addEventListener('focusout', (e) => {
+    if (!list.hidden && e.relatedTarget && !list.contains(e.relatedTarget) && e.relatedTarget !== btn) close();
   });
   list.addEventListener('click', (e) => {
     if (e.target.closest('a')) close();

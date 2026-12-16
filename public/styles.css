@@ -74,6 +74,30 @@ a { color: inherit; }
 .menu-list { max-height: calc(100vh - 72px); max-height: calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 /* On phones, pin the menu to the screen edges so it never runs off the left side. */
 @media (max-width: 600px) { .menu .menu-list { position: fixed; top: 68px; left: 12px; right: 12px; min-width: 0; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px)); } }
+/* Menu groups (Market pulse, Find ideas, Options, Your workspace). On phones and
+   tablets they stack into one list with small group labels. */
+.menu-list ul { list-style: none; margin: 0; padding: 0; }
+.mm-h { margin: 10px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mm-col > .mm-group:first-child > .mm-h { margin-top: 4px; }
+.mm-cols > .mm-col:first-child > .mm-group:first-child > .mm-h { margin-top: 6px; }
+.mm-foot { display: none; }
+/* Desktop: a full width megamenu panel under the header with grouped columns. */
+@media (min-width: 901px) {
+  .menu .menu-list { position: fixed; top: 64px; left: 50%; right: auto; transform: translateX(-50%); width: min(1120px, calc(100vw - 40px)); min-width: 0; box-sizing: border-box; padding: 18px 18px 14px; border-radius: 0 0 16px 16px; border-top: 0; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18); max-height: calc(100vh - 76px); max-height: calc(100dvh - 76px); }
+  .mm-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 22px; }
+  .mm-col + .mm-col { border-left: 1px solid var(--line); padding-left: 22px; }
+  .mm-col > .mm-group + .mm-group { margin-top: 10px; }
+  .mm-h, .mm-col > .mm-group:first-child > .mm-h, .mm-cols > .mm-col:first-child > .mm-group:first-child > .mm-h { margin: 4px 10px 8px; }
+  .mm-group ul { display: grid; gap: 2px; }
+  .menu .menu-list a { align-items: flex-start; padding: 10px; line-height: 1.35; }
+  .menu .menu-list a small { margin-top: 2px; line-height: 1.4; }
+  .menu .menu-list a > svg { box-sizing: content-box; padding: 8px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line); transition: color 0.15s, border-color 0.15s; }
+  .menu .menu-list a:hover > svg, .menu .menu-list a:focus-visible > svg, .menu .menu-list a[aria-current='page'] > svg { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, var(--line)); }
+  .menu .menu-list a[aria-current='page'] { box-shadow: inset 3px 0 0 var(--up); }
+  .mm-foot { display: block; margin: 14px 0 0; padding: 12px 10px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  /* Dim the page behind the open megamenu. Clicking the dimmed area closes it. */
+  body.menu-open::after { content: ''; position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.28); }
+}
 /* The floating Sections button would sit on top of the open menu's last items. */
 body.menu-open .snav-btn { display: none !important; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; font-size: 17px; white-space: nowrap; }
