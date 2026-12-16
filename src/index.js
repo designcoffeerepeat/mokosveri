@@ -2,6 +2,7 @@
 import { json, cleanTicker, cached, settle, isIndex, INDEX_ALIASES, INDEX_NAMES } from './util.js';
 import { analyzeTicker } from './analyze.js';
 import { buildDeskReport, cardOf } from './desk/report.js';
+import { boardPage, saveBoardRow, deskScanStep } from './desk/board.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
 import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
@@ -147,8 +148,12 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, deskscan: runDeskScan };
+// Pro desk Green list: one step of the universe scan per hourly run.
+async function runDeskScan(env) {
+  return deskScanStep(env);
+}
 // AI strategies: after the close, refetch the day's prices in batches and
 // save the rebuilt page and track record (src/aipicks.js).
 async function runAiPicks(env) {
@@ -461,6 +466,12 @@ async function handleApi(request, env, ctx, url) {
   // page warms it first with ?warm=1 so the heavy fetches run in their own
   // request) and keeps the report for 10 minutes, served stale for up to 6
   // hours while it rebuilds.
+  // Mid and large caps scoring Green right now (src/desk/board.js).
+  if (path === '/api/desk/board' && request.method === 'GET') {
+    const r = await settle(boardPage(env));
+    return r.ok ? json(r.value) : json({ error: r.error }, 500);
+  }
+
   const dk = path.match(/^\/api\/desk\/([^/]+)$/);
   if (dk) {
     const t = cleanTicker(decodeURIComponent(dk[1]));
@@ -482,6 +493,7 @@ async function handleApi(request, env, ctx, url) {
       }
       const r = await buildDeskReport(env, t, a, { waitUntil: (p) => ctx.waitUntil(p) });
       ctx.waitUntil(env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(key, JSON.stringify(r), Date.now() + DESK_FRESH_MS).run());
+      ctx.waitUntil(saveBoardRow(env, r).catch(() => {}));
       return r;
     };
     if (url.searchParams.get('fresh') !== '1') {
@@ -758,7 +770,9 @@ export default {
       return;
     }
     if (event.cron === CBOARD_CRON) {
-      ctx.waitUntil(runDueJobs(env, ['cboard']));
+      // The scorecard is idle most hours once caught up; the Pro desk scan
+      // step runs after it in the same invocation.
+      ctx.waitUntil(runDueJobs(env, ['cboard', 'deskscan']));
       return;
     }
     ctx.waitUntil(

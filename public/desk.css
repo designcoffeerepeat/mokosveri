@@ -312,3 +312,10 @@ body.desk-mode .disclaimer-strip { background: #0f131b; color: #6f7888; border-c
 }
 .dk-tbl table { min-width: 460px; }
 .dk-msg { color: var(--dk-amber); font-size: 12px; margin: -4px 0 12px; }
+.dk-board { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--dk-line); }
+.dk-head.sm { align-items: flex-end; margin-bottom: 12px; }
+.dk-head.sm h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 17px; color: var(--dk-ink); }
+.dk-head.sm h2 small { font-size: 12px; color: var(--dk-mute); font-weight: 500; }
+.dk-capb { font-size: 10px; color: var(--dk-mute); border: 1px solid var(--dk-line); border-radius: 3px; padding: 1px 5px; margin-left: auto; margin-right: 4px; white-space: nowrap; }
+.dk-x.add { color: var(--dk-up); border-color: rgba(16, 185, 129, 0.35); }
+.dk-x.add.on { color: var(--dk-mute); border-color: transparent; cursor: default; }

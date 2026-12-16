@@ -1,7 +1,7 @@
 // Pro desk: saved stocks grid (#/desk) and the institutional detail page
 // (#/desk/TICKER, in deskdetail.js). Data comes only from /api/desk, so the
 // page works the same whichever source feeds it.
-import { $, esc, ok, fmt, fmtPct, dir, tip, spark, rangeBar, RANGE_OPTS, rsiCls, gridList, initStore, store, useList, addTicker, removeTicker, prefs, savePrefs, loadDesk, peekDesk, pool, liveQuotes, badge, wireSearch, TIER } from './deskcommon.js';
+import { $, esc, ok, fmt, fmtPct, dir, tip, spark, rangeBar, RANGE_OPTS, rsiCls, gridList, inGrid, initStore, store, useList, addTicker, removeTicker, prefs, savePrefs, loadDesk, peekDesk, pool, liveQuotes, badge, wireSearch, TIER } from './deskcommon.js';
 
 let liveTimer = null;
 
@@ -51,6 +51,13 @@ async function renderGrid(app, api) {
     </div>
     <p class="dk-msg" id="dkMsg" ${store().note ? '' : 'hidden'}>${esc(store().note)}</p>
     <div class="dk-grid" id="dkGrid"></div>
+    <section class="dk-board" id="dkBoard">
+      <div class="dk-head sm">
+        <div><h2>Green right now <small>Mid and large caps, $2B+</small></h2><p class="dk-sub" id="dkBoardSub">Loading the scan</p></div>
+        <div class="dk-seg sm" id="dkCap">${[['all', 'All'], ['Large', 'Large $10B+'], ['Mid', 'Mid $2B to $10B']].map(([k, l]) => `<button data-cap="${k}" class="${(p.cap || 'all') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="dk-grid" id="dkBoardGrid"></div>
+    </section>
     <p class="dk-note">${storeNote()} Research only, not financial advice. Dark pool figures are sample data until a feed is connected and are never scored.</p>
   </div>`;
   $('#dkSort', app).value = p.sort;
@@ -198,6 +205,76 @@ async function renderGrid(app, api) {
   };
   liveTimer = setInterval(live, 60e3);
   loadAll();
+  mountBoard(app, api, p, () => draw(), fetchOne);
+}
+
+// Green list: mid and large caps scoring 65+ from the shared scan. Each visit
+// also refreshes the stalest few stocks of the scan universe, one Worker
+// request each, then redraws.
+async function mountBoard(app, api, p, redrawGrid, fetchOne) {
+  const box = $('#dkBoardGrid', app);
+  const sub = $('#dkBoardSub', app);
+  let data = null;
+  let busy = 0;
+  const paint = () => {
+    if (!data || !document.body.contains(box)) return;
+    const rows = data.green.filter((r) => (p.cap || 'all') === 'all' || r.cap === p.cap);
+    const when = data.green.length ? Math.max(...data.green.map((r) => r.updatedAt)) : null;
+    sub.innerHTML = `${data.green.length} of ${data.scored} scored mid and large caps are Green (65+). ${data.counts.neutral} neutral, ${data.counts.bear} red.${busy ? ` <span class="mono">Scanning ${busy} more…</span>` : ''} Scores refresh about every 12 hours${when ? `; newest ${new Date(when).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}.`;
+    box.innerHTML = rows.length ? rows.map((r) => cardHtml(r.ticker, r, p.range, true)).join('') : `<div class="dk-empty">${data.scored ? 'No stocks in this group are Green right now.' : 'The scan is just starting. Stocks appear here as they are scored.'}</div>`;
+  };
+  const load = async () => {
+    try {
+      data = await api('/api/desk/board');
+    } catch (e) {
+      sub.textContent = `Could not load the scan: ${e.message}`;
+      return;
+    }
+    paint();
+  };
+  $('#dkCap', app).addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    p.cap = b.dataset.cap;
+    savePrefs(p);
+    app.querySelectorAll('#dkCap button').forEach((x) => x.classList.toggle('on', x === b));
+    paint();
+  });
+  box.addEventListener('click', async (e) => {
+    const sv = e.target.closest('[data-save]');
+    if (sv) {
+      e.preventDefault();
+      e.stopPropagation();
+      const t = sv.dataset.save;
+      if (inGrid(t)) return;
+      try {
+        await addTicker(t);
+        redrawGrid();
+        fetchOne(t);
+        paint();
+      } catch {}
+      return;
+    }
+    const card = e.target.closest('[data-open]');
+    if (card) location.hash = `#/desk/${encodeURIComponent(card.dataset.open)}`;
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('[data-open]')) location.hash = `#/desk/${encodeURIComponent(e.target.dataset.open)}`;
+  });
+  await load();
+  const stale = (data && data.stale) || [];
+  if (!stale.length) return;
+  busy = stale.length;
+  paint();
+  await pool(stale, 3, async (t) => {
+    try {
+      await loadDesk(api, t, 'card', true);
+    } catch {}
+    busy--;
+    if (busy % 3 === 0) await load();
+  });
+  busy = 0;
+  await load();
 }
 
 function listPicker() {
@@ -215,7 +292,7 @@ function storeNote() {
   return `Saved in this browser. <a href="#/login?next=${encodeURIComponent('#/desk')}">Log in</a> to keep the grid in your account watchlists.`;
 }
 
-function cardHtml(t, c, rangeDays) {
+function cardHtml(t, c, rangeDays, board = false) {
   if (!c) {
     return `<article class="dk-card loading" data-open="${esc(t)}" tabindex="0"><header><b class="mono dk-tk">${esc(t)}</b><button class="dk-x" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}" title="Remove">×</button></header><div class="dk-skel"></div><div class="dk-skel short"></div><div class="dk-skel"></div></article>`;
   }
@@ -232,7 +309,7 @@ function cardHtml(t, c, rangeDays) {
   return `<article class="dk-card t-${s.tier}" data-open="${esc(t)}" tabindex="0" aria-label="${esc(t)} ${esc(TIER[s.tier].label)} ${s.score} of 100">
     <header>
       <div class="dk-id"><b class="mono dk-tk">${esc(t)}</b><span class="dk-nm">${esc(c.name || '')}</span></div>
-      <button class="dk-x" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}" title="Remove">×</button>
+      ${board ? `<span class="dk-capb">${esc(c.cap || '')} cap</span><button class="dk-x add${inGrid(t) ? ' on' : ''}" data-save="${esc(t)}" aria-label="Save ${esc(t)} to grid" title="${inGrid(t) ? 'In your grid' : 'Save to grid'}">${inGrid(t) ? '✓' : '+'}</button>` : `<button class="dk-x" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}" title="Remove">×</button>`}
     </header>
     <div class="dk-px">
       <div><span class="mono dk-price">${fmt(c.price)}</span><span class="mono dk-chg ${dir(c.change1d)}">${fmtPct(c.change1d, 2)}</span></div>
