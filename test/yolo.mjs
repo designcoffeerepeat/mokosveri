@@ -1,0 +1,67 @@
+// YOLO or not: light, market nudge and plain reasons. Run: node test/yolo.mjs
+import assert from 'node:assert/strict';
+import { yoloVerdict, marketMood, plainReasons } from '../public/yololight.js';
+
+const base = (score, extra = {}) => ({ ticker: 'TEST', name: 'Test Co', quote: { price: 10, change1d: 1 }, signal: { score, coverage: 1 }, technicals: {}, ...extra });
+const sent = (score, comps = []) => ({ rating: { score, components: comps } });
+
+// Lights at the edges, no market read.
+assert.equal(yoloVerdict(base(65)).light, 'green');
+assert.equal(yoloVerdict(base(64)).light, 'yellow');
+assert.equal(yoloVerdict(base(40)).light, 'yellow');
+assert.equal(yoloVerdict(base(39)).light, 'red');
+assert.equal(yoloVerdict({}), null);
+
+// Market nudges: upbeat +3, nervous -4, gloomy -8 and caps green at yellow.
+assert.equal(yoloVerdict(base(62), sent(30)).light, 'green');
+assert.equal(yoloVerdict(base(66), sent(-30)).light, 'yellow');
+{
+  const v = yoloVerdict(base(90), sent(-70));
+  assert.equal(v.light, 'yellow');
+  assert.ok(v.notes.length);
+}
+// Thin data holds green back to yellow, never red.
+assert.equal(yoloVerdict(base(80, { signal: { score: 80, coverage: 0.25 } })).light, 'yellow');
+assert.equal(yoloVerdict(base(20, { signal: { score: 20, coverage: 0.25 } })).light, 'red');
+
+// Market mood.
+assert.equal(marketMood(null), null);
+assert.equal(marketMood(sent(25)).light, 'green');
+assert.equal(marketMood(sent(-25)).light, 'red');
+assert.equal(marketMood(sent(0)).light, 'yellow');
+assert.ok(marketMood(sent(0, [{ id: 'vix', available: true, score: -50 }])).reasons.some((r) => r.kind === 'bad'));
+
+// Insider reasons use the desk report's code P numbers and flag plan buys.
+{
+  const r = plainReasons(base(70, { insider: { applicable: true, net: { buyers: 2, buyValue: 1.5e6, planBuys: 1, sellValue: 0, discretionaryNet: 1.5e6, csuiteBuy: true } } }));
+  const ins = r.find((x) => /own money/.test(x.text));
+  assert.ok(ins && ins.kind === 'good');
+  assert.match(ins.text, /autopilot plan/);
+  assert.match(ins.text, /\$1\.5 million/);
+}
+// Plan-only selling is not a bad sign.
+{
+  const r = plainReasons(base(50, { insider: { applicable: true, net: { buyers: 0, buyValue: 0, sellValue: 5e6, planSellValue: 5e6, discretionaryNet: 0 } } }));
+  assert.ok(!r.some((x) => x.kind === 'bad'));
+}
+// Trend and stretched run.
+{
+  const r = plainReasons(base(70, { technicals: { price: 120, sma50: 110, sma200: 100, rsi14: 80 } }));
+  assert.ok(r.some((x) => x.kind === 'good' && /climbing/.test(x.text)));
+  assert.ok(r.some((x) => x.kind === 'bad' && /fast/.test(x.text)));
+}
+// No jargon and no em dashes in any text.
+{
+  const v = yoloVerdict(base(70, {
+    technicals: { price: 120, sma50: 110, sma200: 100, rsi14: 25, relStrength3m: 9, rvol: 2, change1d: 3 },
+    options: { available: true, putCallRatio: 1.5, bullishOrders: 0, bearishOrders: 3 },
+    short: { shortPctFloat: 25 },
+    fundamentals: { analyst: { upsidePct: 20, recMean: 3.2, upgrades: 0, downgrades: 2 }, metrics: [{ key: 'revGrowth', value: 30 }], earnings: { daysTo: 3 } },
+    social: { trend: 'Bullish', velocity: 150 },
+    news: [{ tone: 0.5 }, { tone: 0.4 }, { tone: 0.6 }],
+    congress: { buys: 2, sells: 0 },
+  }), sent(-30, [{ id: 'trend', available: true, score: -40 }]));
+  const all = [...v.goods, ...v.bads, ...v.heads, ...v.market.reasons].map((x) => x.text).join(' ') + v.word + v.sub + v.market.line;
+  assert.doesNotMatch(all, /RSI|MACD|put\/call|10b5|SMA|moving average|\u2014/i);
+}
+console.log('yolo tests passed');
