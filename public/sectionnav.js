@@ -63,7 +63,7 @@ if (app) {
     return c.textContent.replace(/\s+/g, ' ').trim();
   };
 
-  const visible = (h) => h.getClientRects().length > 0 && !h.closest('.err, [hidden]');
+  const visible = (h) => h.getClientRects().length > 0 && !h.closest('.err, [hidden], .desk');
 
   const collect = () => {
     const pick = (sel) => [...app.querySelectorAll(sel)].filter(visible).filter((h) => label(h));
