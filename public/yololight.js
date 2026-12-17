@@ -182,32 +182,64 @@ export function plainReasons(r) {
   return sortReasons(out);
 }
 
+// Chart breakout read from the report's own daily bars (3 month and 1 year
+// high and low, today's volume vs the last 10 days). A breakout is a close at
+// a new high on heavy trading; a breakdown is the same at a new low.
+export function breakoutOf(r) {
+  const t = (r && r.technicals) || {};
+  const rg = (r && r.ranges) || {};
+  const m3 = rg[90] || rg['90'];
+  const y1 = rg[252] || rg['252'];
+  if (!m3 || !ok(m3.offHighPct)) return null;
+  const heavy = ok(t.rvol) && t.rvol >= 1.5;
+  const up = ok(t.change1d) && t.change1d > 0;
+  const down = ok(t.change1d) && t.change1d < 0;
+  const yearHigh = y1 && ok(y1.offHighPct) && y1.offHighPct >= -1;
+  const span = yearHigh ? 'the past year' : 'the last 3 months';
+  if (m3.offHighPct >= -1 && heavy && up) return { kind: 'up', nudge: 3, label: 'Breakout', text: `It just pushed up to its highest price of ${span} with way more trading than usual. That is a breakout, and those often keep running for a while (not always).` };
+  if (ok(m3.pos) && m3.pos <= 0.02 && heavy && down) return { kind: 'down', nudge: -3, label: 'Breakdown', text: 'It just dropped to its lowest price of the last 3 months with way more trading than usual. Drops like that often keep going for a bit.' };
+  if (m3.offHighPct >= -3) return { kind: 'near', nudge: 0, label: 'Near a breakout', text: `It is pressing right up against its highest price of ${span}. A push through could start a run, a turn back could mean it stalls.` };
+  return null;
+}
+
 export const LIGHTS = {
   green: { word: 'YOLO!', sub: 'Most signs point up right now.' },
   yellow: { word: 'Hmm, maybe.', sub: 'Mixed signals. Maybe wait and watch.' },
   red: { word: 'Nope.', sub: 'Most signs point the wrong way right now.' },
 };
 
+// Light for a bare desk score (the chips and the all stocks grid), with the
+// same market nudge and cut offs as the full verdict.
+export function lightFor(base, market = null) {
+  if (!ok(base)) return { light: null, score: null };
+  const score = Math.max(0, Math.min(100, Math.round(base + (market ? market.nudge : 0))));
+  let light = score >= 65 ? 'green' : score < 40 ? 'red' : 'yellow';
+  if (light === 'green' && market && market.score <= -60) light = 'yellow';
+  return { light, score };
+}
+
 // The light. Starts from the Pro desk score (0 to 100), nudged by the market
 // mood. 65 and up is green, under 40 is red, the rest yellow. Thin data or a
 // gloomy market can only hold a green back to yellow, never push to red.
-export function yoloVerdict(report, sent = null) {
+export function yoloVerdict(report, sent = null, watch = null) {
   if (!report || !report.signal || !ok(report.signal.score)) return null;
   const market = marketMood(sent);
   const base = report.signal.score;
-  const score = Math.max(0, Math.min(100, Math.round(base + (market ? market.nudge : 0))));
-  let light = score >= 65 ? 'green' : score < 40 ? 'red' : 'yellow';
+  const bo = breakoutOf(report);
+  let { light, score } = lightFor(base + (bo ? bo.nudge : 0), market);
   const notes = [];
   const coverage = ok(report.signal.coverage) ? report.signal.coverage : 1;
   if (coverage < 0.5) {
     notes.push('We could not find much info on this one, so treat the light with extra salt.');
     if (light === 'green') light = 'yellow';
   }
-  if (light === 'green' && market && market.score <= -60) {
-    light = 'yellow';
+  if (score >= 65 && light === 'yellow' && coverage >= 0.5) {
     notes.push('The stock looks good, but the whole market is gloomy, so we toned it down to yellow.');
   }
   const reasons = plainReasons(report);
+  if (bo) reasons.unshift({ kind: bo.kind === 'up' ? 'good' : bo.kind === 'down' ? 'bad' : 'heads', w: 3, text: bo.text });
+  const onWatch = watch && (watch.picks || []).some((p) => p.ticker === report.ticker);
+  if (onWatch) reasons.unshift({ kind: 'good', w: 3, text: 'It is on our Breakout watch list: insiders, Congress or online chatter are lining up behind it before the chart has really moved.' });
   return {
     ticker: report.ticker,
     name: report.name || report.ticker,
@@ -218,6 +250,8 @@ export function yoloVerdict(report, sent = null) {
     score,
     base,
     market,
+    breakout: bo,
+    onWatch: !!onWatch,
     goods: reasons.filter((x) => x.kind === 'good').slice(0, 4),
     bads: reasons.filter((x) => x.kind === 'bad').slice(0, 4),
     heads: reasons.filter((x) => x.kind === 'heads').slice(0, 3),

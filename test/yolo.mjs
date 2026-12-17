@@ -65,3 +65,33 @@ assert.ok(marketMood(sent(0, [{ id: 'vix', available: true, score: -50 }])).reas
   assert.doesNotMatch(all, /RSI|MACD|put\/call|10b5|SMA|moving average|\u2014/i);
 }
 console.log('yolo tests passed');
+
+// Breakouts from the report's own bars, and the list's ordering and colors.
+import { breakoutOf, lightFor } from '../public/yololight.js';
+import { shapeYoloList } from '../src/yololist.js';
+{
+  const up = breakoutOf({ technicals: { rvol: 2, change1d: 3 }, ranges: { 90: { offHighPct: 0, pos: 1 }, 252: { offHighPct: -10 } } });
+  assert.equal(up.kind, 'up');
+  assert.match(up.text, /3 months/);
+  assert.equal(breakoutOf({ technicals: { rvol: 1, change1d: 1 }, ranges: { 90: { offHighPct: -2, pos: 0.9 } } }).kind, 'near');
+  assert.equal(breakoutOf({ technicals: { rvol: 2, change1d: -4 }, ranges: { 90: { offHighPct: -30, pos: 0 } } }).kind, 'down');
+  assert.equal(breakoutOf({ technicals: {}, ranges: { 90: { offHighPct: -20, pos: 0.4 } } }), null);
+  // A breakout adds 3: 63 becomes green.
+  assert.equal(yoloVerdict(base(63, { technicals: { rvol: 2, change1d: 3 }, ranges: { 90: { offHighPct: 0, pos: 1 } } })).light, 'green');
+  const v = yoloVerdict(base(50), null, { picks: [{ ticker: 'TEST' }] });
+  assert.ok(v.onWatch && /Breakout watch/.test(v.goods[0].text));
+  assert.deepEqual(lightFor(null), { light: null, score: null });
+  assert.equal(lightFor(70, marketMood(sent(-70))).light, 'yellow');
+}
+{
+  const now = Date.now();
+  const row = (t, score, cap) => ({ ticker: t, score, tier: 'bull', market_cap: cap, card: JSON.stringify({ name: t + ' Inc', ranges: { 90: { offHighPct: 0 } } }), updated_at: now });
+  const l = shapeYoloList([row('ZZZZ', 70, 5e9), row('AAPL', 50, 3e12), { ...row('OLD', 90, 1e10), updated_at: now - 10 * 86400e3 }], { all: [{ ticker: 'ZZZZ', mentions: 500 }] }, now);
+  assert.equal(l.items[0].ticker, 'ZZZZ'); // hot on Reddit goes first
+  assert.ok(l.items.findIndex((x) => x.ticker === 'NVDA') < l.items.findIndex((x) => x.ticker === 'AAPL'));
+  assert.ok(!l.items.find((x) => x.ticker === 'OLD'));
+  assert.ok(l.items.find((x) => x.ticker === 'SPY').score === null);
+  assert.ok(l.items[0].newHigh);
+  assert.ok(l.items.length > 150);
+}
+console.log('yolo list and breakout tests passed');

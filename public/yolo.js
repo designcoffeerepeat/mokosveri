@@ -1,6 +1,6 @@
 // YOLO or not page (/yolo). Loads the Pro desk report and the market mood,
 // then shows one light from yololight.js. Ticker lives in ?t= so links share.
-import { yoloVerdict, marketMood } from './yololight.js';
+import { yoloVerdict, marketMood, lightFor } from './yololight.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,6 +16,8 @@ async function api(path) {
 
 let sentP = null;
 const sentiment = () => (sentP ||= api('/api/sentiment').catch(() => null));
+let watchP = null;
+const breakoutWatch = () => (watchP ||= api('/api/breakout').catch(() => null));
 
 const QUIPS = ['Reading the charts', 'Checking what insiders bought', 'Peeking at options bets', 'Asking the analysts', 'Scrolling the chatter', 'Adding it all up'];
 let quipTimer = null;
@@ -49,6 +51,7 @@ function renderVerdict(v) {
       ${lamp(v.light)}
       <div class="y-word">
         <p class="y-tk">${esc(v.ticker)} <small>${esc(v.name)}</small></p>
+        ${v.breakout || v.onWatch ? `<p class="y-badges">${v.breakout ? `<span class="y-badge b-${v.breakout.kind}">${esc(v.breakout.label)}</span>` : ''}${v.onWatch ? '<span class="y-badge b-watch">On the Breakout watch list</span>' : ''}</p>` : ''}
         <h2>${esc(v.word)}</h2>
         <p class="y-sub">${esc(v.sub)}</p>
         <p class="y-px">${price} ${chg}</p>
@@ -106,9 +109,10 @@ async function check(raw) {
   loading(`Checking ${t}`);
   try {
     const sent = sentiment();
+    const watch = breakoutWatch();
     await api(`/api/analyze/${encodeURIComponent(t)}?warm=1`);
     const report = await api(`/api/desk/${encodeURIComponent(t)}`);
-    const v = yoloVerdict(report, await sent);
+    const v = yoloVerdict(report, await sent, await watch);
     if (my !== seq) return;
     clearInterval(quipTimer);
     if (!v) throw new Error('Not enough data to make a call.');
@@ -146,6 +150,97 @@ $('#yChips').addEventListener('click', (e) => {
   if (b.dataset.mkt) checkMarket();
   else check(b.dataset.t);
 });
+
+// ---------- popular chips and the all stocks grid ----------
+// Colors use each stock's stored desk score (no new reports are built) with
+// the same market nudge as the full verdict.
+const CHIPS = 24;
+const PAGE = 48;
+const WORD = { green: 'YOLO', yellow: 'Maybe', red: 'Nope' };
+let stocks = [];
+let mood = null;
+let shown = PAGE;
+let color = 'all';
+
+const lit = (x) => lightFor(x.score, mood);
+const tipOf = (x, l) => (l.light ? `${x.ticker}: ${WORD[l.light]} (score ${l.score})` : `${x.ticker}: not checked yet, tap for a fresh read`);
+
+function drawChips() {
+  const top = stocks.slice(0, CHIPS);
+  $('#yChips').innerHTML = `<span>Or tap one:</span>${top
+    .map((x) => {
+      const l = lit(x);
+      return `<button data-t="${esc(x.ticker)}" class="c-${l.light || 'none'}" title="${esc(tipOf(x, l))}">${esc(x.ticker)}</button>`;
+    })
+    .join('')}<button class="y-chip-mkt" data-mkt="1">Just the market mood</button>`;
+}
+
+function drawGrid() {
+  const q = $('#yFilter').value.trim().toUpperCase();
+  let rows = stocks.map((x) => ({ x, l: lit(x) }));
+  if (color !== 'all') rows = rows.filter((r) => r.l.light === color);
+  if (q) rows = rows.filter((r) => r.x.ticker.includes(q) || r.x.name.toUpperCase().includes(q));
+  const page = rows.slice(0, shown);
+  $('#yGrid').innerHTML = page.length
+    ? page
+        .map(({ x, l }) => {
+          const chg = ok(x.change1d) ? `<em class="${x.change1d >= 0 ? 'up' : 'down'}">${x.change1d >= 0 ? '+' : ''}${x.change1d.toFixed(1)}%</em>` : '';
+          return `<button class="y-tile c-${l.light || 'none'}" data-t="${esc(x.ticker)}" title="${esc(tipOf(x, l))}">
+            <b>${esc(x.ticker)}${x.newHigh ? '<span class="y-hi" title="At its highest price of the last 3 months">New high</span>' : ''}</b><small>${esc(x.name || ' ')}</small>
+            <span class="y-tile-foot"><strong>${l.light ? WORD[l.light] : 'Tap to check'}</strong>${l.light ? `<i>${l.score}</i>` : ''}${chg}</span>
+          </button>`;
+        })
+        .join('')
+    : `<p class="y-empty">No stocks match${q ? ` "${esc(q)}"` : ''}.${q ? ` <button class="y-link" data-t="${esc(q)}">Check ${esc(q)} anyway</button>` : ''}</p>`;
+  $('#yMore').hidden = rows.length <= shown;
+  $('#yMore').textContent = `Load more (${rows.length - shown} left)`;
+}
+
+async function loadStocks() {
+  try {
+    const [list, sent] = await Promise.all([api('/api/yolo/list'), sentiment()]);
+    stocks = list.items || [];
+    mood = marketMood(sent);
+    drawChips();
+    if ($('#yModal').open) drawGrid();
+  } catch {
+    // Keep the starter chips if the list does not load.
+  }
+}
+
+const modal = $('#yModal');
+$('#yAllBtn').addEventListener('click', () => {
+  shown = PAGE;
+  drawGrid();
+  modal.showModal();
+  if (!stocks.length) $('#yGrid').innerHTML = '<p class="y-empty">Loading the list</p>';
+});
+$('#yModalClose').addEventListener('click', () => modal.close());
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) return modal.close();
+  const b = e.target.closest('[data-t]');
+  if (b) {
+    modal.close();
+    check(b.dataset.t);
+  }
+});
+$('#yMore').addEventListener('click', () => {
+  shown += PAGE;
+  drawGrid();
+});
+$('#yFilter').addEventListener('input', () => {
+  shown = PAGE;
+  drawGrid();
+});
+$('#ySeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  color = b.dataset.c;
+  $('#ySeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  shown = PAGE;
+  drawGrid();
+});
+loadStocks();
 
 const start = new URL(location.href).searchParams.get('t');
 if (start) start === 'market' ? checkMarket() : check(start);

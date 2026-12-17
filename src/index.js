@@ -3,6 +3,7 @@ import { json, cleanTicker, cached, settle, isIndex, INDEX_ALIASES, INDEX_NAMES 
 import { analyzeTicker } from './analyze.js';
 import { buildDeskReport, cardOf } from './desk/report.js';
 import { boardPage, saveBoardRow, deskScanStep } from './desk/board.js';
+import { yoloList } from './yololist.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
 import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
@@ -467,6 +468,11 @@ async function handleApi(request, env, ctx, url) {
   // request) and keeps the report for 10 minutes, served stale for up to 6
   // hours while it rebuilds.
   // Mid and large caps scoring Green right now (src/desk/board.js).
+  // YOLO page: every scored stock with its desk score, by popularity.
+  if (path === '/api/yolo/list' && request.method === 'GET') {
+    const r = await settle(yoloList(env));
+    return r.ok ? json(r.value) : json({ error: r.error }, 500);
+  }
   if (path === '/api/desk/board' && request.method === 'GET') {
     const r = await settle(boardPage(env));
     return r.ok ? json(r.value) : json({ error: r.error }, 500);
@@ -687,6 +693,7 @@ export const BROWSER_CACHE = [
   [/^\/api\/winners$/, 900],
   [/^\/api\/(breakout|radar|marketnews|sentiment)$/, 300],
   [/^\/api\/aipicks$/, 600],
+  [/^\/api\/yolo\/list$/, 600],
   [/^\/api\/unusual$/, 60],
   [/^\/api\/congress\/board$/, 1800],
   [/^\/api\/(trades|insiders|congress)$/, 600],
