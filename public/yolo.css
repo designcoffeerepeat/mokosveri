@@ -255,3 +255,16 @@ a { color: inherit; }
 .y-pill-s.g { background: var(--green); }
 @media (max-width: 820px) { .y-stats { grid-template-columns: 1fr; } }
 .y-more[hidden] { display: none; }
+
+/* Links to the main site's stock page (#/t/TICKER). */
+.y-tk a { color: inherit; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.y-tk .y-go { display: inline-block; vertical-align: middle; margin-left: 10px; font: 800 14px var(--display); text-transform: uppercase; letter-spacing: .04em; text-decoration: none; padding: 5px 14px; border-radius: 99px; border: 2px solid var(--ink); background: #fff; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); transition: transform .12s, box-shadow .12s; }
+.y-tk .y-go:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.y-cell { position: relative; display: flex; min-width: 0; }
+.y-cell .y-tile { flex: 1; width: 100%; }
+.y-cell .y-tile b { padding-right: 30px; }
+.y-tile-go { position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font: 800 16px/1 var(--display); text-decoration: none; box-shadow: 2px 2px 0 var(--ink); }
+.y-tile-go:hover { background: var(--ink); color: #fff; }
+.y-cell:hover .y-tile { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+.y-cell:hover .y-tile-go { transform: translate(-2px, -2px); }
+.y-row-go { font: 800 13px var(--display); color: inherit; margin-left: 6px; }
