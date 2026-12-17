@@ -14,12 +14,13 @@ const kind = (a) => (a.type === 'C' ? 'call' : 'put');
 const link = (a) => `#/options?t=${encodeURIComponent(a.ticker)}&exp=${a.exp}&k=${a.strike}&type=${a.type}`;
 const leanWord = (l) => (l === 'up' ? 'betting on a rise' : 'betting on a drop');
 
-// "likely bought (low confidence)" or "buy or sell unclear".
+// "likely a buy (low confidence)". Every order gets a best call; checks
+// saved before that existed fall back to the direction of the bet.
 export function sideText(a) {
-  const r = a.read;
-  if (!r || !r.side) return 'buy or sell unclear';
+  const r = a.read && a.read.side ? a.read : { side: (a.type === 'C') === (a.lean !== 'down') ? 'bought' : 'sold', confidence: 'low' };
   return `${r.confidence === 'high' ? '' : 'likely '}${r.side === 'bought' ? 'a buy' : 'a sell'} (${r.confidence} confidence)`;
 }
+const whyOf = (a) => (a.read && (a.read.why || []).length ? `Buy or sell: ${a.read.why.join('; ')}` : '');
 export function itemText(a) {
   return `${a.ticker} ${strike(a.strike)} ${kind(a)}s expiring ${expLabel(a.exp)}: ${int(a.volume)} contracts, about ${money(a.premium)} in premium, ${a.oi ? `${a.ratio}x the open interest` : 'with no open interest before today'}, ${sideText(a)}`;
 }
@@ -44,12 +45,13 @@ function parts(a) {
   const items = a.items || [];
   const clusters = (a.clusters || []).filter((c) => !items.some((i) => i.ticker === c.ticker && i.lean === c.lean && i.premium >= c.premium * 0.8));
   const head = items[0] ? itemText(items[0]) : clusterText(clusters[0]);
+  const headWhy = items[0] ? whyOf(items[0]) : '';
   const headLink = items[0] ? link(items[0]) : `#/t/${encodeURIComponent(clusters[0].ticker)}`;
   const more = [
-    ...items.slice(1).map((i) => `<li><a href="${link(i)}">${esc(itemText(i))}</a></li>`),
+    ...items.slice(1).map((i) => `<li><a href="${link(i)}" title="${esc(whyOf(i))}">${esc(itemText(i))}</a></li>`),
     ...(items[0] ? clusters : clusters.slice(1)).map((c) => `<li><a href="#/t/${encodeURIComponent(c.ticker)}">${esc(clusterText(c))}</a></li>`),
   ].join('');
-  return { head, headLink, more };
+  return { head, headLink, headWhy, more };
 }
 const hasAny = (a) => a && ((a.items || []).length || (a.clusters || []).length);
 
@@ -63,18 +65,19 @@ export function alertHtml(d) {
     const when = l ? ` at the latest check (${esc(l.label)} ${esc(dayText(l.day))})` : '';
     return `<div class="big-alert-quiet"><span>No big options alert${when}.</span> <a href="${PAGE}">See past alerts</a></div>`;
   }
-  const { head, headLink, more } = parts(a);
+  const { head, headLink, headWhy, more } = parts(a);
   return `<div class="uoa uoa-huge big-alert" role="alert">
     <div class="uoa-top">
       <span class="uoa-ico" aria-hidden="true">!</span>
       <div class="uoa-main">
         <div class="uoa-label">Big options alert</div>
         <a class="uoa-head" href="${headLink}">${esc(head)}</a>
+        ${headWhy ? `<div class="uoa-meta">${esc(headWhy)}</div>` : ''}
         <div class="uoa-meta">${esc(whenText(a))}. Data delayed about 15 minutes. <a href="${PAGE}">Past alerts</a></div>
       </div>
     </div>
     ${more ? `<ul class="big-alert-list">${more}</ul>` : ''}
-    <p class="uoa-note">Checked twice a trading day, at 10:30 AM and 3:00 PM New York time. Flagged only for extreme activity: ${esc(rulesText(a.rules))}. Buy or sell is estimated from where trades printed against the bid and ask (and, for near dated orders, moves in implied volatility), so it is labelled with a confidence. Free data cannot show it for sure. Not financial advice.</p>
+    <p class="uoa-note">Checked twice a trading day, at 10:30 AM and 3:00 PM New York time. Flagged only for extreme activity: ${esc(rulesText(a.rules))}. Buy or sell is a best call from where trades printed against the bid and ask, implied volatility moves and, when those are silent, what big orders like it usually are; the confidence says how sure. Free data cannot show it for sure. Not financial advice.</p>
   </div>`;
 }
 
@@ -85,10 +88,11 @@ export function historyHtml(d) {
   const cards = list
     .filter(hasAny)
     .map((a) => {
-      const { head, headLink, more } = parts(a);
+      const { head, headLink, headWhy, more } = parts(a);
       return `<div class="uoa uoa-huge big-alert past">
         <div class="uoa-label">${esc(new Date(`${a.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }))}, ${esc(a.label)} check</div>
         <a class="uoa-head" href="${headLink}">${esc(head)}</a>
+        ${headWhy ? `<div class="uoa-meta">${esc(headWhy)}</div>` : ''}
         ${more ? `<ul class="big-alert-list">${more}</ul>` : ''}
       </div>`;
     })

@@ -1,7 +1,7 @@
 // Offline tests for the twice a day big options alert (src/bigalert.js) and
 // its home page banner (public/bigalert.js). Run: node test/bigalert.mjs
 import assert from 'node:assert/strict';
-import { alertPhase, cronAlertJobs, buildAlert, alertView, historyView, addToHistory, scanFar, composeAlert, runBigAlert, ALERT_KEY, FAR_KEY, HISTORY_KEY, SHOW_MS } from '../src/bigalert.js';
+import { bestSide, alertPhase, cronAlertJobs, buildAlert, alertView, historyView, addToHistory, scanFar, composeAlert, runBigAlert, ALERT_KEY, FAR_KEY, HISTORY_KEY, SHOW_MS } from '../src/bigalert.js';
 import { UNUSUAL_CRON } from '../src/index.js';
 
 // The banner module imports '/unusual.js' (a browser path); load it with the
@@ -84,7 +84,16 @@ assert.deepEqual(a.items[0].read.side, 'bought', 'last trade at the ask reads as
 assert.equal(a.items[0].read.confidence, 'low');
 assert.match(html, /10x the open interest, likely a buy \(low confidence\)/);
 assert.match(html, /betting on a drop \(likely puts bought or calls sold\)/);
-assert.match(itemText(h({ side: null, read: null })), /buy or sell unclear/);
+// Never unclear: fall back to the midpoint, then the base rate.
+assert.deepEqual(bestSide({ type: 'C', bid: 1, ask: 1.2, last: 1.15, otmPct: 5 }).side, 'bought', 'above the midpoint');
+assert.deepEqual(bestSide({ type: 'C', bid: 1, ask: 1.2, last: 1.05, otmPct: 5 }).side, 'sold', 'below the midpoint');
+assert.equal(bestSide({ type: 'P', otmPct: 10, oi: 0, ratio: 900 }).side, 'bought', 'new out of the money positions');
+assert.match(bestSide({ type: 'P', otmPct: 10, oi: 0, ratio: 900 }).why[0], /usually bought/);
+assert.equal(bestSide({ type: 'C', otmPct: -5, oi: 10, ratio: 50 }).side, 'sold', 'in the money');
+assert.equal(bestSide({ type: 'C', otmPct: -5, oi: 10, ratio: 50 }).confidence, 'low');
+assert.equal(bestSide({ type: 'C', side: 'ask', otmPct: 5 }).why[0], 'last trade at or near the ask', 'the scan read comes first');
+assert.match(itemText(h({ side: null, read: null, lean: 'up' })), /likely a buy \(low confidence\)/, 'old saved checks still get a call');
+assert.equal(buildAlert({ tickers: { Q: { day: '2026-12-16', hits: [h({ ticker: 'Q', type: 'P', side: 'bid', read: null })] } } }, null, SLOT, NOW).items[0].lean, 'up', 'puts sold lean up');
 assert.match(itemText(h({ read: { side: 'sold', confidence: 'high' } })), /, a sell \(high confidence\)/);
 assert.equal(buildAlert({ tickers: { XYZ: { day: '2026-12-16', hits: [h({ side: 'ask', read: { side: 'sold', confidence: 'medium', why: ['iv fell'] } })] } } }, null, SLOT, NOW).items[0].read.side, 'sold', 'the scan\'s fuller read wins');
 assert.match(clusterText({ ticker: 'T', premium: 2e7, count: 4, calls: 2, puts: 2, lean: 'up' }), /4 calls and puts, betting on a rise/);
@@ -179,5 +188,7 @@ assert.match(page, /BIG \$120 calls/);
 assert.match(page, /2 checks on record since .*, 1 with an alert\./);
 assert.match(historyHtml(historyView(null)), /No big options alerts so far/);
 assert.ok(!/\u2014/.test(page), 'no em dashes');
+assert.ok(!/unclear/.test(page + html), 'always a best call');
+assert.match(html, /Buy or sell: last trade at or near the ask/);
 
 console.log('bigalert tests passed');
