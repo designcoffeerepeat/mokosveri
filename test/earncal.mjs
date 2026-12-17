@@ -1,8 +1,9 @@
 // Offline test for the earnings calendar: mocks the Nasdaq earnings calendar
 // and Yahoo. Run: node test/earncal.mjs
 import assert from 'node:assert/strict';
+import { budgeted, retryable } from '../src/events.js';
 import { earningsMonth, earningsDay, weekdaysOf, shiftMonth, monthDiff, rankRows, yahooConsensus, MONTH_BUDGET } from '../src/earningscal.js';
-import { monthWeeks, cellHtml, gridHtml, dayHtml, tableHtml, filterRows, epsTxt, epsNum, capTxt, pctTxt } from '../public/earncal.js';
+import { partialNote, monthWeeks, cellHtml, gridHtml, dayHtml, tableHtml, filterRows, epsTxt, epsNum, capTxt, pctTxt } from '../public/earncal.js';
 
 // --- dates
 assert.equal(weekdaysOf('2026-11').length, 21);
@@ -171,5 +172,37 @@ assert.match(tableHtml(past, f), /\+3\.6%/);
 assert.doesNotMatch(tableHtml(day, f), /Surprise/, 'upcoming days have no reported columns');
 assert.match(dayHtml(hol, f), /Thanksgiving/);
 for (const s of [dh, grid, tableHtml(past, f)]) assert.ok(!s.includes('—'), 'no em dashes in page text');
+
+// --- feed failures: one retry on a 5xx, then the last saved copy
+assert.equal(retryable(new Error('HTTP 520 for api.nasdaq.com')), true);
+assert.equal(retryable(new Error('HTTP 403 for api.nasdaq.com')), false);
+{
+  const store = new Map();
+  const kv = { CACHE: { async get(k) { return store.has(k) ? JSON.parse(store.get(k)) : null; }, async put(k, v) { store.set(k, v); } } };
+  let n = 0;
+  const flaky = async () => { n++; if (n === 1) throw new Error('HTTP 520 for api.nasdaq.com'); return ['ok']; };
+  const b1 = { left: 2, skipped: 0, retryMs: 0 };
+  assert.deepEqual(await budgeted(kv, b1, 'k1', 60, 1, flaky), ['ok'], 'a 520 is retried once');
+  assert.equal(n, 2);
+  assert.equal(b1.left, 0, 'the retry counts against the fetch budget');
+  // Fresh copy expires; the feed is now down: the saved copy is served.
+  store.delete('k1');
+  const b2 = { left: 2, skipped: 0, retryMs: 0 };
+  const down = async () => { throw new Error('HTTP 520 for api.nasdaq.com'); };
+  assert.deepEqual(await budgeted(kv, b2, 'k1', 60, 1, down), ['ok'], 'falls back to the last good copy');
+  assert.deepEqual(b2.stale, ['k1']);
+  // While the failure is remembered, the saved copy is still served without a fetch.
+  const b3 = { left: 2, skipped: 0, retryMs: 0 };
+  assert.deepEqual(await budgeted(kv, b3, 'k1', 60, 1, down), ['ok']);
+  assert.equal(b3.left, 2);
+  // No saved copy: the error comes through, and a 4xx is not retried.
+  const b4 = { left: 2, skipped: 0, retryMs: 0 };
+  await assert.rejects(budgeted(kv, b4, 'k2', 60, 1, async () => { throw new Error('HTTP 403 for x'); }), /403/);
+  assert.equal(b4.left, 1);
+}
+assert.match(partialNote({ failed: ['2026-12-17'], stale: [], pending: [] }, true), /did not answer for 1 day\./);
+assert.match(partialNote({ failed: [], stale: ['a', 'b'], pending: [] }, true), /2 days show the last saved list/);
+assert.equal(partialNote({ failed: [], stale: [], pending: [] }, true), '');
+assert.match(cellHtml('2026-11-30', undefined, { ...st, failed: ['2026-11-30'] }), /Nasdaq did not answer/);
 
 console.log('earnings calendar tests passed');

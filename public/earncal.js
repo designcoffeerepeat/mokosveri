@@ -64,6 +64,18 @@ function tickChip(x) {
   return `<span class="${cls}" title="${esc(tip)}">${esc(x.t)}</span>`;
 }
 
+// Why some days are empty or older than usual, in plain words.
+export function partialNote(d, loaded) {
+  const failed = (d.failed || []).length;
+  const stale = (d.stale || []).length;
+  const pending = (d.pending || []).length;
+  const out = [];
+  if (failed) out.push(`Nasdaq's earnings calendar did not answer for ${failed} ${failed === 1 ? 'day' : 'days'}. It is tried again about every 10 minutes, so reload in a bit.`);
+  if (stale) out.push(`${stale} ${stale === 1 ? 'day shows' : 'days show'} the last saved list because Nasdaq did not answer just now.`);
+  if (pending && loaded) out.push('Some days are still loading. They fill in on the next visit.');
+  return out.length ? `<p class="small muted ec-partial">${out.join(' ')}</p>` : '';
+}
+
 export function cellHtml(day, info, st) {
   if (!day) return '<div class="ec-cell ec-out" aria-hidden="true"></div>';
   const num = Number(day.slice(8));
@@ -71,7 +83,7 @@ export function cellHtml(day, info, st) {
   const head = `<span class="ec-num">${num}</span><span class="ec-wdm">${D(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}</span>`;
   if (!info) {
     const failed = st.failed.includes(day);
-    return `<div class="${cls} ec-wait"><div class="ec-ch">${head}</div><span class="small muted">${failed ? 'Not available' : 'Loading…'}</span></div>`;
+    return `<div class="${cls} ec-wait"><div class="ec-ch">${head}</div><span class="small muted">${failed ? 'Nasdaq did not answer' : 'Loading…'}</span></div>`;
   }
   if (info.closed) return `<div class="${cls} ec-closed"><div class="ec-ch">${head}</div><span class="small muted">${esc(info.closed)}</span></div>`;
   if (!info.count) return `<div class="${cls} ec-none"><div class="ec-ch">${head}</div><span class="small muted">No reports listed</span></div>`;
@@ -201,7 +213,7 @@ function shellHtml(d, st) {
       </div>
       <div class="ec-legend small"><span><i class="ec-sw bmo"></i>Before the open</span><span><i class="ec-sw amc"></i>After the close</span><span><i class="ec-sw tns"></i>Time not set</span>${st.watch.length ? '<span><i class="ec-sw w"></i>On your watchlist</span>' : ''}</div>
     </div>
-    ${d.partial && loaded ? '<p class="small muted ec-partial">Some days are still loading. They fill in on the next visit.</p>' : ''}
+    ${partialNote(d, loaded)}
     ${gridHtml(d, st)}
     <p class="small muted ec-note">Each day lists the largest companies reporting, by market value, with your watchlist first. Click a day for times, estimates and the full list. Dates further out fill in as companies confirm them.</p>
     <div class="ec-detail" id="ecDetail"></div>`;

@@ -93,6 +93,8 @@ export async function earningsMonth(env, opts = {}) {
       top: rows.slice(0, TOP_PER_DAY).map((x) => slim(x, watch)),
     };
   });
+  // Days shown from the last saved copy because Nasdaq did not answer just now.
+  const stale = (budget.stale || []).map((k) => k.slice('ev:earn:'.length)).filter((d) => days[d]).sort();
   const pending = weekdaysOf(month).filter((d) => !days[d] && !failed.includes(d));
   return {
     month,
@@ -102,6 +104,7 @@ export async function earningsMonth(env, opts = {}) {
     days,
     pending,
     failed,
+    stale,
     partial: pending.length > 0 || failed.length > 0,
     asOf: new Date().toISOString(),
     source: { name: 'Nasdaq earnings calendar', url: 'https://www.nasdaq.com/market-activity/earnings' },
@@ -137,7 +140,7 @@ export async function earningsDay(env, opts = {}) {
   if (off < MONTH_RANGE[0] || off > MONTH_RANGE[1]) throw new Error('That date is outside the calendar range');
   const watch = new Set(opts.watch || []);
   if (HOLIDAYS[date]) return { date, today, closed: closedNote(date), rows: [], consensus: {} };
-  const r = await settle(nasdaqDay(env, { left: 1, skipped: 0 }, date, today));
+  const r = await settle(nasdaqDay(env, { left: 2, skipped: 0 }, date, today));
   if (!r.ok) throw new Error(`Nasdaq earnings calendar: ${r.error}`);
   const rows = rankRows(r.value || [], watch).map((x) => ({
     ...slim(x, watch),
