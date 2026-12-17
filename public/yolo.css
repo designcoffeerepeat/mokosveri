@@ -56,7 +56,6 @@ a { color: inherit; }
 .y-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
 .y-chips span { font-weight: 700; margin-right: 4px; }
 .y-chips button { font-size: 16px; font-weight: 800; padding: 6px 16px; border-radius: 99px; background: #fff; box-shadow: 3px 3px 0 var(--ink); }
-.y-chips .y-chip-mkt { background: var(--blue); color: #fff; }
 
 /* marquee */
 .y-marquee { background: var(--ink); color: var(--yellow); overflow: hidden; transform: rotate(-1.6deg); margin: 24px -20px 56px; border-block: var(--line); }
