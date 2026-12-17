@@ -36,6 +36,7 @@ import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 import { scanUnusual, readState as unusualState, alertsFrom, marketOpen as optionsMarketOpen } from './unusual.js';
+import { runBigAlert, readAlert, alertView, alertPhase, cronAlertJobs } from './bigalert.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
@@ -151,8 +152,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, deskscan: runDeskScan };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
   // After the close, the day's green YOLO lights are logged for the back test.
@@ -174,6 +175,9 @@ export const CBOARD_CRON = '4 * * * *';
 // York time (UTC hours cover daylight and standard time). Each run checks a
 // batch of tickers in its own invocation; outside the session it does one
 // sweep after the close and then skips (see src/unusual.js).
+// The same cron also drives the big options alert (src/bigalert.js): in the 40
+// minutes before 10:30 AM and 3:00 PM New York time every other run scans
+// months out instead, and the first run after each time makes the check.
 export const UNUSUAL_CRON = '1-59/2 13-21 * * 1-5';
 async function runUnusual(env) {
   // No logJob here: it writes KV (1,000 free writes a day) and this runs up
@@ -355,6 +359,16 @@ async function handleApi(request, env, ctx, url) {
     const st = await unusualState(env);
     if (optionsMarketOpen() || !st) ctx.waitUntil(runDueJobs(env, ['unusual']));
     return json(alertsFrom(st, Date.now(), 12, { prints: !!(env.ALPACA_KEY_ID && env.ALPACA_SECRET) }));
+  }
+
+  // Big options alert for the home page: only the latest check, and only when
+  // it found something. A visit right after a check time makes the check if
+  // the cron has not yet.
+  if (path === '/api/bigalert') {
+    const a = await readAlert(env);
+    const p = alertPhase();
+    if (p && p.phase === 'compose' && (!a || a.slot !== p.slot)) ctx.waitUntil(runDueJobs(env, ['bigalert']));
+    return json(alertView(a));
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
@@ -694,11 +708,11 @@ async function handleApi(request, env, ctx, url) {
     });
   }
 
-  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|radar|ingest|daily|events|cboard|unusual)$/);
+  const adm = path.match(/^\/api\/admin\/(buzz|breakout|botrack|radar|ingest|daily|events|cboard|unusual|bigalert)$/);
   if (adm) {
     if (!env.ADMIN_TOKEN || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) return json({ error: 'Unauthorized' }, 401);
     const job = adm[1];
-    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'unusual' ? scanUnusual(env) : job === 'botrack' ? runBotrack(env) : job === 'radar' ? runRadar(env).then((d) => d.picks.map((p) => p.ticker)) : runDaily(env));
+    const r = await settle(job === 'buzz' ? runBuzz(env).then((b) => b.status) : job === 'breakout' ? runBreakout(env).then((b) => ({ picks: b.picks.map((p) => p.ticker), status: b.status })) : job === 'ingest' ? runIngest(env) : job === 'events' ? runEvents(env) : job === 'cboard' ? runCboard(env) : job === 'unusual' ? scanUnusual(env) : job === 'bigalert' ? runBigAlert(env) : job === 'botrack' ? runBotrack(env) : job === 'radar' ? runRadar(env).then((d) => d.picks.map((p) => p.ticker)) : runDaily(env));
     return json(r);
   }
 
@@ -717,6 +731,7 @@ export const BROWSER_CACHE = [
   [/^\/api\/yolo\/list$/, 600],
   [/^\/api\/yolo\/track$/, 1800],
   [/^\/api\/unusual$/, 60],
+  [/^\/api\/bigalert$/, 120],
   [/^\/api\/congress\/board$/, 1800],
   [/^\/api\/(trades|insiders|congress)$/, 600],
   [/^\/api\/dividends(\/funds)?$/, 1800],
@@ -795,7 +810,7 @@ export default {
       return;
     }
     if (event.cron === UNUSUAL_CRON) {
-      ctx.waitUntil(runDueJobs(env, ['unusual']));
+      ctx.waitUntil(runDueJobs(env, cronAlertJobs(event.scheduledTime ?? Date.now())));
       return;
     }
     if (event.cron === CBOARD_CRON) {

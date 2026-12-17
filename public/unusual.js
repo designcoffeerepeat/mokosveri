@@ -154,6 +154,7 @@ export function showUnusual(slot, api, page) {
   timer = null;
   slotEl = slot;
   if (!page) {
+    slotEl = null; // a refresh still in flight must not paint here
     slot.hidden = true;
     slot.innerHTML = '';
     return;

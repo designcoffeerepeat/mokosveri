@@ -68,3 +68,7 @@
 .uoa-new { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #fff; background: #7c3aed; border-radius: 999px; padding: 3px 9px; }
 .uoa-new.sm { font-size: 10px; padding: 1px 6px; }
 @media (max-width: 640px) { .uoa-fresh { margin-left: 0; } }
+
+/* Big options alert (home page, public/bigalert.js) */
+.big-alert-list { margin: 6px 0 0; padding-left: 34px; font-size: 13px; line-height: 1.5; }
+.big-alert-list a { color: inherit; }
