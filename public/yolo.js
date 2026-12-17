@@ -50,7 +50,7 @@ function renderVerdict(v) {
     <div class="y-verdict">
       ${lamp(v.light)}
       <div class="y-word">
-        <p class="y-tk">${esc(v.ticker)} <small>${esc(v.name)}</small></p>
+        <p class="y-tk"><a href="/#/t/${encodeURIComponent(v.ticker)}" title="Open the ${esc(v.ticker)} stock page">${esc(v.ticker)}</a> <small>${esc(v.name)}</small> <a class="y-go" href="/#/t/${encodeURIComponent(v.ticker)}">Stock details &rarr;</a></p>
         ${v.breakout || v.onWatch ? `<p class="y-badges">${v.breakout ? `<span class="y-badge b-${v.breakout.kind}">${esc(v.breakout.label)}</span>` : ''}${v.onWatch ? '<span class="y-badge b-watch">On the Breakout watch list</span>' : ''}</p>` : ''}
         <h2>${esc(v.word)}</h2>
         <p class="y-sub">${esc(v.sub)}</p>
@@ -150,10 +150,10 @@ function drawGrid() {
     ? page
         .map(({ x, l }) => {
           const chg = ok(x.change1d) ? `<em class="${x.change1d >= 0 ? 'up' : 'down'}">${x.change1d >= 0 ? '+' : ''}${x.change1d.toFixed(1)}%</em>` : '';
-          return `<button class="y-tile c-${l.light || 'none'}" data-t="${esc(x.ticker)}" title="${esc(tipOf(x, l))}">
+          return `<div class="y-cell"><button class="y-tile c-${l.light || 'none'}" data-t="${esc(x.ticker)}" title="${esc(tipOf(x, l))}">
             <b>${esc(x.ticker)}${x.newHigh ? '<span class="y-hi" title="At its highest price of the last 3 months">New high</span>' : ''}</b><small>${esc(x.name || ' ')}</small>
             <span class="y-tile-foot"><strong>${l.light ? WORD[l.light] : 'Tap to check'}</strong>${l.light ? `<i>${l.score}</i>` : ''}${chg}</span>
-          </button>`;
+          </button><a class="y-tile-go" href="/#/t/${encodeURIComponent(x.ticker)}" title="Open the ${esc(x.ticker)} stock page" aria-label="${esc(x.ticker)} stock details">&#8599;</a></div>`;
         })
         .join('')
     : `<p class="y-empty">No stocks match${q ? ` "${esc(q)}"` : ''}.${q ? ` <button class="y-link" data-t="${esc(q)}">Check ${esc(q)} anyway</button>` : ''}</p>`;
@@ -243,7 +243,7 @@ function drawTrack() {
         .map(
           (r) => `<tr>
         <td>${esc(fmtDay(r.listed))}</td>
-        <td><button class="y-link" data-t="${esc(r.ticker)}">${esc(r.ticker)}</button><small>${esc(r.name || '')}</small></td>
+        <td><button class="y-link" data-t="${esc(r.ticker)}">${esc(r.ticker)}</button> <a class="y-row-go" href="/#/t/${encodeURIComponent(r.ticker)}" title="Open the ${esc(r.ticker)} stock page">Details</a><small>${esc(r.name || '')}</small></td>
         <td>${ok(r.score) ? r.score : ''}</td>
         <td>${ok(r.entry) ? `$${r.entry.toFixed(2)}` : ''}</td>
         <td>${pctCell(r.sinceListed)}</td>
