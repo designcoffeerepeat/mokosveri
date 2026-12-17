@@ -529,14 +529,18 @@ function legRow(l, i, strikes) {
 }
 
 function inputsHtml() {
-  const strikes = strikeList();
   return `
   <section class="hero ox-hero"><h1>Options Research</h1>
     <p>Model a trade before you place it. Pick a ticker, a strategy and an expiration, then see estimated profit or loss for every price and date until expiration. Own shares? <a href="#oxCc" data-act="cc-jump">Work out covered call income</a>.</p></section>
   ${regimeHtml()}
   ${longoptsHtml()}
-  ${topstrikesHtml()}
-  <div class="card ox-card">
+  ${topstrikesHtml()}`;
+}
+
+// The trade builder: ticker, strategy and legs. First card of the profit and loss group.
+function builderHtml() {
+  const strikes = strikeList();
+  return `<div class="card ox-card">
     <form class="ox-grid" id="oxForm" autocomplete="off">
       <label class="ox-f ox-tk"><span>Ticker</span>
         <div class="ox-join"><input id="oxTicker" type="text" value="${esc(S.ticker)}" placeholder="e.g. AAPL" spellcheck="false" /><button type="submit">${S.loading ? 'Loading…' : 'Load'}</button></div>
@@ -630,7 +634,7 @@ const rangeText = () =>
 
 function tableCard(m, a) {
   return `<div class="card ox-card">
-    <div class="card-h ox-tbar"><h3>Profit and loss by price and date</h3>
+    <div class="card-h ox-tbar"><h4>Profit and loss by price and date</h4>
       <div class="ox-seg" role="group" aria-label="Table values">
         <button data-view="pl" class="${S.view === 'pl' ? 'on' : ''}">P/L $</button>
         <button data-view="pct" class="${S.view === 'pct' ? 'on' : ''}">P/L %</button>
@@ -654,7 +658,8 @@ function chartBounds(a) {
 
 // Draw at the real pixel width so axis labels stay readable on phones.
 function chartSize() {
-  const w = Math.round(Math.max(300, Math.min(1120, ((root && root.clientWidth) || 800) - 22)));
+  const box = root && (root.querySelector('#oxChartInner') || root.querySelector('#oxPl .ox-card'));
+  const w = Math.round(Math.max(300, Math.min(1120, box ? box.clientWidth - 2 : ((root && root.clientWidth) || 800) - 50)));
   return { W: w, H: w < 600 ? 260 : 320 };
 }
 
@@ -694,7 +699,7 @@ function chartHtml(m, a) {
   const sx = [1, 2, 2.5, 5, 10].map((k) => k * mx).find((s) => s >= rx);
   for (let v = Math.ceil(lo / sx) * sx; v <= hi; v += sx) ticksX.push(v);
   const selLabel = S.dateIdx === 0 ? 'today' : dateLabel(tSel);
-  return `<div class="card-h"><h3>Profit and loss chart</h3>
+  return `<div class="card-h"><h4>Profit and loss chart</h4>
       <div class="ox-legend"><span><i class="ox-sw exp"></i>At expiration</span>${S.dateIdx < dates.length - 1 ? `<span><i class="ox-sw sel"></i>On ${esc(selLabel)}</span>` : ''}</div>
     </div>
     <div class="ox-chart" id="oxChart">
@@ -807,15 +812,22 @@ function render() {
   let out = inputsHtml();
   let m = null;
   let a = null;
+  // Everything about the trade being modeled sits in one group: the builder,
+  // the stats row, the chart and the price by date table.
+  let pl = builderHtml();
   if (S.price && S.expiry && S.legs.length) {
     m = positionModel();
     if (m.legs.length) {
       a = analyzeExpiry(m);
-      out += summaryHtml(m, a, greeks(m));
-      out += tableCard(m, a);
-      out += chartCard(m, a);
+      pl += summaryHtml(m, a, greeks(m));
+      pl += chartCard(m, a);
+      pl += tableCard(m, a);
     }
   }
+  out += `<section class="ox-pl" id="oxPl" aria-labelledby="oxPlH">
+    <div class="ox-pl-h"><h3 id="oxPlH">Profit and loss calculator</h3><span class="muted">Build a trade, then see its profit or loss by stock price and date</span></div>
+    ${pl}
+  </section>`;
   cur = { m, a };
   out += ccCardHtml();
   out += `<div class="notice"><b>Estimates only, not financial advice.</b> Values before expiration use the Black-Scholes model with each leg's implied volatility, which assumes European exercise and constant volatility. Real option prices also move with changes in volatility, dividends, early assignment and bid/ask spreads. Option quotes may be delayed.</div>`;
@@ -831,7 +843,10 @@ function render() {
 async function loadTicker(t, date = null, preset = null) {
   t = String(t || '').trim().toUpperCase().replace(/^\$/, '');
   if (!t) return;
+  // Enter fires both change and submit: one load per ticker is enough.
+  if (S.loading && S.loadingT === t && !date && !preset) return;
   S.loading = true;
+  S.loadingT = t;
   S.error = '';
   render();
   try {
@@ -901,6 +916,13 @@ function onSubmit(e) {
 
 function onChange(e) {
   const el = e.target;
+  if (el.id === 'oxTicker') {
+    // Typed a new ticker and moved on without pressing Load: load it, so the
+    // price, chain and note never belong to the previous ticker.
+    const t = el.value.trim().toUpperCase().replace(/^\$/, '');
+    if (t && t !== S.ticker && !S.loading) loadTicker(t);
+    return;
+  }
   if (el.id === 'oxStrat') {
     S.strat = el.value;
     buildLegs();
