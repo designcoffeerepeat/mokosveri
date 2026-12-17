@@ -389,9 +389,27 @@ async function cachePut(env, key, ttl, val) {
     else if (env.CACHE) await env.CACHE.put(key, JSON.stringify(val), { expirationTtl: Math.max(60, ttl) });
   } catch {}
 }
+// Last good copy of each feed fetch, kept for two weeks. When a feed fails
+// (Nasdaq often answers Cloudflare Workers with HTTP 520 for a while), the page
+// shows this copy instead of an empty "Not available" day.
+export const LAST_TTL = 14 * 86400;
+// A 5xx answer, a timeout or a dropped connection is often gone a moment later,
+// so one retry is worth it. A 4xx (blocked, not found) is not retried.
+export const retryable = (e) => !/HTTP 4\d\d/.test(String((e && e.message) || e));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function lastGood(env, budget, key) {
+  const v = await cacheGet(env, `${key}:last`);
+  if (v == null || v.__err) return undefined;
+  (budget.stale ||= []).push(key);
+  return v;
+}
 export async function budgeted(env, budget, key, ttl, cost, fn) {
   const hit = await cacheGet(env, key);
-  if (hit && hit.__err) throw new Error(hit.__err);
+  if (hit && hit.__err) {
+    const old = await lastGood(env, budget, key);
+    if (old !== undefined) return old;
+    throw new Error(hit.__err);
+  }
   if (hit != null) return hit;
   if (budget.left < cost) {
     budget.skipped++;
@@ -402,11 +420,29 @@ export async function budgeted(env, budget, key, ttl, cost, fn) {
   try {
     val = await fn();
   } catch (e) {
-    // Remember a failure for 10 minutes so a blocked feed is not retried on every visit.
-    await cachePut(env, key, 600, { __err: String(e && e.message ? e.message : e) });
-    throw e;
+    let err = e;
+    if (retryable(e) && budget.left >= cost) {
+      budget.left -= cost;
+      await pause(budget.retryMs ?? 600);
+      try {
+        val = await fn();
+        err = null;
+      } catch (e2) {
+        err = e2;
+      }
+    }
+    if (err) {
+      // Remember a failure for 10 minutes so a blocked feed is not retried on every visit.
+      await cachePut(env, key, 600, { __err: String(err && err.message ? err.message : err) });
+      const old = await lastGood(env, budget, key);
+      if (old !== undefined) return old;
+      throw err;
+    }
   }
-  if (val != null) await cachePut(env, key, ttl, val);
+  if (val != null) {
+    await cachePut(env, key, ttl, val);
+    await cachePut(env, `${key}:last`, LAST_TTL, val);
+  }
   return val;
 }
 export const dayTtl = (date, today) => (date < addDays(today, -1) ? 3 * 86400 : date <= today ? 900 : 6 * 3600);
