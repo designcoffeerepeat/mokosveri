@@ -1,7 +1,7 @@
 // Offline test for the earnings calendar: mocks the Nasdaq earnings calendar
 // and Yahoo. Run: node test/earncal.mjs
 import assert from 'node:assert/strict';
-import { budgeted, retryable } from '../src/events.js';
+import { budgeted, retryable, parseYahooEarn, yahooEarnQuery, earnDayRows, earnSource } from '../src/events.js';
 import { earningsMonth, earningsDay, weekdaysOf, shiftMonth, monthDiff, rankRows, yahooConsensus, MONTH_BUDGET } from '../src/earningscal.js';
 import { partialNote, monthWeeks, cellHtml, gridHtml, dayHtml, tableHtml, filterRows, epsTxt, epsNum, capTxt, pctTxt } from '../public/earncal.js';
 
@@ -204,5 +204,58 @@ assert.match(partialNote({ failed: ['2026-12-17'], stale: [], pending: [] }, tru
 assert.match(partialNote({ failed: [], stale: ['a', 'b'], pending: [] }, true), /2 days show the last saved list/);
 assert.equal(partialNote({ failed: [], stale: [], pending: [] }, true), '');
 assert.match(cellHtml('2026-11-30', undefined, { ...st, failed: ['2026-11-30'] }), /Nasdaq did not answer/);
+
+// --- Yahoo backup when Nasdaq does not answer
+{
+  const yDoc = {
+    finance: { result: [{ total: 3, documents: [{
+      columns: ['ticker', 'companyshortname', 'startdatetime', 'startdatetimetype', 'epsestimate', 'epsactual', 'epssurprisepct', 'intradaymarketcap'].map((id) => ({ id })),
+      rows: [
+        ['MU', 'Micron Technology, Inc.', '2026-12-17T21:01:00.000Z', 'TAS', 38.44, 39.93, 3.87, 977779991928.9],
+        ['KMX', 'CarMax, Inc.', '2026-12-17T12:00:00.000Z', 'BMO', 0.4, null, 0, 7.99e9],
+        ['FCEL', 'FuelCell Energy, Inc.', '2026-12-17T05:00:00.000Z', 'TNS', -0.37, -0.58, -58.64, 599e6],
+      ],
+    }] }] },
+  };
+  const yr = parseYahooEarn(yDoc);
+  assert.deepEqual(yr.map((r) => r.ticker), ['MU', 'KMX', 'FCEL']);
+  assert.equal(yr[0].when, 'After the close', 'TAS at 4:01 pm New York reads as after the close');
+  assert.equal(yr[0].expected, '$38.44');
+  assert.equal(yr[0].surprise, '3.87');
+  assert.equal(yr[1].when, 'Before the open');
+  assert.equal(yr[1].surprise, null, 'no surprise before the report');
+  assert.equal(yr[2].when, null);
+  assert.equal(yr[2].actual, '($0.58)');
+  assert.equal(epsTxt(yr[2].actual), '-$0.58');
+  assert.equal(earnSource(yr)[0], 'Yahoo earnings calendar');
+  const q = yahooEarnQuery('2026-12-31');
+  assert.equal(q.query.operands[1].operands[1], '2027-01-01', 'day window ends the next day');
+
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    seen.push(u);
+    if (u.includes('api.nasdaq.com')) return new Response('', { status: 520 });
+    if (u.includes('/v1/finance/visualization')) {
+      assert.equal(opts.method, 'POST');
+      assert.match(u, /crumb=crumb123/);
+      return J(yDoc);
+    }
+    return realFetch(url, opts);
+  };
+  const state = {};
+  const a = await earnDayRows(env, '2026-12-17', state);
+  assert.equal(a.length, 3);
+  assert.equal(state.nqDown, true);
+  const nqCalls = seen.filter((u) => u.includes('api.nasdaq.com')).length;
+  await earnDayRows(env, '2026-12-18', state);
+  assert.equal(seen.filter((u) => u.includes('api.nasdaq.com')).length, nqCalls, 'after one Nasdaq failure the request goes straight to Yahoo');
+  const env2 = { CACHE: { _m: new Map(), async get(k) { const v = this._m.get(k); return v == null ? null : JSON.parse(v); }, async put(k, v) { this._m.set(k, v); } } };
+  const decM = await earningsMonth(env2, { today: '2026-12-17', month: '2026-12', budget: 30 });
+  assert.equal(decM.failed.length, 0, 'Yahoo fills the month when Nasdaq is down');
+  assert.match(decM.source.name, /Yahoo/);
+  globalThis.fetch = realFetch;
+}
 
 console.log('earnings calendar tests passed');

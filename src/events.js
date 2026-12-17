@@ -10,8 +10,8 @@
 // 3. Live feeds, each optional: Nasdaq economic calendar (actual vs expected,
 //    Fed speakers), Nasdaq earnings and IPO calendars, Nasdaq splits,
 //    Yahoo earnings dates, US Treasury upcoming auctions.
-import { BROWSER_UA, getJSON, settle, pool, cleanTicker, earningsSession, SESSION_LABEL } from './util.js';
-import { quoteSummaryModules, raw } from './sources/yahoo.js';
+import { BROWSER_UA, getJSON, fetchWithTimeout, settle, pool, cleanTicker, earningsSession, SESSION_LABEL } from './util.js';
+import { quoteSummaryModules, raw, getCrumb } from './sources/yahoo.js';
 
 export const PAST_DAYS = 30;
 export const AHEAD_DAYS = 75;
@@ -473,6 +473,110 @@ export function parseEarnRows(d) {
     }))
     .filter((r) => r.ticker);
 }
+// Yahoo's earnings calendar, the backup when Nasdaq does not answer. Rows come
+// back in the same shape as parseEarnRows, tagged src 'y'. The query matches
+// the one finance.yahoo.com/calendar/earnings runs (US listings, no OTC).
+const YQ_COLS = ['ticker', 'companyshortname', 'startdatetime', 'startdatetimetype', 'epsestimate', 'epsactual', 'epssurprisepct', 'intradaymarketcap'];
+const NO_OTC = ['PNK', 'OQB', 'OQX', 'OEM', 'OGM', 'XXX'];
+export function yahooEarnQuery(day) {
+  return {
+    sortType: 'DESC',
+    entityIdType: 'sp_earnings',
+    sortField: 'intradaymarketcap',
+    includeFields: YQ_COLS,
+    query: {
+      operator: 'and',
+      operands: [
+        { operator: 'gte', operands: ['startdatetime', day] },
+        { operator: 'lt', operands: ['startdatetime', addDays(day, 1)] },
+        { operator: 'eq', operands: ['region', 'us'] },
+        { operator: 'or', operands: [{ operator: 'eq', operands: ['eventtype', 'EAD'] }, { operator: 'eq', operands: ['eventtype', 'ERA'] }] },
+        ...NO_OTC.map((x) => ({ operator: 'must_not', operands: [{ operator: 'eq', operands: ['exchange', x] }] })),
+      ],
+    },
+    offset: 0,
+    size: 250,
+  };
+}
+const usd = (n) => (typeof n === 'number' && isFinite(n) ? (n < 0 ? `($${Math.abs(n).toFixed(2)})` : `$${n.toFixed(2)}`) : null);
+export function parseYahooEarn(d) {
+  const res = d && d.finance && d.finance.result && d.finance.result[0];
+  const doc = res && res.documents && res.documents[0];
+  if (!doc || !Array.isArray(doc.rows)) throw new Error('Yahoo earnings calendar: no rows');
+  const at = Object.fromEntries((doc.columns || []).map((c, i) => [c.id, i]));
+  const col = (r, k) => (at[k] != null ? r[at[k]] : null);
+  const seen = new Set();
+  const out = [];
+  for (const r of doc.rows) {
+    const ticker = cleanTicker(col(r, 'ticker'));
+    if (!ticker || seen.has(ticker)) continue;
+    seen.add(ticker);
+    const type = col(r, 'startdatetimetype');
+    const ts = Date.parse(col(r, 'startdatetime') || '');
+    const sess = type === 'BMO' ? 'bmo' : type === 'AMC' ? 'amc' : type === 'TAS' && isFinite(ts) ? earningsSession(ts / 1000) : null;
+    const sur = col(r, 'epssurprisepct');
+    const act = col(r, 'epsactual');
+    const cap = col(r, 'intradaymarketcap');
+    out.push({
+      ticker,
+      name: clean(col(r, 'companyshortname')),
+      cap: typeof cap === 'number' && isFinite(cap) ? Math.round(cap) : null,
+      when: sess === 'bmo' ? 'Before the open' : sess === 'amc' ? 'After the close' : null,
+      expected: usd(col(r, 'epsestimate')),
+      actual: usd(act),
+      quarter: null,
+      ests: null,
+      lastYearEps: null,
+      lastYearDate: null,
+      surprise: act != null && typeof sur === 'number' ? sur.toFixed(2) : null,
+      src: 'y',
+    });
+  }
+  return out;
+}
+async function yahooEarnDay(env, day) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { crumb, cookie } = await getCrumb(env, attempt > 0);
+    const r = await fetchWithTimeout(
+      `https://query1.finance.yahoo.com/v1/finance/visualization?lang=en-US&region=US&crumb=${encodeURIComponent(crumb)}`,
+      { method: 'POST', headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json', 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(yahooEarnQuery(day)) },
+      8000
+    );
+    if (r.status === 401 || r.status === 403) continue;
+    if (!r.ok) throw new Error(`HTTP ${r.status} for query1.finance.yahoo.com`);
+    return parseYahooEarn(await r.json());
+  }
+  throw new Error('Yahoo earnings calendar unauthorized');
+}
+// One day of the earnings calendar: Nasdaq first (it adds analyst counts and
+// last year's result), Yahoo when Nasdaq fails. `state` is shared by one
+// request, so after Nasdaq fails once the rest of the days go straight to
+// Yahoo and the subrequest budget is not spent on a feed that is down.
+export async function earnDayRows(env, day, state = {}) {
+  let nqErr = null;
+  if (!state.nqDown) {
+    try {
+      return parseEarnRows(await getJSON(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: NQ }, 8000));
+    } catch (e) {
+      state.nqDown = true;
+      nqErr = e;
+    }
+  }
+  // Same for Yahoo: once it fails (a failed crumb costs several fetches), stop asking it in this request.
+  if (state.yDown) throw new Error(`Nasdaq and Yahoo earnings calendars did not answer (${state.yDown})`);
+  try {
+    return await yahooEarnDay(env, day);
+  } catch (e) {
+    const msg = `${nqErr ? `Nasdaq: ${nqErr.message}; ` : ''}Yahoo: ${e && e.message ? e.message : e}`;
+    state.yDown = msg;
+    throw new Error(msg);
+  }
+}
+export const earnSource = (rows) =>
+  (rows || []).some((r) => r.src === 'y')
+    ? ['Yahoo earnings calendar', 'https://finance.yahoo.com/calendar/earnings']
+    : ['Nasdaq earnings calendar', 'https://www.nasdaq.com/market-activity/earnings'];
+
 export function parseIpos(d) {
   const rows = (d && d.data && d.data.priced && d.data.priced.rows) || [];
   return rows
@@ -625,14 +729,15 @@ export async function buildEvents(env, opts = {}) {
   const earnDays = econDays.filter((d) => d >= addDays(today, -14) && d <= addDays(today, 10));
   let earnOk = 0;
   let earnErr = null;
+  const earnState = {};
   const nq = await pool(earnDays, 4, async (day) => {
-    const r = await settle(budgeted(env, B.earn, `ev:earn:${day}`, dayTtl(day, today), 1, async () => parseEarnRows(await getJSON(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: NQ }, 8000))));
+    const r = await settle(budgeted(env, B.earn, `ev:earn:${day}`, dayTtl(day, today), 1, () => earnDayRows(env, day, earnState)));
     if (r.ok && r.value) earnOk++;
     if (!r.ok) earnErr = r.error;
     return { day, rows: r.ok ? r.value || [] : [] };
   });
   for (const { day, rows } of nq) {
-    for (const r of rows) if ((r.cap || 0) >= 150e9 || MEGACAPS.includes(r.ticker) || watch.has(r.ticker)) addEarn(earningsEvent(r, day, watch, ['Nasdaq earnings calendar', 'https://www.nasdaq.com/market-activity/earnings']));
+    for (const r of rows) if ((r.cap || 0) >= 150e9 || MEGACAPS.includes(r.ticker) || watch.has(r.ticker)) addEarn(earningsEvent(r, day, watch, earnSource(rows)));
   }
   const yTickers = [...new Set([...watch, ...MEGACAPS])];
   let yOk = 0;
