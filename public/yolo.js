@@ -71,30 +71,6 @@ function renderVerdict(v) {
   </div>`;
 }
 
-function renderMarket(m) {
-  if (!m) {
-    out.innerHTML = '<div class="y-err"><h2>Hmm.</h2><p>The market mood check did not load. Try again in a minute.</p></div>';
-    return;
-  }
-  const word = { green: 'Good vibes.', yellow: 'Meh.', red: 'Rough out there.' }[m.light];
-  out.innerHTML = `<div class="y-card l-${m.light}">
-    <div class="y-verdict">
-      ${lamp(m.light)}
-      <div class="y-word">
-        <p class="y-tk">The whole market <small>Big US stocks</small></p>
-        <h2>${word}</h2>
-        <p class="y-sub">${esc(m.line)} Mood: ${esc(m.mood)}.</p>
-      </div>
-    </div>
-    <div class="y-cols">
-      ${list('Good stuff', '01', 'good', m.reasons.filter((x) => x.kind === 'good'), 'Nothing really stands out on the good side.')}
-      ${list('Not so good', '02', 'bad', m.reasons.filter((x) => x.kind === 'bad'), 'Nothing really stands out on the bad side.')}
-      ${list('Heads up', '03', 'heads', m.reasons.filter((x) => x.kind === 'heads'), 'No special warnings right now.')}
-    </div>
-    <p class="y-fine">Not financial advice. Built from fear and greed gauges, market swings, recession odds and big investor moves.</p>
-  </div>`;
-}
-
 let seq = 0;
 async function check(raw) {
   const t = String(raw || '').trim().toUpperCase().replace(/^\$/, '');
@@ -124,16 +100,6 @@ async function check(raw) {
   }
 }
 
-async function checkMarket() {
-  const my = ++seq;
-  setUrl('market');
-  loading('Checking the market mood');
-  const m = marketMood(await sentiment());
-  if (my !== seq) return;
-  clearInterval(quipTimer);
-  renderMarket(m);
-}
-
 function setUrl(t) {
   const u = new URL(location.href);
   u.searchParams.set('t', t);
@@ -147,8 +113,7 @@ $('#yForm').addEventListener('submit', (e) => {
 $('#yChips').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.mkt) checkMarket();
-  else check(b.dataset.t);
+  check(b.dataset.t);
 });
 
 // ---------- popular chips and the all stocks grid ----------
@@ -172,7 +137,7 @@ function drawChips() {
       const l = lit(x);
       return `<button data-t="${esc(x.ticker)}" class="c-${l.light || 'none'}" title="${esc(tipOf(x, l))}">${esc(x.ticker)}</button>`;
     })
-    .join('')}<button class="y-chip-mkt" data-mkt="1">Just the market mood</button>`;
+    .join('')}`;
 }
 
 function drawGrid() {
@@ -243,4 +208,4 @@ $('#ySeg').addEventListener('click', (e) => {
 loadStocks();
 
 const start = new URL(location.href).searchParams.get('t');
-if (start) start === 'market' ? checkMarket() : check(start);
+if (start && start !== 'market') check(start);
