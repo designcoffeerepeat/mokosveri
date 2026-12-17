@@ -4,6 +4,7 @@ import { analyzeTicker } from './analyze.js';
 import { buildDeskReport, cardOf } from './desk/report.js';
 import { boardPage, saveBoardRow, deskScanStep } from './desk/board.js';
 import { yoloList } from './yololist.js';
+import { logYoloDay, yoloTrack } from './yolotrack.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
 import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
@@ -153,7 +154,12 @@ const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, brea
 const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, deskscan: runDeskScan };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
-  return deskScanStep(env);
+  // After the close, the day's green YOLO lights are logged for the back test.
+  // That run skips its scan step so the quote fetches get the budget.
+  const yolo = await settle(logYoloDay(env));
+  if (yolo.ok && yolo.value.logged != null) return { yolo: yolo.value };
+  const step = await deskScanStep(env);
+  return { ...step, yolo: yolo.ok ? yolo.value : { error: yolo.error } };
 }
 // AI strategies: after the close, refetch the day's prices in batches and
 // save the rebuilt page and track record (src/aipicks.js).
@@ -468,6 +474,11 @@ async function handleApi(request, env, ctx, url) {
   // request) and keeps the report for 10 minutes, served stale for up to 6
   // hours while it rebuilds.
   // Mid and large caps scoring Green right now (src/desk/board.js).
+  // YOLO back test: every stock that was listed green, with results so far.
+  if (path === '/api/yolo/track' && request.method === 'GET') {
+    const r = await settle(cached(env, 'yolo:track:v1', 1800, () => yoloTrack(env)));
+    return r.ok ? json(r.value) : json({ error: r.error }, 500);
+  }
   // YOLO page: every scored stock with its desk score, by popularity.
   if (path === '/api/yolo/list' && request.method === 'GET') {
     const r = await settle(yoloList(env));
@@ -694,6 +705,7 @@ export const BROWSER_CACHE = [
   [/^\/api\/(breakout|radar|marketnews|sentiment)$/, 300],
   [/^\/api\/aipicks$/, 600],
   [/^\/api\/yolo\/list$/, 600],
+  [/^\/api\/yolo\/track$/, 1800],
   [/^\/api\/unusual$/, 60],
   [/^\/api\/congress\/board$/, 1800],
   [/^\/api\/(trades|insiders|congress)$/, 600],

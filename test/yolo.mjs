@@ -95,3 +95,27 @@ import { shapeYoloList } from '../src/yololist.js';
   assert.ok(l.items.length > 150);
 }
 console.log('yolo list and breakout tests passed');
+
+// Back test: which stored rows count as green, and the page shape.
+import { greenRows, shapeTrack } from '../src/yolotrack.js';
+{
+  const now = Date.now();
+  const r = (t, score, extra = {}) => ({ ticker: t, score, tier: 'x', updated_at: now, ...extra });
+  const g = greenRows([r('A', 70), r('B', 64), r('C', 90, { updated_at: now - 10 * 86400e3 }), r('D', 80, { tier: 'none' })], null, now);
+  assert.deepEqual(g.map((x) => x.ticker), ['A']);
+  // Upbeat market (+3) turns 62 green; gloomy holds 80 at yellow.
+  assert.deepEqual(greenRows([r('B', 62)], marketMood(sent(30)), now).map((x) => x.ticker), ['B']);
+  assert.equal(greenRows([r('A', 80)], marketMood(sent(-70)), now).length, 0);
+  const t = shapeTrack(
+    [{ ticker: 'A', first_day: '2026-12-10', last_day: '2026-12-16', days_seen: 5, score: 70, entry_px: 100, r5: 4, s5: 1 }, { ticker: 'B', first_day: '2026-12-01', last_day: '2026-12-03', days_seen: 3, score: 66, entry_px: 50, r5: -2, s5: 1 }],
+    new Map([['A', { price: 110, name: 'A Inc' }]]),
+    '2026-12-16',
+  );
+  assert.equal(t.picks, 2);
+  assert.equal(t.since, '2026-12-01');
+  assert.equal(t.rows[0].sinceListed, 10);
+  assert.ok(t.rows[0].stillGreen && !t.rows[1].stillGreen);
+  assert.equal(t.h5.n, 2);
+  assert.equal(t.h5.beat, 1);
+}
+console.log('yolo back test tests passed');
