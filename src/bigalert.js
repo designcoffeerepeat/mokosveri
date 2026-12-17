@@ -14,7 +14,7 @@ import { fetchChain } from './sources/options.js';
 import { fetchWithTimeout } from './util.js';
 import { readState as nearState, universe, nyDate } from './unusual.js';
 import { findUnusual } from './unusual.js';
-import { FAR_RULES, pickFarExpirations, leanOf } from './farflow.js';
+import { FAR_RULES, pickFarExpirations } from './farflow.js';
 import { keyOf, inferSide } from './flow.js';
 
 export const ALERT_KEY = 'bigalert:v1';
@@ -101,28 +101,53 @@ export function addToHistory(h, a, keep = KEEP_CHECKS) {
   return { checks: list.sort((x, y) => y.at - x.at).slice(0, keep) };
 }
 
-const slim = (h, now) => ({
-  ticker: h.ticker,
-  type: h.type,
-  strike: h.strike,
-  exp: h.exp,
-  dte: h.exp ? Math.max(0, Math.round((h.exp * 1000 - now) / DAY)) : h.dte,
-  volume: h.volume,
-  oi: h.oi,
-  ratio: h.ratio,
-  price: h.price,
-  premium: h.premium,
-  otmPct: h.otmPct,
-  side: h.side ?? null,
-  lean: leanOf(h),
-  // Bought or sold: the near dated scan's read (bid and ask, implied
-  // volatility, trade prints when available), else where the last trade sat
-  // in the bid and ask. Always an estimate from free data.
-  read: readOf(h),
-});
-function readOf(h) {
+const slim = (h, now) => {
+  const read = bestSide(h);
+  return {
+    ticker: h.ticker,
+    type: h.type,
+    strike: h.strike,
+    exp: h.exp,
+    dte: h.exp ? Math.max(0, Math.round((h.exp * 1000 - now) / DAY)) : h.dte,
+    volume: h.volume,
+    oi: h.oi,
+    ratio: h.ratio,
+    price: h.price,
+    premium: h.premium,
+    otmPct: h.otmPct,
+    side: h.side ?? null,
+    bid: h.bid ?? null,
+    ask: h.ask ?? null,
+    last: h.last ?? null,
+    read,
+    // Which way the bet points follows the buy or sell call.
+    lean: (h.type === 'C') === (read.side === 'bought') ? 'up' : 'down',
+  };
+};
+
+const ok = (x) => typeof x === 'number' && isFinite(x);
+// Buy or sell, always a best call with a confidence. Free data cannot show
+// who started a trade, so this layers what it can see:
+//  1. the near dated scan's read (last trade at the bid or ask, implied
+//     volatility moving with the new volume, trade prints when available);
+//  2. otherwise, where the last trade sat against the midpoint of the bid
+//     and ask (above: buyer paying up; below: seller hitting the bid);
+//  3. otherwise, the base rate: a huge order that is mostly new positions
+//     (volume many times the open interest) out of the money is far more
+//     often bought than sold. In the money, it is called a sell (premium
+//     collected), also with low confidence.
+export function bestSide(h) {
   const r = h.read && h.read.side ? h.read : inferSide(h);
-  return r && r.side ? { side: r.side, confidence: r.confidence, why: (r.why || []).slice(0, 3) } : null;
+  if (r && r.side) return { side: r.side, confidence: r.confidence || 'low', why: (r.why || []).slice(0, 3) };
+  const { bid, ask, last } = h;
+  if (ok(bid) && ok(ask) && ok(last) && ask > bid) {
+    const pos = (last - bid) / (ask - bid);
+    if (pos > 0.55) return { side: 'bought', confidence: 'low', why: ['last trade above the middle of the bid and ask'] };
+    if (pos < 0.45) return { side: 'sold', confidence: 'low', why: ['last trade below the middle of the bid and ask'] };
+  }
+  const opening = !h.oi || h.ratio >= 3;
+  if (h.otmPct != null && h.otmPct <= 0) return { side: 'sold', confidence: 'low', why: [`in the money${opening ? ' and mostly new positions' : ''}: big in the money orders are often sold to collect premium`] };
+  return { side: 'bought', confidence: 'low', why: [`out of the money${opening ? ' and mostly new positions' : ''}: big orders like this are usually bought`] };
 }
 
 // One months-out batch. deps (tests): fetch, getCrumb, sleep, now, tickers.
