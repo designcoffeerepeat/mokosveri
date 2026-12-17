@@ -254,3 +254,4 @@ a { color: inherit; }
 .y-pill-s { display: inline-block; font: 800 12px var(--display); padding: 3px 10px; border-radius: 99px; border: 2px solid var(--ink); white-space: nowrap; }
 .y-pill-s.g { background: var(--green); }
 @media (max-width: 820px) { .y-stats { grid-template-columns: 1fr; } }
+.y-more[hidden] { display: none; }

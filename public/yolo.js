@@ -157,8 +157,9 @@ function drawGrid() {
         })
         .join('')
     : `<p class="y-empty">No stocks match${q ? ` "${esc(q)}"` : ''}.${q ? ` <button class="y-link" data-t="${esc(q)}">Check ${esc(q)} anyway</button>` : ''}</p>`;
-  $('#yMore').hidden = rows.length <= shown;
-  $('#yMore').textContent = `Load more (${rows.length - shown} left)`;
+  const left = rows.length - shown;
+  $('#yMore').hidden = left <= 0;
+  $('#yMore').textContent = left > 0 ? `Load more (${left} left)` : '';
 }
 
 async function loadStocks() {
