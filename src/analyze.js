@@ -1,6 +1,6 @@
 // Full single-ticker analysis: pulls every source in parallel, scores, and
 // returns a UI-ready object.
-import { settle, daysBetween, isIndex, INDEX_NAMES } from './util.js';
+import { settle, daysBetween, isIndex, INDEX_NAMES, earningsSession } from './util.js';
 import { chart, quoteSummary, raw } from './sources/yahoo.js';
 import { latestNews, scoreHeadlines } from './sources/news.js';
 import { plainSummary } from './analysis/summary.js';
@@ -210,6 +210,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     industry: ap.industry || null,
     marketCap: raw(pr.marketCap),
     earningsDate,
+    earningsSession: keyFacts ? keyFacts.earningsSession : null,
     asOf: new Date().toISOString(),
     score: comp.score,
     verdict: comp.verdict,
@@ -286,15 +287,17 @@ export function stockKeyFacts(q, meta, now = Date.now()) {
   const today = new Date(now).toISOString().slice(0, 10);
 
   // Yahoo lists one date, or two when the company has only given a window.
-  const dates = (Array.isArray(ern.earningsDate) ? ern.earningsDate : [])
+  const stamps = (Array.isArray(ern.earningsDate) ? ern.earningsDate : [])
     .map((d) => num(raw(d)))
     .filter((d) => d != null)
-    .map(iso)
-    .sort();
+    .sort((a, b) => a - b);
+  const dates = stamps.map(iso);
   const ahead = dates.filter((d) => d >= today);
   const earningsDate = ahead[0] || null;
   const earningsEnd = ahead.length > 1 && ahead[ahead.length - 1] !== earningsDate ? ahead[ahead.length - 1] : null;
   const earningsEstimate = earningsDate ? ern.isEarningsDateEstimate === true || earningsEnd != null : null;
+  // Before the open or after the close, when the company has set the time.
+  const earningsSessionCode = earningsDate ? earningsSession(stamps[dates.indexOf(earningsDate)], earningsEstimate) : null;
 
   const pePos = (v) => (num(v) != null && v > 0 ? +v.toFixed(2) : null);
   const peTrailing = pePos(raw(sd.trailingPE));
@@ -312,5 +315,5 @@ export function stockKeyFacts(q, meta, now = Date.now()) {
       lockupDate = new Date(lockMs).toISOString().slice(0, 10);
     }
   }
-  return { earningsDate, earningsEnd, earningsEstimate, peTrailing, peForward, eps, ipoDate, lockupDate };
+  return { earningsDate, earningsEnd, earningsEstimate, earningsSession: earningsSessionCode, peTrailing, peForward, eps, ipoDate, lockupDate };
 }

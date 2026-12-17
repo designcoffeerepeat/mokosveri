@@ -23,9 +23,15 @@ assert.equal(columnNeeds(['beta'], 'spy'), true);
 // Next earnings: earliest date from today on, past only means not announced.
 const now = Date.parse('2026-11-24T15:00:00Z');
 const sec = (iso) => Date.parse(iso) / 1000;
-assert.deepEqual(nextEarnings({ earningsTimestamp: sec('2026-10-30T20:00:00Z'), earningsTimestampStart: sec('2027-01-28T21:00:00Z'), earningsTimestampEnd: sec('2027-02-02T21:00:00Z'), isEarningsDateEstimate: true }, now), { at: Date.parse('2027-01-28T21:00:00Z'), estimate: true });
+assert.deepEqual(nextEarnings({ earningsTimestamp: sec('2026-10-30T20:00:00Z'), earningsTimestampStart: sec('2027-01-28T21:00:00Z'), earningsTimestampEnd: sec('2027-02-02T21:00:00Z'), isEarningsDateEstimate: true }, now), { at: Date.parse('2027-01-28T21:00:00Z'), estimate: true, session: null });
 assert.equal(nextEarnings({ earningsTimestamp: sec('2026-10-30T20:00:00Z') }, now), null);
 assert.equal(nextEarnings({ earningsTimestamp: sec('2026-11-24T12:00:00Z') }, now).at, Date.parse('2026-11-24T12:00:00Z'));
+// Before or after the bell from the confirmed time (New York): 7 AM, 4:05 PM, 11 AM, and no time.
+assert.equal(nextEarnings({ earningsTimestamp: sec('2026-11-24T12:00:00Z') }, now).session, 'bmo');
+assert.equal(nextEarnings({ earningsTimestamp: sec('2026-12-02T21:05:00Z') }, now).session, 'amc');
+assert.equal(nextEarnings({ earningsTimestamp: sec('2026-12-02T16:00:00Z') }, now).session, 'dmh');
+assert.equal(nextEarnings({ earningsTimestamp: sec('2026-12-02T05:00:00Z') }, now).session, null);
+assert.equal(nextEarnings({ earningsTimestamp: sec('2026-12-03T00:00:00Z') }, now).session, null);
 
 // Dividend yield in percent from each Yahoo shape.
 assert.equal(dividendYieldPct({ regularMarketPrice: 200, dividendRate: 4 }), 2);

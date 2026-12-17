@@ -291,6 +291,8 @@ function divHero(d) {
 // Earnings, lockup, dividend and P/E tiles for a stock's key numbers.
 const longDate = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
 const daysTo = (d) => Math.round((new Date(d + 'T12:00:00Z') - Date.now()) / 864e5);
+// Before the open / after the close, as the server reports it (null when unknown).
+const SESSION = { bmo: 'before the open', amc: 'after the close', dmh: 'during market hours' };
 const inDays = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : `${-n} day${n === -1 ? '' : 's'} ago`);
 function stockExtras(a) {
   const k = a.keyFacts || {};
@@ -299,7 +301,7 @@ function stockExtras(a) {
   if (k.earningsDate) {
     const n = daysTo(k.earningsDate);
     const when = k.earningsEnd ? `${shortDate(k.earningsDate)} to ${shortDate(k.earningsEnd)}` : longDate(k.earningsDate);
-    out.push(stat('Next earnings', esc(when), `${inDays(n)}${k.earningsEstimate ? ' · estimated' : ' · confirmed'}`));
+    out.push(stat('Next earnings', esc(when), `${inDays(n)}${SESSION[k.earningsSession] ? ` · ${SESSION[k.earningsSession]}` : ''}${k.earningsEstimate ? ' · estimated' : ' · confirmed'}`));
   } else out.push(stat('Next earnings', 'n/a', 'no date announced yet'));
   if (k.lockupDate) {
     const n = daysTo(k.lockupDate);
@@ -556,7 +558,7 @@ function fillAnalysis(a) {
         <div class="bar"><i style="width:${isFinite(a.move.value) && a.move.value != null ? a.move.value : 0}%"></i></div>
         <div class="small">${a.move.typicalMonthMovePct ? `A typical month for this ticker moves about <b>±${a.move.typicalMonthMovePct}%</b> at current volatility.` : ''}</div>
         ${a.move.why.length ? `<ul class="why">${a.move.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-        ${a.earningsDate ? `<div class="small" style="margin-top:8px">Next earnings: <b>${esc(shortDate(a.earningsDate))}</b></div>` : ''}
+        ${a.earningsDate ? `<div class="small" style="margin-top:8px">Next earnings: <b>${esc(shortDate(a.earningsDate))}</b>${SESSION[a.earningsSession] ? `, ${SESSION[a.earningsSession]}` : ''}</div>` : ''}
       </div>
     </div>
 

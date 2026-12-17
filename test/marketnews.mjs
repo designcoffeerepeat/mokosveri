@@ -88,7 +88,7 @@ const week = weekCatalysts(
 );
 assert.equal(week.length, 5);
 assert.equal(week[1].events[0].title, 'ISM manufacturing');
-assert.deepEqual(week[2].earnings, ['CRM']);
+assert.deepEqual(week[2].earnings, [{ t: 'CRM', session: null }]);
 assert.equal(week[3].events.length, 0, 'low impact claims left out');
 const ch = catalystsHtml(week, NOW);
 assert.ok(ch.includes('Today') && ch.includes('8:30 am') && ch.includes('#/t/CRM') && ch.includes('No major events'));

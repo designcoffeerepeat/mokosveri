@@ -71,7 +71,7 @@ export function weekCatalysts(events, now = Date.now()) {
     const list = (events || []).filter((e) => e.date === date && (e.type === 'earnings' ? e.impact >= 3 : e.impact >= 2));
     const earn = list.filter((e) => e.type === 'earnings');
     const other = list.filter((e) => e.type !== 'earnings').sort((a, b) => b.impact - a.impact || (a.time || '99').localeCompare(b.time || '99'));
-    return { date, events: other, earnings: earn.map((e) => (e.tickers || [])[0]).filter(Boolean) };
+    return { date, events: other, earnings: earn.filter((e) => (e.tickers || [])[0]).map((e) => ({ t: e.tickers[0], session: e.session || null })) };
   });
 }
 
@@ -89,7 +89,7 @@ export function catalystsHtml(week, now = Date.now()) {
   const cells = week
     .map((d) => {
       const evs = d.events.slice(0, 4).map((e) => `<li class="imp${e.impact}"><span class="mono">${esc(fmtTime(e.time) || '')}</span>${esc(e.title)}${e.result && e.result.label ? ` <em class="muted">${esc(e.result.label)}</em>` : ''}</li>`).join('');
-      const earn = d.earnings.length ? `<li class="imp3 mn-earn"><span class="mono">Earnings</span>${d.earnings.map((t) => `<a class="mn-tk" href="#/t/${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</li>` : '';
+      const earn = d.earnings.length ? `<li class="imp3 mn-earn"><span class="mono">Earnings</span>${d.earnings.map(({ t, session }) => `<a class="mn-tk" href="#/t/${encodeURIComponent(t)}"${session ? ` title="${esc(session)}"` : ''}>${esc(t)}${session === 'Before the open' ? ' <small class="muted">pre</small>' : session === 'After the close' ? ' <small class="muted">post</small>' : ''}</a>`).join('')}</li>` : '';
       const body = evs || earn ? `<ul>${evs}${earn}</ul>` : '<p class="muted small">No major events scheduled</p>';
       return `<div class="mn-day${d.date === today ? ' today' : ''}"><div class="mn-day-h">${d.date === today ? 'Today' : esc(dayName(d.date))}</div>${body}</div>`;
     })

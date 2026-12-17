@@ -115,7 +115,7 @@
 .rg > details > summary::-webkit-details-marker { display: none; }
 .rg > details > summary::after { content: '+'; font: 500 18px var(--mono); color: var(--muted); }
 .rg > details[open] > summary::after { content: '\2212'; }
-.rg-title { display: inline; font-size: 15px; font-weight: 600; margin: 0 6px 0 0; }
+.rg-title { display: inline; font-size: 22px; font-weight: 600; margin: 0 6px 0 0; }
 .rg-sans { font-family: var(--sans); }
 .rg-tbl tr.rg-price td { background: var(--surface-2); font-size: 12px; font-weight: 600; padding: 5px 12px; }
 .rg-sum .muted { font-size: 13px; }
@@ -302,3 +302,14 @@
 .ts-tbl { margin-top: 8px; font-size: 13px; }
 .ts-tbl td, .ts-tbl th { white-space: nowrap; }
 .ts-note { font-size: 12px; margin: 6px 0 0; }
+
+/* Profit and loss group: the trade builder, stats, chart and table in one panel. */
+.ox-pl { background: var(--surface-2); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); padding: 14px 14px 0; margin-bottom: 20px; }
+.ox-pl-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 2px 4px 12px; }
+.ox-pl-h h3 { margin: 0; font-size: 22px; font-weight: 600; }
+.ox-pl-h .muted { font-size: 13px; }
+.ox-pl .ox-card, .ox-pl .ox-stats { margin-bottom: 14px; }
+.card-h h4 { margin: 0; font-size: 15px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+@media (max-width: 600px) { .ox-pl { padding: 10px 8px 0; margin-left: -6px; margin-right: -6px; } }
+/* Section headings on Options Research (boards, P/L group, covered call) at one larger size. */
+.ox-card > .card-h > h3 { font-size: 22px; }
