@@ -34,11 +34,15 @@
       <div class="y-chips" id="yChips">
         <span>Or tap one:</span>
         <button data-t="NVDA">NVDA</button>
-        <button data-t="AAPL">AAPL</button>
         <button data-t="TSLA">TSLA</button>
+        <button data-t="AAPL">AAPL</button>
         <button data-t="PLTR">PLTR</button>
         <button data-t="SPY">SPY</button>
         <button class="y-chip-mkt" data-mkt="1">Just the market mood</button>
+      </div>
+      <div class="y-chip-foot">
+        <button class="y-all-btn" id="yAllBtn" type="button">See all stocks</button>
+        <span class="y-legend"><i class="green"></i>YOLO <i class="yellow"></i>Maybe <i class="red"></i>Nope <i class="none"></i>Not checked yet</span>
       </div>
     </section>
 
@@ -50,11 +54,27 @@
       <h2>How the light works</h2>
       <ol>
         <li><b>01</b><span>We check how the price has been moving, what company insiders did with their own money, what options traders are betting, what analysts think and what people are saying online.</span></li>
-        <li><b>02</b><span>All of that adds up to a score from 0 to 100. The mood of the overall market nudges it a little up or down.</span></li>
+        <li><b>02</b><span>All of that adds up to a score from 0 to 100. We also read the chart ourselves: a fresh breakout to a new high on heavy trading adds a little, a breakdown to a new low takes a little away. The mood of the overall market nudges it too.</span></li>
         <li><b>03</b><span>65 or more is green. Under 40 is red. Everything in between is yellow.</span></li>
       </ol>
     </section>
   </main>
+
+  <dialog class="y-modal" id="yModal" aria-labelledby="yModalTitle">
+    <div class="y-modal-head">
+      <h2 id="yModalTitle">All stocks</h2>
+      <button class="y-x" id="yModalClose" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="y-modal-tools">
+      <input id="yFilter" type="search" placeholder="Find a ticker or name" spellcheck="false" aria-label="Find a stock" />
+      <div class="y-seg" id="ySeg" role="group" aria-label="Filter by light">
+        <button data-c="all" class="on">All</button><button data-c="green" class="green">YOLO</button><button data-c="yellow" class="yellow">Maybe</button><button data-c="red" class="red">Nope</button>
+      </div>
+    </div>
+    <p class="y-modal-note" id="yModalNote">Most popular first. Colors come from each stock's last full check (refreshed about twice a day) plus today's market mood. Tap one for a fresh read.</p>
+    <div class="y-grid" id="yGrid"></div>
+    <button class="y-more" id="yMore" type="button" hidden>Load more</button>
+  </dialog>
 
   <footer class="y-foot">
     <p><b>Not financial advice.</b> This is a fun, simplified read of public data. It is not a recommendation to buy or sell anything. Data can be late, missing or wrong, and stocks can drop no matter what color the light is. Only invest money you can afford to lose, and talk to a licensed pro if you are unsure.</p>
