@@ -5,9 +5,9 @@
 //
 // Data: Nasdaq's daily earnings calendar (one fetch per trading day, shared
 // cache slot with the events page) and Yahoo quoteSummary for the day view.
-import { getJSON, settle, pool, cleanTicker } from './util.js';
+import { settle, pool, cleanTicker } from './util.js';
 import { quoteSummaryModules, raw } from './sources/yahoo.js';
-import { NQ, budgeted, cacheGet, dayTtl, parseEarnRows, addDays, dow, todayET, HOLIDAYS, HALF_DAYS, MEGACAPS } from './events.js';
+import { earnDayRows, earnSource, budgeted, cacheGet, dayTtl, parseEarnRows, addDays, dow, todayET, HOLIDAYS, HALF_DAYS, MEGACAPS } from './events.js';
 
 // Nasdaq fetches allowed per month request. A month has at most 23 trading
 // days, so one cold visit loads the whole month (Workers Free allows 50).
@@ -56,8 +56,9 @@ const slim = (r, watch) => ({
   watch: watch.has(r.ticker) || undefined,
 });
 
+// Nasdaq first, Yahoo when Nasdaq does not answer (see earnDayRows).
 const nasdaqDay = (env, budget, day, today) =>
-  budgeted(env, budget, `ev:earn:${day}`, dayTtl(day, today), 1, async () => parseEarnRows(await getJSON(`https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { headers: NQ }, 8000)));
+  budgeted(env, budget, `ev:earn:${day}`, dayTtl(day, today), 1, () => earnDayRows(env, day, budget));
 
 const closedNote = (day) => (HOLIDAYS[day] ? `Market closed: ${HOLIDAYS[day]}` : null);
 
@@ -71,6 +72,7 @@ export async function earningsMonth(env, opts = {}) {
   const budget = { left: opts.budget ?? MONTH_BUDGET, skipped: 0 };
   const days = {};
   const failed = [];
+  let fromYahoo = 0;
   // Nearest days first, so a short budget fills the part of the month people look at.
   const order = weekdaysOf(month).sort((a, b) => Math.abs(Date.parse(a) - Date.parse(today)) - Math.abs(Date.parse(b) - Date.parse(today)));
   await pool(order, 4, async (day) => {
@@ -84,6 +86,7 @@ export async function earningsMonth(env, opts = {}) {
       return;
     }
     if (r.value === undefined) return; // over budget: loads on the next visit
+    if (earnSource(r.value)[0].startsWith('Yahoo')) fromYahoo++;
     const rows = rankRows(r.value || [], watch);
     days[day] = {
       count: rows.length,
@@ -107,7 +110,9 @@ export async function earningsMonth(env, opts = {}) {
     stale,
     partial: pending.length > 0 || failed.length > 0,
     asOf: new Date().toISOString(),
-    source: { name: 'Nasdaq earnings calendar', url: 'https://www.nasdaq.com/market-activity/earnings' },
+    source: fromYahoo
+      ? { name: 'Nasdaq and Yahoo earnings calendars (Yahoo when Nasdaq does not answer)', url: 'https://finance.yahoo.com/calendar/earnings' }
+      : { name: 'Nasdaq earnings calendar', url: 'https://www.nasdaq.com/market-activity/earnings' },
   };
 }
 
@@ -141,7 +146,7 @@ export async function earningsDay(env, opts = {}) {
   const watch = new Set(opts.watch || []);
   if (HOLIDAYS[date]) return { date, today, closed: closedNote(date), rows: [], consensus: {} };
   const r = await settle(nasdaqDay(env, { left: 2, skipped: 0 }, date, today));
-  if (!r.ok) throw new Error(`Nasdaq earnings calendar: ${r.error}`);
+  if (!r.ok) throw new Error(`Earnings calendar: ${r.error}`);
   const rows = rankRows(r.value || [], watch).map((x) => ({
     ...slim(x, watch),
     q: x.quarter || null,
@@ -175,7 +180,7 @@ export async function earningsDay(env, opts = {}) {
     rows,
     consensus,
     asOf: new Date().toISOString(),
-    source: { name: 'Nasdaq earnings calendar', url: `https://www.nasdaq.com/market-activity/earnings` },
+    source: { name: earnSource(r.value)[0], url: earnSource(r.value)[1] },
   };
 }
 
