@@ -161,7 +161,7 @@ export function buildPlainFacts(a) {
   // Earnings date
   if (a.earningsDate) {
     const days = Math.round((new Date(a.earningsDate) - Date.now()) / 864e5);
-    if (days >= 0 && days <= 21) watch.unshift(`Earnings in ${plural(days, 'day')}. Expect a gap risk event.`);
+    if (days >= 0 && days <= 21) watch.unshift(`Earnings ${days === 0 ? 'today' : `in ${plural(days, 'day')}`}${a.earningsSession === 'bmo' ? ', before the open' : a.earningsSession === 'amc' ? ', after the close' : a.earningsSession === 'dmh' ? ', during market hours' : ''}. Expect a gap risk event.`);
   }
 
   // Volatility indices read inverted versus stocks.

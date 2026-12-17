@@ -163,7 +163,9 @@ function cellParts(k, r) {
       if (r.earnings == null) return [''];
       const n = daysUntil(r.earnings);
       const when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-      return [`${r.earningsEst ? '~' : ''}${monthDay(r.earnings)}`, n <= 7 ? 'wl-soon' : '', `${r.earningsEst ? 'Expected' : 'Confirmed'} ${fmtDay(r.earnings, true)}, ${when}${r.earningsEst ? '. Not confirmed by the company yet.' : ''}`];
+      // Short tag in the cell (pre = before the open, post = after the close), full words in the tooltip.
+      const ses = { bmo: ['pre', 'before the open'], amc: ['post', 'after the close'], dmh: ['day', 'during market hours'] }[r.earningsWhen];
+      return [`${r.earningsEst ? '~' : ''}${monthDay(r.earnings)}${ses ? ` <span class="muted small">${ses[0]}</span>` : ''}`, n <= 7 ? 'wl-soon' : '', `${r.earningsEst ? 'Expected' : 'Confirmed'} ${fmtDay(r.earnings, true)}, ${when}${ses ? `, ${ses[1]}` : ''}${r.earningsEst ? '. Not confirmed by the company yet.' : ''}`];
     }
     case 'exDiv': {
       if (r.exDiv == null) return [''];

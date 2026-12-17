@@ -14,6 +14,7 @@ let k = stockKeyFacts({
 assert.equal(k.earningsDate, '2027-01-28');
 assert.equal(k.earningsEnd, null);
 assert.equal(k.earningsEstimate, false);
+assert.equal(k.earningsSession, 'bmo'); // noon UTC is 7 AM New York
 assert.equal(k.peTrailing, 31.46);
 assert.equal(k.peForward, 27.1);
 assert.equal(k.lockupDate, null, 'old listings have no lockup');
@@ -50,3 +51,12 @@ assert.equal(k.earningsDate, null);
 assert.equal(k.peTrailing, null);
 
 console.log('keyfacts: ok');
+
+// Confirmed with a time: 4:00 PM New York is after the close, 7:30 AM before the open.
+{
+  const now2 = Date.parse('2026-11-24T15:00:00Z');
+  const at = (iso) => ({ calendarEvents: { earnings: { earningsDate: [{ raw: Date.parse(iso) / 1000 }], isEarningsDateEstimate: false } } });
+  assert.equal(stockKeyFacts(at('2027-01-28T21:00:00Z'), {}, now2).earningsSession, 'amc');
+  assert.equal(stockKeyFacts(at('2027-01-28T12:30:00Z'), {}, now2).earningsSession, 'bmo');
+  console.log('earnings session ok');
+}

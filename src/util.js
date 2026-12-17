@@ -180,3 +180,20 @@ export function withBudget(promise, ms, fallback = null, waitUntil = null) {
   });
   return Promise.race([promise.finally(() => clearTimeout(timer)), late]);
 }
+
+// When a company reports relative to the regular session, read from a Yahoo
+// earnings timestamp (seconds): 'bmo' before the open, 'amc' after the close,
+// 'dmh' during market hours, or null when Yahoo gave no time (midnight New
+// York or midnight UTC, both used for a bare date) or the date is still an estimate, since an estimated time is a guess.
+export const SESSION_LABEL = { bmo: 'Before the open', amc: 'After the close', dmh: 'During market hours' };
+export function earningsSession(sec, estimate = false) {
+  if (estimate || typeof sec !== 'number' || !isFinite(sec) || sec <= 0 || sec % 86400 === 0) return null;
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(sec * 1000));
+  const h = +p.find((x) => x.type === 'hour').value;
+  const m = +p.find((x) => x.type === 'minute').value;
+  const mins = h * 60 + m;
+  if (mins === 0) return null;
+  if (mins < 9 * 60 + 30) return 'bmo';
+  if (mins >= 16 * 60) return 'amc';
+  return 'dmh';
+}

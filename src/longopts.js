@@ -5,7 +5,7 @@
 // structure and skew, put/call volume and open interest, the next earnings
 // date and real insider buying (Form 4 code P only), then says lean calls,
 // lean puts or no trade, in plain words, with a sample contract near 0.65 delta.
-import { cached, settle, daysAgo } from './util.js';
+import { cached, settle, daysAgo, SESSION_LABEL } from './util.js';
 import { optionChain } from './sources/options.js';
 import { chart } from './sources/yahoo.js';
 import { quoteStats } from './sources/quotestats.js';
@@ -365,7 +365,7 @@ function earningsCheck(earn, mainDays, now) {
     label: 'Earnings date',
     score: 0,
     tone: soon ? 'caution' : 'neutral',
-    value: `${date}${earn.estimate ? ' (estimated)' : ''}, in ${days} day${days === 1 ? '' : 's'}`,
+    value: `${date}${earn.session ? ` ${SESSION_LABEL[earn.session].toLowerCase()}` : ''}${earn.estimate ? ' (estimated)' : ''}, in ${days} day${days === 1 ? '' : 's'}`,
     plain: soon
       ? 'Earnings are very close. Option prices are pumped up before reports and usually drop right after, even if the stock moves your way. Waiting until after the report is the safer move.'
       : days <= mainDays
@@ -578,7 +578,7 @@ async function gather(env, ticker) {
   const chains = chainsR.filter(Boolean);
   const stats = statsR.ok ? statsR.value.get(ticker) || {} : {};
   const fund = stats.etf === true || barsR.value.meta.instrumentType === 'ETF' || ticker.startsWith('^');
-  const earn = !fund && stats.earnings ? { at: stats.earnings, estimate: !!stats.earningsEst } : null;
+  const earn = !fund && stats.earnings ? { at: stats.earnings, estimate: !!stats.earningsEst, session: stats.earningsWhen || null } : null;
   const out = analyzeLong({
     fund,
     ticker,

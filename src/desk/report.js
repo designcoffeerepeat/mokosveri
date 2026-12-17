@@ -312,6 +312,7 @@ export function fundamentalsFrom(analysis, self, peerVals, earn, price) {
       : null,
     earnings: {
       next: nextDate || null,
+      session: (nextDate && analysis.earningsSession) || null,
       daysTo: nextDate ? Math.max(0, Math.round((new Date(nextDate + 'T12:00:00Z') - Date.now()) / DAY)) : null,
       history: hist.map((h) => ({ ...h, surprisePct: r2(h.surprisePct, 1), beat: ok(h.actual) && ok(h.estimate) ? h.actual >= h.estimate : null })),
       beats,

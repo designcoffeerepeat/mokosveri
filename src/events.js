@@ -10,7 +10,7 @@
 // 3. Live feeds, each optional: Nasdaq economic calendar (actual vs expected,
 //    Fed speakers), Nasdaq earnings and IPO calendars, Nasdaq splits,
 //    Yahoo earnings dates, US Treasury upcoming auctions.
-import { BROWSER_UA, getJSON, settle, pool, cleanTicker } from './util.js';
+import { BROWSER_UA, getJSON, settle, pool, cleanTicker, earningsSession, SESSION_LABEL } from './util.js';
 import { quoteSummaryModules, raw } from './sources/yahoo.js';
 
 export const PAST_DAYS = 30;
@@ -498,6 +498,7 @@ function yahooEarnings(t, q) {
     expected: raw(ce.earningsAverage) != null ? String(Number(raw(ce.earningsAverage)).toFixed(2)) : null,
     revenue: raw(ce.revenueAverage),
     estimated: !!raw(ce.isEarningsDateEstimate),
+    when: SESSION_LABEL[earningsSession(ts, !!raw(ce.isEarningsDateEstimate))] || null,
   };
 }
 

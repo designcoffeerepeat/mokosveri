@@ -1,6 +1,6 @@
 // Valuation, earnings and trading figures for watchlist columns: one batched
 // Yahoo quote call for every ticker not in the 30 minute D1 cache.
-import { fetchWithTimeout, BROWSER_UA, settle, yahooSymbol } from '../util.js';
+import { fetchWithTimeout, BROWSER_UA, settle, yahooSymbol, earningsSession } from '../util.js';
 import { getCrumb } from './yahoo.js';
 
 const TTL = 30 * 60e3;
@@ -23,7 +23,9 @@ export function nextEarnings(q, now = Date.now()) {
   const from = now - 18 * 3600e3; // keep today's report visible all day
   const ts = [q.earningsTimestamp, q.earningsTimestampStart, q.earningsTimestampEnd].map(num).filter((t) => t && t * 1000 >= from);
   if (!ts.length) return null;
-  return { at: Math.min(...ts) * 1000, estimate: !!q.isEarningsDateEstimate };
+  const at = Math.min(...ts);
+  const estimate = !!q.isEarningsDateEstimate;
+  return { at: at * 1000, estimate, session: earningsSession(at, estimate) };
 }
 
 // Dividend yield in percent. Yahoo's dividendYield is already a percent,
@@ -58,6 +60,7 @@ export function statsFrom(q, now = Date.now()) {
     ratingLabel: rating ? rating.label : null,
     earnings: earn ? earn.at : null,
     earningsEst: earn ? earn.estimate : false,
+    earningsWhen: earn ? earn.session : null,
     eps: num(q.epsTrailingTwelveMonths),
     fwdEps: num(q.epsForward),
     divYield: dividendYieldPct(q),

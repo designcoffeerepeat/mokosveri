@@ -362,7 +362,7 @@ function fundHtml(r) {
   </div>
   <div class="dk-box">
     <h3>Earnings catalyst</h3>
-    <div class="dk-kv"><div><span>Next earnings</span><b class="mono">${e.next ? shortDate(e.next) : 'n/a'}</b><small>${ok(e.daysTo) ? `${e.daysTo} day${e.daysTo === 1 ? '' : 's'} away` : ''}</small></div><div><span>Beat rate</span><b class="mono">${e.quarters ? `${e.beats}/${e.quarters}` : 'n/a'}</b><small>last ${e.quarters} quarters</small></div></div>
+    <div class="dk-kv"><div><span>Next earnings</span><b class="mono">${e.next ? shortDate(e.next) : 'n/a'}</b><small>${ok(e.daysTo) ? `${e.daysTo === 0 ? 'today' : `${e.daysTo} day${e.daysTo === 1 ? '' : 's'} away`}` : ''}${e.session === 'bmo' ? ', before the open' : e.session === 'amc' ? ', after the close' : e.session === 'dmh' ? ', during market hours' : ''}</small></div><div><span>Beat rate</span><b class="mono">${e.quarters ? `${e.beats}/${e.quarters}` : 'n/a'}</b><small>last ${e.quarters} quarters</small></div></div>
     ${hist ? `<div class="dk-eps-row">${hist}</div>` : ''}
     ${rev ? `<h4>Estimate revisions</h4><div class="dk-tbl"><table><thead><tr><th>Period</th><th class="num">EPS est</th><th class="num">30d</th><th class="num">90d</th><th class="num">Up/Down</th></tr></thead><tbody>${rev}</tbody></table></div>` : ''}
   </div>`;
