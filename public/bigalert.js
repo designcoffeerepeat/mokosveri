@@ -14,22 +14,33 @@ const kind = (a) => (a.type === 'C' ? 'call' : 'put');
 const link = (a) => `#/options?t=${encodeURIComponent(a.ticker)}&exp=${a.exp}&k=${a.strike}&type=${a.type}`;
 const leanWord = (l) => (l === 'up' ? 'betting on a rise' : 'betting on a drop');
 
+// "likely bought (low confidence)" or "buy or sell unclear".
+export function sideText(a) {
+  const r = a.read;
+  if (!r || !r.side) return 'buy or sell unclear';
+  return `${r.confidence === 'high' ? '' : 'likely '}${r.side === 'bought' ? 'a buy' : 'a sell'} (${r.confidence} confidence)`;
+}
 export function itemText(a) {
-  return `${a.ticker} ${strike(a.strike)} ${kind(a)}s expiring ${expLabel(a.exp)}: ${int(a.volume)} contracts, about ${money(a.premium)} in premium, ${a.oi ? `${a.ratio}x the open interest` : 'with no open interest before today'}`;
+  return `${a.ticker} ${strike(a.strike)} ${kind(a)}s expiring ${expLabel(a.exp)}: ${int(a.volume)} contracts, about ${money(a.premium)} in premium, ${a.oi ? `${a.ratio}x the open interest` : 'with no open interest before today'}, ${sideText(a)}`;
 }
 export function clusterText(c) {
   const what = c.calls && c.puts ? `${c.count} calls and puts` : `${c.count} ${c.calls ? 'call' : 'put'} contracts`;
-  return `${c.ticker}: about ${money(c.premium)} across ${what}, ${leanWord(c.lean)}`;
+  const how = c.lean === 'up' ? 'calls bought or puts sold' : 'puts bought or calls sold';
+  return `${c.ticker}: about ${money(c.premium)} across ${what}, ${leanWord(c.lean)} (likely ${how})`;
+}
+const PAGE = '#/options-alerts';
+function dayText(day) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  return day === today ? 'today' : new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 function whenText(a) {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-  const day = a.day === today ? 'today' : new Date(`${a.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return `Found at the ${a.label || ''} check ${day} (New York time)`;
+  return `Found at the ${a.label || ''} check ${dayText(a.day)} (New York time)`;
 }
+const rulesText = (r = {}) => `one contract with ${money(r.minPremium ?? 5e6)}+ in premium and volume ${r.minRatio ?? 5}x+ its open interest, or ${money(r.clusterPremium ?? 1e7)}+ of unusual bets on one stock leaning the same way`;
 
-export function alertHtml(d) {
-  const a = d && d.alert;
-  if (!a || (!(a.items || []).length && !(a.clusters || []).length)) return '';
+// The headline order, then the rest as list entries (clusters made mostly of
+// the headline order are not repeated).
+function parts(a) {
   const items = a.items || [];
   const clusters = (a.clusters || []).filter((c) => !items.some((i) => i.ticker === c.ticker && i.lean === c.lean && i.premium >= c.premium * 0.8));
   const head = items[0] ? itemText(items[0]) : clusterText(clusters[0]);
@@ -38,19 +49,64 @@ export function alertHtml(d) {
     ...items.slice(1).map((i) => `<li><a href="${link(i)}">${esc(itemText(i))}</a></li>`),
     ...(items[0] ? clusters : clusters.slice(1)).map((c) => `<li><a href="#/t/${encodeURIComponent(c.ticker)}">${esc(clusterText(c))}</a></li>`),
   ].join('');
-  const r = a.rules || {};
+  return { head, headLink, more };
+}
+const hasAny = (a) => a && ((a.items || []).length || (a.clusters || []).length);
+
+// Home page: the alert when there is one, otherwise a small note linking to
+// the past alerts.
+export function alertHtml(d) {
+  const a = d && d.alert;
+  if (!hasAny(a)) {
+    if (!d) return '';
+    const l = d.last;
+    const when = l ? ` at the latest check (${esc(l.label)} ${esc(dayText(l.day))})` : '';
+    return `<div class="big-alert-quiet"><span>No big options alert${when}.</span> <a href="${PAGE}">See past alerts</a></div>`;
+  }
+  const { head, headLink, more } = parts(a);
   return `<div class="uoa uoa-huge big-alert" role="alert">
     <div class="uoa-top">
       <span class="uoa-ico" aria-hidden="true">!</span>
       <div class="uoa-main">
         <div class="uoa-label">Big options alert</div>
         <a class="uoa-head" href="${headLink}">${esc(head)}</a>
-        <div class="uoa-meta">${esc(whenText(a))}. Data delayed about 15 minutes.</div>
+        <div class="uoa-meta">${esc(whenText(a))}. Data delayed about 15 minutes. <a href="${PAGE}">Past alerts</a></div>
       </div>
     </div>
     ${more ? `<ul class="big-alert-list">${more}</ul>` : ''}
-    <p class="uoa-note">Checked twice a trading day, at 10:30 AM and 3:00 PM New York time. Flagged only for extreme activity: one contract with ${money(r.minPremium ?? 5e6)}+ in premium and volume ${r.minRatio ?? 5}x+ its open interest, or ${money(r.clusterPremium ?? 1e7)}+ of unusual bets on one stock leaning the same way. Whether each order was bought or sold is a guess from free data. Not financial advice.</p>
+    <p class="uoa-note">Checked twice a trading day, at 10:30 AM and 3:00 PM New York time. Flagged only for extreme activity: ${esc(rulesText(a.rules))}. Buy or sell is estimated from where trades printed against the bid and ask (and, for near dated orders, moves in implied volatility), so it is labelled with a confidence. Free data cannot show it for sure. Not financial advice.</p>
   </div>`;
+}
+
+// The past alerts page (#/options-alerts).
+export function historyHtml(d) {
+  const list = (d && d.alerts) || [];
+  const since = d && d.since ? new Date(d.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
+  const cards = list
+    .filter(hasAny)
+    .map((a) => {
+      const { head, headLink, more } = parts(a);
+      return `<div class="uoa uoa-huge big-alert past">
+        <div class="uoa-label">${esc(new Date(`${a.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }))}, ${esc(a.label)} check</div>
+        <a class="uoa-head" href="${headLink}">${esc(head)}</a>
+        ${more ? `<ul class="big-alert-list">${more}</ul>` : ''}
+      </div>`;
+    })
+    .join('');
+  const count = d && d.checks ? `${int(d.checks)} check${d.checks === 1 ? '' : 's'} on record${since ? ` since ${since}` : ''}, ${int(list.length)} with an alert.` : 'No checks on record yet.';
+  return `<section class="hero"><h1>Past big options alerts</h1>
+    <p>Every trading day at 10:30 AM and 3:00 PM New York time the site looks for extreme options orders: ${esc(rulesText(d && d.rules))}. Checks that found one are listed here, newest first. ${esc(count)}</p></section>
+    ${cards ? `<div class="big-alert-past">${cards}</div>` : '<div class="card"><p class="muted">No big options alerts so far. Quiet checks are not listed.</p></div>'}
+    <p class="uoa-note">Data from free Yahoo option chains, delayed about 15 minutes. Buy or sell is an estimate from where trades printed against the bid and ask, labelled with a confidence. Not financial advice. For every unusual order during the day, see <a href="#/options">Options Research</a>.</p>`;
+}
+
+export async function renderPastAlerts(app, api) {
+  app.innerHTML = '<div class="loading"><div class="spinner"></div>Loading past alerts…</div>';
+  try {
+    app.innerHTML = historyHtml(await api('/api/bigalert/history'));
+  } catch (e) {
+    app.innerHTML = `<div class="card"><p>Could not load past alerts: ${esc(e && e.message ? e.message : e)}</p></div>`;
+  }
 }
 
 let slotEl = null;

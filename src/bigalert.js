@@ -15,10 +15,13 @@ import { fetchWithTimeout } from './util.js';
 import { readState as nearState, universe, nyDate } from './unusual.js';
 import { findUnusual } from './unusual.js';
 import { FAR_RULES, pickFarExpirations, leanOf } from './farflow.js';
-import { keyOf } from './flow.js';
+import { keyOf, inferSide } from './flow.js';
 
 export const ALERT_KEY = 'bigalert:v1';
 export const FAR_KEY = 'bigalert:far:v1';
+// Every check (found or quiet), newest first, for the past alerts page.
+export const HISTORY_KEY = 'bigalert:history:v1';
+const KEEP_CHECKS = 120; // about 60 trading days
 const DAY = 864e5;
 const FETCH_BUDGET = 26; // chain fetches per run (Workers Free allows 50 subrequests)
 const FAR_EXPS = 3;
@@ -84,11 +87,19 @@ async function readKey(env, k) {
 async function writeKey(env, k, val) {
   const v = JSON.stringify(val);
   try {
-    if (env.DB) await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(k, v, Date.now() + 7 * DAY).run();
+    if (env.DB) await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(k, v, Date.now() + (k === HISTORY_KEY ? 365 : 7) * DAY).run();
     else if (env.CACHE) await env.CACHE.put(k, v);
   } catch {}
 }
 export const readAlert = (env) => readKey(env, ALERT_KEY);
+export const readHistory = (env) => readKey(env, HISTORY_KEY);
+
+// Add a check to the history, replacing an earlier save of the same slot.
+export function addToHistory(h, a, keep = KEEP_CHECKS) {
+  const list = ((h && h.checks) || []).filter((c) => c.slot !== a.slot);
+  list.unshift({ slot: a.slot, day: a.day, label: a.label, at: a.at, found: a.found, items: a.items, clusters: a.clusters, checked: a.checked });
+  return { checks: list.sort((x, y) => y.at - x.at).slice(0, keep) };
+}
 
 const slim = (h, now) => ({
   ticker: h.ticker,
@@ -104,7 +115,15 @@ const slim = (h, now) => ({
   otmPct: h.otmPct,
   side: h.side ?? null,
   lean: leanOf(h),
+  // Bought or sold: the near dated scan's read (bid and ask, implied
+  // volatility, trade prints when available), else where the last trade sat
+  // in the bid and ask. Always an estimate from free data.
+  read: readOf(h),
 });
+function readOf(h) {
+  const r = h.read && h.read.side ? h.read : inferSide(h);
+  return r && r.side ? { side: r.side, confidence: r.confidence, why: (r.why || []).slice(0, 3) } : null;
+}
 
 // One months-out batch. deps (tests): fetch, getCrumb, sleep, now, tickers.
 export async function scanFar(env, slot, deps = {}) {
@@ -205,6 +224,7 @@ export async function composeAlert(env, slot, label, deps = {}) {
   const a = { ...buildAlert(near, far, slot, now), label };
   // A quiet check replaces an earlier alert, so the banner goes away.
   await writeKey(env, ALERT_KEY, a);
+  await writeKey(env, HISTORY_KEY, addToHistory(await readHistory(env), a));
   return { slot, found: a.found, items: a.items.length, clusters: a.clusters.length, checked: a.checked };
 }
 
@@ -217,9 +237,19 @@ export async function runBigAlert(env, deps = {}) {
   return composeAlert(env, p.slot, p.label, deps);
 }
 
-// What the home page gets: the latest check only when it found something and
-// is recent; otherwise { alert: null } and nothing is shown.
+// What the home page gets: the latest check's alert only when it found
+// something and is recent; otherwise alert is null and the page shows a small
+// note linking to the past alerts. last is the latest check either way.
+const lastOf = (a) => (a ? { slot: a.slot, day: a.day, label: a.label, at: a.at, found: !!a.found } : null);
 export function alertView(a, now = Date.now()) {
-  if (!a || !a.found || now - a.at > SHOW_MS) return { alert: null };
-  return { alert: { slot: a.slot, day: a.day, label: a.label, at: a.at, items: a.items, clusters: a.clusters, checked: a.checked, rules: a.rules } };
+  const last = lastOf(a);
+  if (!a || !a.found || now - a.at > SHOW_MS) return { alert: null, last };
+  return { alert: { slot: a.slot, day: a.day, label: a.label, at: a.at, items: a.items, clusters: a.clusters, checked: a.checked, rules: a.rules }, last };
+}
+
+// The past alerts page: checks that found something, newest first, plus how
+// many checks are on record and the latest one.
+export function historyView(h) {
+  const checks = (h && h.checks) || [];
+  return { alerts: checks.filter((c) => c.found), checks: checks.length, since: checks.length ? checks[checks.length - 1].at : null, last: lastOf(checks[0]), rules: EXTREME };
 }

@@ -72,3 +72,9 @@
 /* Big options alert (home page, public/bigalert.js) */
 .big-alert-list { margin: 6px 0 0; padding-left: 34px; font-size: 13px; line-height: 1.5; }
 .big-alert-list a { color: inherit; }
+.big-alert .uoa-meta a { color: inherit; }
+.big-alert-quiet { font-size: 13px; color: var(--muted); padding: 2px 2px 0; }
+.big-alert-quiet a { color: var(--accent, inherit); font-weight: 600; }
+.big-alert-past { display: grid; gap: 10px; }
+.big-alert.past { padding: 10px 14px; }
+.big-alert.past .big-alert-list { padding-left: 18px; }

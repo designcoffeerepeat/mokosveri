@@ -36,7 +36,7 @@ import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 import { scanUnusual, readState as unusualState, alertsFrom, marketOpen as optionsMarketOpen } from './unusual.js';
-import { runBigAlert, readAlert, alertView, alertPhase, cronAlertJobs } from './bigalert.js';
+import { runBigAlert, readAlert, readHistory, addToHistory, alertView, historyView, alertPhase, cronAlertJobs } from './bigalert.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
@@ -369,6 +369,11 @@ async function handleApi(request, env, ctx, url) {
     const p = alertPhase();
     if (p && p.phase === 'compose' && (!a || a.slot !== p.slot)) ctx.waitUntil(runDueJobs(env, ['bigalert']));
     return json(alertView(a));
+  }
+  if (path === '/api/bigalert/history') {
+    const [h, a] = await Promise.all([readHistory(env), readAlert(env)]);
+    // Checks made before the history was kept still show the latest one.
+    return json(historyView(a && !((h && h.checks) || []).some((c) => c.slot === a.slot) ? addToHistory(h, a) : h));
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
@@ -731,7 +736,7 @@ export const BROWSER_CACHE = [
   [/^\/api\/yolo\/list$/, 600],
   [/^\/api\/yolo\/track$/, 1800],
   [/^\/api\/unusual$/, 60],
-  [/^\/api\/bigalert$/, 120],
+  [/^\/api\/bigalert(\/history)?$/, 120],
   [/^\/api\/congress\/board$/, 1800],
   [/^\/api\/(trades|insiders|congress)$/, 600],
   [/^\/api\/dividends(\/funds)?$/, 1800],
