@@ -608,7 +608,7 @@ function fillAnalysis(a) {
 }
 
 // ---------- router ----------
-// Unusual options orders banner: top of the home and Options Research pages.
+// Options banners: the big options alert on home, unusual orders on Options Research.
 const uoaSlot = document.getElementById('uoaSlot');
 function uoaPage() {
   const h = location.hash;
@@ -622,7 +622,15 @@ function route() {
   const m = location.hash.match(/^#\/t\/([^/?]+)/);
   window.scrollTo(0, 0);
   if (!/^#\/desk\b/.test(location.hash)) document.body.classList.remove('desk-mode');
-  if (uoaSlot) import('/unusual.js').then((u) => u.showUnusual(uoaSlot, api, uoaPage()));
+  // Home shows only the twice a day big options alert, and only when one was
+  // found; Options Research keeps the live unusual options banner.
+  if (uoaSlot) {
+    const pg = uoaPage();
+    import('/unusual.js')
+      .then((u) => u.showUnusual(uoaSlot, api, pg === 'options' ? 'options' : null))
+      .then(() => import('/bigalert.js'))
+      .then((b) => b.showBigAlert(uoaSlot, api, pg === 'home'));
+  }
   if (m) renderTicker(decodeURIComponent(m[1]).toUpperCase());
   else if (/^#\/desk\b/.test(location.hash)) import('/desk.js').then((o) => o.renderDesk(app, api));
   else if (/^#\/options\b/.test(location.hash)) import('/options.js').then((o) => o.renderOptions(app, api));
