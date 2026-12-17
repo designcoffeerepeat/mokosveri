@@ -614,7 +614,7 @@ function fillAnalysis(a) {
 const uoaSlot = document.getElementById('uoaSlot');
 function uoaPage() {
   const h = location.hash;
-  if (/^#\/options\b/.test(h)) return 'options';
+  if (/^#\/options(?!-)\b/.test(h)) return 'options';
   if (!h || h === '#' || h === '#/' || /^#\/\?/.test(h)) return 'home';
   return null;
 }
@@ -635,6 +635,7 @@ function route() {
   }
   if (m) renderTicker(decodeURIComponent(m[1]).toUpperCase());
   else if (/^#\/desk\b/.test(location.hash)) import('/desk.js').then((o) => o.renderDesk(app, api));
+  else if (/^#\/options-alerts\b/.test(location.hash)) import('/bigalert.js').then((o) => o.renderPastAlerts(app, api));
   else if (/^#\/options\b/.test(location.hash)) import('/options.js').then((o) => o.renderOptions(app, api));
   else if (/^#\/sentiment\b/.test(location.hash)) import('/sentiment.js').then((o) => o.renderSentiment(app, api));
   else if (/^#\/trades\b/.test(location.hash)) import('/trades.js').then((o) => o.renderTrades(app, api));

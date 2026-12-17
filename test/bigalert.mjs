@@ -1,7 +1,7 @@
 // Offline tests for the twice a day big options alert (src/bigalert.js) and
 // its home page banner (public/bigalert.js). Run: node test/bigalert.mjs
 import assert from 'node:assert/strict';
-import { alertPhase, cronAlertJobs, buildAlert, alertView, scanFar, composeAlert, runBigAlert, ALERT_KEY, FAR_KEY, SHOW_MS } from '../src/bigalert.js';
+import { alertPhase, cronAlertJobs, buildAlert, alertView, historyView, addToHistory, scanFar, composeAlert, runBigAlert, ALERT_KEY, FAR_KEY, HISTORY_KEY, SHOW_MS } from '../src/bigalert.js';
 import { UNUSUAL_CRON } from '../src/index.js';
 
 // The banner module imports '/unusual.js' (a browser path); load it with the
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'bigalert-'));
 const src = readFileSync(new URL('../public/bigalert.js', import.meta.url), 'utf8').replace("from '/unusual.js'", `from '${new URL('../public/unusual.js', import.meta.url).href}'`);
 writeFileSync(join(dir, 'bigalert.mjs'), src);
-const { alertHtml, itemText, clusterText } = await import(join(dir, 'bigalert.mjs'));
+const { alertHtml, historyHtml, itemText, clusterText } = await import(join(dir, 'bigalert.mjs'));
 
 // Wed 2026-12-16 (New York is UTC-5 in December).
 const at = (hhmm) => Date.parse(`2026-12-16T${hhmm}:00Z`);
@@ -62,14 +62,16 @@ assert.equal(buildAlert(near, { ...far, slot: '2026-12-15-pm' }, SLOT, NOW).clus
 
 const quiet = buildAlert({ tickers: { ABC: near.tickers.ABC } }, null, SLOT, NOW);
 assert.equal(quiet.found, false);
-assert.deepEqual(alertView(quiet, NOW), { alert: null }, 'nothing found, nothing shown');
-assert.deepEqual(alertView(null, NOW), { alert: null });
+assert.equal(alertView(quiet, NOW).alert, null, 'nothing found, no alert');
+assert.equal(alertView(quiet, NOW).last.slot, SLOT, 'but the latest check is named');
+assert.deepEqual(alertView(null, NOW), { alert: null, last: null });
 assert.ok(alertView({ ...a, label: '10:30 AM' }, NOW).alert);
-assert.deepEqual(alertView(a, NOW + SHOW_MS + 1), { alert: null }, 'old alerts expire');
+assert.equal(alertView(a, NOW + SHOW_MS + 1).alert, null, 'old alerts expire');
 
 // Banner: empty when nothing, plain words when something.
-assert.equal(alertHtml({ alert: null }), '');
-assert.equal(alertHtml(null), '');
+assert.equal(alertHtml(null), '', 'nothing before the first answer');
+assert.match(alertHtml({ alert: null, last: null }), /No big options alert\..*href="#\/options-alerts"/, 'quiet note links to past alerts');
+assert.match(alertHtml({ alert: null, last: { label: '3:00 PM', day: '2026-12-16' } }), /No big options alert at the latest check \(3:00 PM Wednesday, Dec 16\)/);
 const html = alertHtml(alertView({ ...a, label: '10:30 AM' }, NOW));
 assert.match(html, /Big options alert/);
 assert.match(html, /XYZ \$110 calls expiring Jan 15: 10,000 contracts, about \$6\.0M in premium, 10x the open interest/);
@@ -77,6 +79,14 @@ assert.match(html, /QQQ: about \$11M across 3 put contracts, betting on a drop/)
 assert.match(html, /10:30 AM check/);
 assert.ok(!/\u2014/.test(html), 'no em dashes');
 assert.match(itemText(h({ oi: 0 })), /no open interest before today/);
+// Buy or sell, always labelled as an estimate.
+assert.deepEqual(a.items[0].read.side, 'bought', 'last trade at the ask reads as a buy');
+assert.equal(a.items[0].read.confidence, 'low');
+assert.match(html, /10x the open interest, likely a buy \(low confidence\)/);
+assert.match(html, /betting on a drop \(likely puts bought or calls sold\)/);
+assert.match(itemText(h({ side: null, read: null })), /buy or sell unclear/);
+assert.match(itemText(h({ read: { side: 'sold', confidence: 'high' } })), /, a sell \(high confidence\)/);
+assert.equal(buildAlert({ tickers: { XYZ: { day: '2026-12-16', hits: [h({ side: 'ask', read: { side: 'sold', confidence: 'medium', why: ['iv fell'] } })] } } }, null, SLOT, NOW).items[0].read.side, 'sold', 'the scan\'s fuller read wins');
 assert.match(clusterText({ ticker: 'T', premium: 2e7, count: 4, calls: 2, puts: 2, lean: 'up' }), /4 calls and puts, betting on a rise/);
 // A cluster made mostly of the headline order is not repeated.
 const solo = alertHtml({ alert: { label: '3:00 PM', day: '2026-12-16', items: [h({ premium: 9e6, lean: 'up' })], clusters: [{ ticker: 'XYZ', lean: 'up', premium: 10e6, count: 3, calls: 3, puts: 0 }], rules: {} } });
@@ -152,6 +162,22 @@ assert.deepEqual(saved.items.map((i) => i.ticker), ['BIG', 'XYZ']);
 // A quiet afternoon check clears the banner.
 env.rows.set('unusual:v1', JSON.stringify({ tickers: {} }));
 await runBigAlert(env, { now: at('20:01') });
-assert.deepEqual(alertView(JSON.parse(env.rows.get(ALERT_KEY)), at('20:05')), { alert: null });
+assert.equal(alertView(JSON.parse(env.rows.get(ALERT_KEY)), at('20:05')).alert, null);
+// Both checks are kept; the past alerts page lists only the one that found something.
+const hist = JSON.parse(env.rows.get(HISTORY_KEY));
+assert.deepEqual(hist.checks.map((c) => c.slot), ['2026-12-16-pm', SLOT], 'newest first');
+const hv = historyView(hist);
+assert.equal(hv.checks, 2);
+assert.deepEqual(hv.alerts.map((c) => c.slot), [SLOT]);
+assert.equal(hv.last.found, false);
+assert.equal(addToHistory(hist, { ...hist.checks[0], found: true }).checks.length, 2, 'same slot replaced, not doubled');
+assert.equal(addToHistory({ checks: Array.from({ length: 5 }, (_, i) => ({ slot: `s${i}`, at: i })) }, { slot: 'new', at: 99 }, 3).checks.length, 3, 'history is capped');
+const page = historyHtml(hv);
+assert.match(page, /Past big options alerts/);
+assert.match(page, /Wed, Dec 16, 2026, 10:30 AM check/);
+assert.match(page, /BIG \$120 calls/);
+assert.match(page, /2 checks on record since .*, 1 with an alert\./);
+assert.match(historyHtml(historyView(null)), /No big options alerts so far/);
+assert.ok(!/\u2014/.test(page), 'no em dashes');
 
 console.log('bigalert tests passed');
