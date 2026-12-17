@@ -12,6 +12,7 @@ import { congressRecent, congressAll } from './sources/congress.js';
 import { searchSymbols } from './sources/yahoo.js';
 import { optionChain } from './sources/options.js';
 import { longOptions } from './longopts.js';
+import { farFlow } from './farflow.js';
 import { topStrikes } from './topstrikes.js';
 import { priceHistory, RANGES } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
@@ -565,6 +566,15 @@ async function handleApi(request, env, ctx, url) {
     const t = cleanTicker(decodeURIComponent(lo[1]));
     if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
     const r = await settle(longOptions(env, t));
+    return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+
+  // Months-out options flow (YOLO page): put/call by volume and open interest, very unusual far dated bets.
+  const ff = path.match(/^\/api\/farflow\/([^/]+)$/);
+  if (ff) {
+    const t = cleanTicker(decodeURIComponent(ff[1]));
+    if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
+    const r = await settle(farFlow(env, t));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
   }
 

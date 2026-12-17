@@ -119,3 +119,49 @@ import { greenRows, shapeTrack } from '../src/yolotrack.js';
   assert.equal(t.h5.beat, 1);
 }
 console.log('yolo back test tests passed');
+
+// Put/call by volume and open interest count only when they agree.
+{
+  const opt = (v, oi) => base(60, { options: { available: true, putCallRatio: v, putCallOi: oi } });
+  assert.ok(plainReasons(opt(0.5, 0.6)).some((x) => x.kind === 'good' && /both in today/.test(x.text)));
+  assert.ok(plainReasons(opt(1.5, 1.5)).some((x) => x.kind === 'bad' && /goes down/.test(x.text)));
+  const mixed = plainReasons(opt(0.5, 1.6));
+  assert.ok(!mixed.some((x) => x.kind !== 'heads' && /betting with options/.test(x.text)));
+  assert.ok(mixed.some((x) => x.kind === 'heads' && /mixed/.test(x.text)));
+  // Old reports without open interest still work on volume alone.
+  assert.ok(plainReasons(opt(0.5, undefined)).some((x) => x.kind === 'good' && /goes up\.$/.test(x.text)));
+}
+
+// Months-out flow: pick expirations, flag very unusual far bets, nudge the light.
+{
+  const { pickFarExpirations, farFlowFrom } = await import('../src/farflow.js');
+  const now = Date.UTC(2026, 11, 17);
+  const day = (d) => Math.round((now + d * 864e5) / 1000);
+  const exps = [3, 10, 30, 58, 90, 125, 210, 400].map(day);
+  assert.deepEqual(pickFarExpirations(exps, now), [day(58), day(125), day(210)]);
+
+  const c = (strike, vol, oi, bid, ask, last) => ({ strike, vol, oi, bid, ask, last });
+  const chain = {
+    symbol: 'TEST', price: 100, expiration: day(125), chain: true,
+    calls: [c(110, 5000, 400, 4.9, 5.1, 5.1), c(120, 50, 3000, 2, 2.2, 2.1)],
+    puts: [c(90, 100, 2000, 3, 3.2, 3.1)],
+  };
+  const f = farFlowFrom([chain], now);
+  assert.equal(f.available, true);
+  assert.equal(f.unusualCount, 1);
+  assert.equal(f.orders[0].lean, 'up');
+  assert.equal(f.putCallOi, r2(2000 / 3400));
+  assert.ok(f.upPremium >= 1e6);
+  const v = yoloVerdict(base(63), null, null, f);
+  assert.equal(v.light, 'green', 'big far call buying nudges a 63 to green');
+  assert.equal(v.farBets.kind, 'up');
+  assert.ok(v.goods.some((x) => /months from now/.test(x.text) && /Apr 2027/.test(x.text)));
+  // Nothing unusual: no badge, no nudge.
+  const quiet = farFlowFrom([{ ...chain, calls: [c(110, 10, 400, 4.9, 5.1, 5)] }], now);
+  assert.equal(yoloVerdict(base(63), null, null, quiet).light, 'yellow');
+  assert.equal(yoloVerdict(base(63), null, null, null).farBets, null);
+}
+function r2(x) {
+  return Math.round(x * 100) / 100;
+}
+console.log('yolo options flow tests passed');
