@@ -207,5 +207,72 @@ $('#ySeg').addEventListener('click', (e) => {
 });
 loadStocks();
 
+// ---------- back test of past green lights ----------
+const TRACK_PAGE = 25;
+let trackShown = TRACK_PAGE;
+let track = null;
+const pctCell = (v) => (ok(v) ? `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}%</span>` : '<span class="wait">Waiting</span>');
+const vsCell = (r, s) => (ok(r) && ok(s) ? `${pctCell(r)}<small>${r > s ? 'beat' : 'trailed'} S&amp;P ${s >= 0 ? '+' : ''}${s.toFixed(1)}%</small>` : ok(r) ? pctCell(r) : '<span class="wait">Waiting</span>');
+const fmtDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+function statBox(label, h) {
+  if (!h || !h.n) return `<div class="y-stat"><b>${esc(label)}</b><strong>Waiting</strong><span>No results yet</span></div>`;
+  return `<div class="y-stat"><b>${esc(label)}</b><strong>${h.excess >= 0 ? '+' : ''}${h.excess.toFixed(1)}%</strong><span>vs the S&amp;P on average. ${h.beat} of ${h.n} beat it, ${h.up} went up.</span></div>`;
+}
+
+function drawTrack() {
+  const el = $('#yTrackBody');
+  const t = track;
+  if (!t || !t.rows || !t.rows.length) {
+    el.innerHTML = '<p class="y-empty">Nothing saved yet. The first list is saved after the next weekday close (4 PM New York time), and results start showing 5 trading days later.</p>';
+    return;
+  }
+  const scored = t.h5 && t.h5.n ? t.h5.n : 0;
+  const early = scored < (t.minSample || 30);
+  const rows = t.rows.slice(0, trackShown);
+  el.innerHTML = `<div class="y-stats">
+      <div class="y-stat"><b>Listed so far</b><strong>${t.picks}</strong><span>since ${esc(fmtDay(t.since))}</span></div>
+      ${statBox('After 5 trading days', t.h5)}
+      ${statBox('After 20 trading days', t.h20)}
+    </div>
+    ${early ? `<p class="y-note">Too early to call: only ${scored} result${scored === 1 ? '' : 's'} so far. We will trust the numbers once at least ${t.minSample || 30} are in.</p>` : ''}
+    <div class="y-table-wrap"><table class="y-table">
+      <thead><tr><th>Listed</th><th>Stock</th><th>Score</th><th>Price then</th><th>Since listed</th><th>After 5 days</th><th>After 20 days</th><th>Now</th></tr></thead>
+      <tbody>${rows
+        .map(
+          (r) => `<tr>
+        <td>${esc(fmtDay(r.listed))}</td>
+        <td><button class="y-link" data-t="${esc(r.ticker)}">${esc(r.ticker)}</button><small>${esc(r.name || '')}</small></td>
+        <td>${ok(r.score) ? r.score : ''}</td>
+        <td>${ok(r.entry) ? `$${r.entry.toFixed(2)}` : ''}</td>
+        <td>${pctCell(r.sinceListed)}</td>
+        <td>${vsCell(r.r5, r.s5)}</td>
+        <td>${vsCell(r.r20, r.s20)}</td>
+        <td>${r.stillGreen ? '<span class="y-pill-s g">Still green</span>' : `<span class="y-pill-s">Green ${r.days} day${r.days === 1 ? '' : 's'}</span>`}</td>
+      </tr>`,
+        )
+        .join('')}</tbody>
+    </table></div>
+    ${t.rows.length > trackShown ? `<button class="y-more" id="yTrackMore" type="button">Load more (${t.rows.length - trackShown} left)</button>` : ''}`;
+}
+
+$('#yTrackBody').addEventListener('click', (e) => {
+  if (e.target.id === 'yTrackMore') {
+    trackShown += TRACK_PAGE;
+    return drawTrack();
+  }
+  const b = e.target.closest('[data-t]');
+  if (b) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    check(b.dataset.t);
+  }
+});
+api('/api/yolo/track')
+  .then((t) => {
+    track = t;
+    drawTrack();
+  })
+  .catch(() => ($('#yTrackBody').innerHTML = '<p class="y-empty">The record did not load this time. Try again later.</p>'));
+
 const start = new URL(location.href).searchParams.get('t');
 if (start && start !== 'market') check(start);
