@@ -107,12 +107,16 @@ export function optionsSummary(chain, now = Date.now(), extraHits = []) {
   let putVol = 0;
   let callPrem = 0;
   let putPrem = 0;
+  let callOi = 0;
+  let putOi = 0;
   for (const c of chain.calls) {
     callVol += c.vol || 0;
+    callOi += c.oi || 0;
     callPrem += (c.vol || 0) * mid(c) * 100;
   }
   for (const c of chain.puts) {
     putVol += c.vol || 0;
+    putOi += c.oi || 0;
     putPrem += (c.vol || 0) * mid(c) * 100;
   }
   const S = chain.price;
@@ -142,6 +146,9 @@ export function optionsSummary(chain, now = Date.now(), extraHits = []) {
     callVolume: callVol,
     putVolume: putVol,
     putCallRatio: callVol ? r2(putVol / callVol) : null,
+    callOi,
+    putOi,
+    putCallOi: callOi ? r2(putOi / callOi) : null,
     callPremium: Math.round(callPrem),
     putPremium: Math.round(putPrem),
     netPremium: Math.round(callPrem - putPrem),

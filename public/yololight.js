@@ -129,8 +129,19 @@ export function plainReasons(r) {
   // Options traders.
   const o = r.options;
   if (o && o.available && ok(o.putCallRatio)) {
-    if (o.putCallRatio < 0.7) out.push(reason('good', 2, 'People betting with options are mostly betting it goes up.'));
-    else if (o.putCallRatio > 1.2) out.push(reason('bad', 2, 'People betting with options are mostly betting it goes down or buying protection.'));
+    // Both put/call reads: by volume (today's trading) and by open interest
+    // (bets still open). They count only when they agree.
+    const v = o.putCallRatio;
+    const oi = o.putCallOi;
+    const hasOi = ok(oi);
+    const volUp = v < 0.7;
+    const volDown = v > 1.2;
+    const oiUp = hasOi && oi < 0.8;
+    const oiDown = hasOi && oi > 1.3;
+    const both = hasOi ? ', both in today\'s trading and in the bets still open.' : '.';
+    if (volUp && (oiUp || !hasOi)) out.push(reason('good', 2, `People betting with options are mostly betting it goes up${both}`));
+    else if (volDown && (oiDown || !hasOi)) out.push(reason('bad', 2, `People betting with options are mostly betting it goes down or buying protection${both}`));
+    else if ((volUp && oiDown) || (volDown && oiUp)) out.push(reason('heads', 0, `Options bets are mixed: today's trading leans ${volUp ? 'up' : 'down'}, but the bets already open lean ${oiUp ? 'up' : 'down'}.`));
     const bull = o.bullishOrders || 0;
     const bear = o.bearishOrders || 0;
     if (bull + bear >= 2 && bull >= 2 * bear) out.push(reason('good', 1, 'A few big money bets placed recently point up.'));
@@ -221,12 +232,54 @@ export function lightFor(base, market = null) {
 // The light. Starts from the Pro desk score (0 to 100), nudged by the market
 // mood. 65 and up is green, under 40 is red, the rest yellow. Thin data or a
 // gloomy market can only hold a green back to yellow, never push to red.
-export function yoloVerdict(report, sent = null, watch = null) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthOf = (d) => (d && /^\d{4}-\d{2}/.test(d) ? `${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : 'a few months out');
+
+// Months-out options flow (/api/farflow/TICKER): very unusual bets placed on
+// contracts 2 to 9 months away, plus put/call by volume and open interest out
+// there. Returns a badge, a light nudge and reasons, or null.
+export function farOf(f) {
+  if (!f || !f.available) return null;
+  const reasons = [];
+  let kind = null;
+  let nudge = 0;
+  const orders = f.orders || [];
+  const up = f.upPremium || 0;
+  const down = f.downPremium || 0;
+  const side = up >= 1e6 && up >= 2 * down ? 'up' : down >= 1e6 && down >= 2 * up ? 'down' : null;
+  if (side) {
+    const top = orders.find((x) => x.lean === side) || orders[0];
+    const what = `${top.volume.toLocaleString('en-US')} ${top.type === 'C' ? 'calls' : 'puts'} at the $${top.strike} strike for ${monthOf(top.exp)}, about ${Math.round(top.ratio)} times the bets already open there`;
+    kind = side;
+    nudge = side === 'up' ? 3 : -3;
+    const total = money(side === 'up' ? up : down);
+    reasons.push(
+      reason(
+        side === 'up' ? 'good' : 'bad',
+        3,
+        `Big new bets that it goes ${side} months from now: about ${total} today (biggest: ${what}). Bets this large and this far out are rare.`,
+      ),
+    );
+  } else if (orders.length) {
+    reasons.push(reason('heads', 1, `There is unusual options betting a few months out (about ${money(up + down)}), but it is not clearly one way.`));
+  }
+  const v = f.putCallVolume;
+  const oi = f.putCallOi;
+  if (ok(v) && ok(oi)) {
+    if (v < 0.6 && oi < 0.8) reasons.push(reason('good', 1, 'Options bets a few months out lean up too, both in today\'s trading and in the bets still open.'));
+    else if (v > 1.2 && oi > 1.3) reasons.push(reason('bad', 1, 'Options bets a few months out lean down, both in today\'s trading and in the bets still open.'));
+  }
+  if (!reasons.length) return null;
+  return { kind, nudge, label: kind === 'up' ? 'Big bets months out' : kind === 'down' ? 'Big bearish bets months out' : null, reasons };
+}
+
+export function yoloVerdict(report, sent = null, watch = null, far = null) {
   if (!report || !report.signal || !ok(report.signal.score)) return null;
   const market = marketMood(sent);
   const base = report.signal.score;
   const bo = breakoutOf(report);
-  let { light, score } = lightFor(base + (bo ? bo.nudge : 0), market);
+  const fo = farOf(far);
+  let { light, score } = lightFor(base + (bo ? bo.nudge : 0) + (fo ? fo.nudge : 0), market);
   const notes = [];
   const coverage = ok(report.signal.coverage) ? report.signal.coverage : 1;
   if (coverage < 0.5) {
@@ -236,7 +289,7 @@ export function yoloVerdict(report, sent = null, watch = null) {
   if (score >= 65 && light === 'yellow' && coverage >= 0.5) {
     notes.push('The stock looks good, but the whole market is gloomy, so we toned it down to yellow.');
   }
-  const reasons = plainReasons(report);
+  const reasons = fo ? sortReasons([...plainReasons(report), ...fo.reasons]) : plainReasons(report);
   if (bo) reasons.unshift({ kind: bo.kind === 'up' ? 'good' : bo.kind === 'down' ? 'bad' : 'heads', w: 3, text: bo.text });
   const onWatch = watch && (watch.picks || []).some((p) => p.ticker === report.ticker);
   if (onWatch) reasons.unshift({ kind: 'good', w: 3, text: 'It is on our Breakout watch list: insiders, Congress or online chatter are lining up behind it before the chart has really moved.' });
@@ -252,6 +305,7 @@ export function yoloVerdict(report, sent = null, watch = null) {
     market,
     breakout: bo,
     onWatch: !!onWatch,
+    farBets: fo && fo.label ? { kind: fo.kind, label: fo.label } : null,
     goods: reasons.filter((x) => x.kind === 'good').slice(0, 4),
     bads: reasons.filter((x) => x.kind === 'bad').slice(0, 4),
     heads: reasons.filter((x) => x.kind === 'heads').slice(0, 3),

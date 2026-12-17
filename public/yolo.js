@@ -51,7 +51,7 @@ function renderVerdict(v) {
       ${lamp(v.light)}
       <div class="y-word">
         <p class="y-tk"><a href="/#/t/${encodeURIComponent(v.ticker)}" title="Open the ${esc(v.ticker)} stock page">${esc(v.ticker)}</a> <small>${esc(v.name)}</small> <a class="y-go" href="/#/t/${encodeURIComponent(v.ticker)}">Stock details &rarr;</a></p>
-        ${v.breakout || v.onWatch ? `<p class="y-badges">${v.breakout ? `<span class="y-badge b-${v.breakout.kind}">${esc(v.breakout.label)}</span>` : ''}${v.onWatch ? '<span class="y-badge b-watch">On the Breakout watch list</span>' : ''}</p>` : ''}
+        ${v.breakout || v.onWatch || v.farBets ? `<p class="y-badges">${v.breakout ? `<span class="y-badge b-${v.breakout.kind}">${esc(v.breakout.label)}</span>` : ''}${v.farBets ? `<span class="y-badge b-${v.farBets.kind}">${esc(v.farBets.label)}</span>` : ''}${v.onWatch ? '<span class="y-badge b-watch">On the Breakout watch list</span>' : ''}</p>` : ''}
         <h2>${esc(v.word)}</h2>
         <p class="y-sub">${esc(v.sub)}</p>
         <p class="y-px">${price} ${chg}</p>
@@ -87,8 +87,9 @@ async function check(raw) {
     const sent = sentiment();
     const watch = breakoutWatch();
     await api(`/api/analyze/${encodeURIComponent(t)}?warm=1`);
+    const far = api(`/api/farflow/${encodeURIComponent(t)}`).catch(() => null);
     const report = await api(`/api/desk/${encodeURIComponent(t)}`);
-    const v = yoloVerdict(report, await sent, await watch);
+    const v = yoloVerdict(report, await sent, await watch, await far);
     if (my !== seq) return;
     clearInterval(quipTimer);
     if (!v) throw new Error('Not enough data to make a call.');
