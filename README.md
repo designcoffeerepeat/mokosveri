@@ -35,6 +35,17 @@ Manual deploy (only if Builds is unavailable):
     npx wrangler d1 migrations apply mokosveri-db --remote
     npx wrangler deploy
 
+## Custom domain: trade.mx-k.com
+mx-k.com's DNS (and its email) stays at DreamHost. A Worker can't take a CNAME from a zone outside Cloudflare (error 1014), so a small Cloudflare Pages project, `mokosveri-trade`, owns the domain and forwards every request to this Worker through a service binding (`pages-proxy/`). Nothing else changes: same Worker, same data, same logins. The only DNS record is one CNAME at DreamHost, so MX, SPF and DKIM are untouched.
+
+One-time setup (Cloudflare dashboard, then DreamHost):
+
+1. Workers & Pages, Create, Pages, Connect to Git, pick `designcoffeerepeat/mokosveri`. Project name `mokosveri-trade`, branch `main`, framework None, build command empty, build output directory `.`, and under Root directory (advanced) enter `pages-proxy`. Save and Deploy. The service binding to `mokosveri` comes from `pages-proxy/wrangler.toml`.
+2. In the new project's Settings, Build, Build watch paths, include only `pages-proxy/*` so site pushes don't rebuild it.
+3. Open the project, Custom domains, Set up a custom domain, enter `trade.mx-k.com`, and continue until it asks for a CNAME.
+4. At DreamHost (Websites, Manage Websites, mx-k.com, DNS), add a CNAME record: name `trade`, value `mokosveri-trade.pages.dev`. Do this after step 3, or Cloudflare shows a 522 at first.
+5. Wait for Cloudflare to show the domain as Active (usually minutes; DNS can take up to a few hours).
+
 ## Optional settings
 - `SEC_USER_AGENT` (in wrangler.toml): SEC asks for "Name contact@email". Replace the placeholder.
 - Secrets (set with `npx wrangler secret put NAME`):
