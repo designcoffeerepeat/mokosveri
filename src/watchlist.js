@@ -5,7 +5,7 @@
 import { json, cleanTicker, settle } from './util.js';
 import { currentUser, readJson, rateLimit } from './auth.js';
 import { fetchChart } from './sources/yahoo.js';
-import { computeTechnicals } from './analysis/technicals.js';
+import { computeTechnicals, basicQuote } from './analysis/technicals.js';
 import { scoreTechnical, composite } from './analysis/score.js';
 import { liveQuotes, refreshSeconds, marketLabel } from './sources/live.js';
 import { quoteStats } from './sources/quotestats.js';
@@ -234,7 +234,7 @@ async function buildRows(env, items, listId = null, opts = {}) {
         if (c.final && listId != null) backfill.push(env.DB.prepare('UPDATE watchlist_items SET added_price = ? WHERE list_id = ? AND ticker = ? AND added_price IS NULL').bind(c.price, listId, t));
       }
     }
-    if (!px || !px.bars || px.bars.length < 2) {
+    if (!px || !px.bars || !px.bars.length) {
       row.pending = !failed.has(t);
       row.error = failed.has(t) ? 'No price data' : null;
       if (sc) Object.assign(row, { score: sc.score, verdict: sc.verdict, scoreSource: 'full', scoredAt: sc.at });
@@ -243,17 +243,20 @@ async function buildRows(env, items, listId = null, opts = {}) {
     const tech = computeTechnicals(px.bars, spy ? spy.bars : null);
     row.name = row.name || px.meta.name || '';
     row.price = tech ? tech.price : px.bars[px.bars.length - 1].c;
-    row.change1d = tech ? tech.change1d : null;
-    row.ret1m = tech ? tech.ret1m : null;
-    row.ret1y = tech ? tech.ret1y : null;
-    row.ret5d = tech ? tech.ret5d : null;
-    row.ret3m = tech ? tech.ret3m : null;
+    // Fewer than 30 bars (a recent listing): plain returns from what exists.
+    const bq = tech ? null : basicQuote(px.bars, px.meta);
+    const tq = tech || bq || {};
+    row.change1d = tq.change1d ?? null;
+    row.ret1m = tq.ret1m ?? null;
+    row.ret1y = tq.ret1y ?? null;
+    row.ret5d = tq.ret5d ?? null;
+    row.ret3m = tq.ret3m ?? null;
     row.ytd = ytdReturn(px.bars);
     row.rsi = tech ? tech.rsi14 : null;
     row.vs50 = tech ? pctVs(tech.price, tech.sma50) : null;
     row.vs200 = tech ? pctVs(tech.price, tech.sma200) : null;
-    row.hi52 = tech ? tech.hi52 : null;
-    row.lo52 = tech ? tech.lo52 : null;
+    row.hi52 = tq.hi52 ?? null;
+    row.lo52 = tq.lo52 ?? null;
     if (opts.beta && spy) row.beta = betaFrom(px.bars, spy.bars);
     row.currency = px.meta.currency || null;
     row.spark = px.bars.slice(-30).map((b) => +b.c.toFixed(2));

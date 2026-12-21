@@ -4,7 +4,7 @@
 // from /api/analyze.
 import { settle, withBudget, isIndex, INDEX_NAMES } from './util.js';
 import { chart, quoteSummary, raw } from './sources/yahoo.js';
-import { computeTechnicals } from './analysis/technicals.js';
+import { computeTechnicals, basicQuote } from './analysis/technicals.js';
 
 export async function tickerSnapshot(env, ticker, waitUntil = null) {
   const qsP = settle(quoteSummary(env, ticker));
@@ -22,7 +22,9 @@ export async function tickerSnapshot(env, ticker, waitUntil = null) {
   const isIdx = isIndex(ticker) || /INDEX/i.test(qt);
   const isETF = !isIdx && /ETF|MUTUALFUND/i.test(qt);
   const bars = px.value.bars;
-  const t = computeTechnicals(bars, null) || {};
+  // A recent listing has too few bars for the full indicators; fall back to
+  // the plain price and returns so the header never shows n/a for the price.
+  const t = computeTechnicals(bars, null) || basicQuote(bars, px.value.meta) || {};
   return {
     ticker,
     name: pr.longName || pr.shortName || px.value.meta.name || INDEX_NAMES[ticker] || ticker,
@@ -36,6 +38,8 @@ export async function tickerSnapshot(env, ticker, waitUntil = null) {
     change1d: t.change1d ?? null,
     ret1m: t.ret1m ?? null,
     ret1y: t.ret1y ?? null,
+    retSinceStart: t.ret1m == null ? (t.retSinceStart ?? null) : null,
+    firstTradeDate: px.value.meta.firstTradeDate ?? null,
     asOf: new Date().toISOString(),
   };
 }
