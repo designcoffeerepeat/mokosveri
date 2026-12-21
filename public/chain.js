@@ -1,7 +1,9 @@
 // Option chain on the ticker page. Nothing loads until the section scrolls
 // near the screen, so the rest of the page stays fast. Calls on the left, puts
 // on the right, strike in the middle, in the money cells shaded. Tapping a
-// contract opens Options Research with that exact contract filled in.
+// call fills the covered call calculator under the chain (covcall.js); the
+// small calculator icon, and tapping a put, open Options Research with that
+// exact contract filled in.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ok = (v) => v != null && isFinite(v);
@@ -129,8 +131,26 @@ export function chainTableHtml(chain, opts = {}) {
   return { html: `<table class="oc-tbl${showC && showP ? ' both' : ''}"><thead>${head1}${head2}</thead><tbody>${body}${tail}</tbody></table>`, hidden: hidden || 0 };
 }
 
+// The strike of a chain row, read from its middle cell.
+function cellStrike(tr) {
+  const k = tr && tr.querySelector('td.oc-k');
+  const v = k ? parseFloat(k.textContent) : NaN;
+  return isFinite(v) ? v : null;
+}
+
 // ---------- mounting ----------
-export function mountChain(box, ticker, api) {
+export function mountChain(box, ticker, api, opts = {}) {
+  // Covered call calculator under the chain, mounted with the first chain.
+  let cc = null;
+  const feedCc = (d) => {
+    if (!opts.ccBox || !d || !d.chain) return;
+    if (cc) return cc.setChain(d);
+    import('/covcall.js').then((m) => {
+      if (!opts.ccBox.isConnected) return;
+      cc = cc || m.mountCoveredCall(opts.ccBox, { ticker, api });
+      cc.setChain(st.chain || d);
+    });
+  };
   const st = {
     chain: null,
     around: 10,
@@ -168,7 +188,7 @@ export function mountChain(box, ticker, api) {
       </div>
       <div class="tbl-wrap oc-wrap">${t.html}</div>
       <div class="oc-foot">
-        <span class="muted">Shaded cells are in the money. Tap a contract to ${st.side === 1 ? 'buy' : 'sell'} it in Options Research. Delta is estimated from IV. Quotes can be delayed.</span>
+        <span class="muted">Shaded cells are in the money. ${opts.ccBox ? `Tap a call to price it as a covered call below; tap a put, or the calculator icon, to ${st.side === 1 ? 'buy' : 'sell'} it in Options Research.` : `Tap a contract to ${st.side === 1 ? 'buy' : 'sell'} it in Options Research.`} Delta is estimated from IV. Quotes can be delayed.</span>
         ${t.hidden || st.around === 0 ? `<button type="button" class="oc-more" data-act="more">${st.around === 0 ? 'Show strikes near the price' : `Show all strikes (${t.hidden} more)`}</button>` : ''}
       </div>
     </div>`;
@@ -181,6 +201,7 @@ export function mountChain(box, ticker, api) {
     try {
       const d = await api(`/api/options/${encodeURIComponent(ticker)}${date ? `?date=${date}` : ''}`);
       st.chain = d;
+      feedCc(d);
     } catch (e) {
       st.error = e.message || 'Request failed';
     }
@@ -207,6 +228,10 @@ export function mountChain(box, ticker, api) {
     if (!td) return;
     const tr = td.closest('tr');
     const type = td.classList.contains('oc-c') ? 'C' : 'P';
+    if (type === 'C' && cc && st.chain && st.chain.chain) {
+      const k = cellStrike(tr);
+      if (k != null) return cc.fill({ expiration: st.chain.expiration, strike: k });
+    }
     const link = [...tr.querySelectorAll('a.oc-go')].find((a) => a.dataset.type === type);
     if (link) location.hash = link.getAttribute('href');
   });

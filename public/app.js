@@ -409,7 +409,7 @@ function paintShell(h) {
     <div class="card chart-box pc" id="chartBox"></div>
     <div id="keyWrap">${h.type === 'Index' ? '' : `<h2 class="section">Key numbers</h2>${skel(3)}`}</div>
     ${lensOk(h) ? '<div id="lensWrap"><h2 class="section">AI lenses <small class="muted">tap a question, answered from real filings and prices</small></h2><div id="lensBox"></div></div>' : ''}
-    ${chainOk(h) ? '<div id="chainWrap"><h2 class="section">Options chain <small class="muted">calls and puts by strike, tap one to model it</small></h2><div id="chainBox"></div></div>' : ''}
+    ${chainOk(h) ? '<div id="chainWrap"><h2 class="section">Options chain <small class="muted">calls and puts by strike, tap a call for the covered call calculator</small></h2><div id="chainBox"></div><div id="ccxBox"></div></div>' : ''}
     ${CRYPTO_LONG.test(h.ticker) ? '<h2 class="section">Long-term models <small class="muted">power law and rainbow</small></h2><div id="cryptoBox"></div>' : ''}
     <div id="tkRest">${h.type === 'Index' ? skel(3) : `${skel(5)}${skel(4)}`}</div>
   `;
@@ -420,7 +420,7 @@ function paintShell(h) {
   // Lenses only fetch when a tile is tapped, so mounting them costs nothing.
   if (lensOk(h)) import('/lenses.js').then((l) => $('#lensBox') && l.mountLenses($('#lensBox'), h.ticker, api));
   // The chain waits until it scrolls near the screen before fetching anything.
-  if (chainOk(h)) import('/chain.js').then((c) => $('#chainBox') && c.mountChain($('#chainBox'), h.ticker, api));
+  if (chainOk(h)) import('/chain.js').then((c) => $('#chainBox') && c.mountChain($('#chainBox'), h.ticker, api, { ccBox: $('#ccxBox') }));
   if (CRYPTO_LONG.test(h.ticker)) import('/cryptolong.js').then((c) => c.mountCryptoLong($('#cryptoBox'), h.ticker, api));
 }
 
