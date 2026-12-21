@@ -7,7 +7,7 @@ import { plainSummary } from './analysis/summary.js';
 import { companyInsiders, tickerInsiderFromDb } from './sources/sec.js';
 import { apeWisdom, stocktwitsTrending, stocktwitsSentiment } from './sources/social.js';
 import { congressForTicker } from './sources/congress.js';
-import { computeTechnicals } from './analysis/technicals.js';
+import { computeTechnicals, basicQuote } from './analysis/technicals.js';
 import { scoreInsider, scoreTechnical, scoreAnalyst, scorePositioning, scoreCongress, scoreSocial, scoreNews, composite, movePotential } from './analysis/score.js';
 
 export async function analyzeTicker(env, ticker, opts = {}) {
@@ -149,7 +149,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
   const components = [
     scoreInsider(insider),
     scoreTechnical(tech),
-    scoreAnalyst(analyst, tech && tech.price),
+    scoreAnalyst(analyst, tech ? tech.price : bars[bars.length - 1].c),
     scorePositioning(positioning, tech),
     scoreCongress(congressTrades),
     scoreSocial(social.ape || social.st || social.trending ? social : null, tech),
@@ -172,7 +172,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
   let dividend = null;
   if (!isIdx) {
     try {
-      dividend = dividendInfo(q, px.value.dividends, tech && tech.price);
+      dividend = dividendInfo(q, px.value.dividends, tech ? tech.price : bars[bars.length - 1].c);
     } catch {}
   }
 
@@ -217,7 +217,9 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     coverage: comp.coverage,
     move,
     components,
-    technicals: tech,
+    // Recent listings get price and simple returns only (marked limited).
+    technicals: tech || basicQuote(bars, px.value.meta),
+    firstTradeDate: px.value.meta.firstTradeDate ?? null,
     series: bars.slice(-252).map((b) => [b.t, +b.c.toFixed(4), b.v]),
     insider: insider || { available: false, reason: 'SEC data unavailable right now' },
     insiderDays: days,

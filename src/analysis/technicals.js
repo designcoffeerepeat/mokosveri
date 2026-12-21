@@ -149,3 +149,34 @@ export function computeTechnicals(bars, benchBars = null) {
     goldenCross: sma50 && sma200 ? sma50 > sma200 : null,
   };
 }
+
+// Price and simple returns for a ticker with too little history for the full
+// indicator set (a recent IPO or spin-off has fewer than 30 daily bars). Uses
+// the chart meta price and previous close when the bars are thin, so the page
+// still shows a price instead of n/a. Returns null only when there is no price.
+export function basicQuote(bars, meta = {}) {
+  const c = (bars || []).map((b) => b.c).filter((x) => x > 0 && isFinite(x));
+  const n = c.length;
+  const mp = meta.price > 0 && isFinite(meta.price) ? Number(meta.price) : null;
+  const last = n ? c[n - 1] : mp;
+  if (!(last > 0)) return null;
+  const prev = n > 1 ? c[n - 2] : meta.prevClose > 0 ? Number(meta.prevClose) : null;
+  const ret = (d) => (n > d ? pct(last, c[n - 1 - d]) : null);
+  const hs = (bars || []).map((b) => b.h).filter((x) => x > 0);
+  const ls = (bars || []).map((b) => b.l).filter((x) => x > 0);
+  return {
+    price: last,
+    change1d: prev ? pct(last, prev) : null,
+    ret5d: ret(5),
+    ret1m: ret(21),
+    ret3m: ret(63),
+    ret1y: n > 250 ? pct(last, c[Math.max(0, n - 252)]) : null,
+    // Return since the first trade (the opening print of the first day), for
+    // tickers too new for 1M or 1Y.
+    retSinceStart: bars && bars.length && bars[0].o > 0 ? pct(last, bars[0].o) : null,
+    volume: bars && bars.length ? bars[bars.length - 1].v : null,
+    hi52: hs.length ? Math.max(...hs) : null,
+    lo52: ls.length ? Math.min(...ls) : null,
+    limited: true,
+  };
+}

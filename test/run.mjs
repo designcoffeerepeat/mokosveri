@@ -58,6 +58,9 @@ function mockFetch(url) {
   const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   const T = (s, status = 200, headers = {}) => new Response(s, { status, headers });
   if (u.includes('/v8/finance/chart/SPY')) return J(chartJson(bars(260, 400, 0.0008, 7), 'SPDR S&P 500', 'ETF'));
+  // A recent listing with 12 daily bars, and one on its first day with no bars yet.
+  if (u.includes('/v8/finance/chart/NEWIPO')) return J(chartJson(bars(12, 30, 0.01, 5), 'New Listing Inc'));
+  if (u.includes('/v8/finance/chart/DAYONE')) return J({ chart: { result: [{ meta: { currency: 'USD', fullExchangeName: 'NasdaqGS', instrumentType: 'EQUITY', regularMarketPrice: 26.5, chartPreviousClose: 25, regularMarketTime: Math.floor(Date.now() / 1000), longName: 'Day One Inc' }, indicators: { quote: [{}] } }] } });
   if (u.includes('/v8/finance/chart/')) {
     const sym = u.split('/chart/')[1].split('?')[0];
     return J(chartJson(bars(260, 20, sym === 'BEAR' ? -0.003 : 0.002, sym.length + 3), `${sym} Inc`));
@@ -211,6 +214,23 @@ assert.equal(snap.price, a.technicals.price);
 assert.equal(snap.change1d, a.technicals.change1d);
 const snapIdx = await tickerSnapshot(env, 'VIX');
 assert.equal(snapIdx.type, 'Index');
+
+// Recent listings (fewer than 30 bars) still get a price and today's change
+// instead of n/a, and a first-day listing with no bars uses the meta price.
+const snapNew = await tickerSnapshot(env, 'NEWIPO');
+assert.ok(!snapNew.error, snapNew.error);
+assert.ok(snapNew.price > 0);
+assert.ok(Number.isFinite(snapNew.change1d));
+assert.equal(snapNew.ret1m, null);
+assert.ok(Number.isFinite(snapNew.retSinceStart));
+const snapDay1 = await tickerSnapshot(env, 'DAYONE');
+assert.ok(!snapDay1.error, snapDay1.error);
+assert.equal(snapDay1.price, 26.5);
+assert.ok(Math.abs(snapDay1.change1d - 6) < 1e-9);
+const aNew = await analyzeTicker(env, 'NEWIPO');
+assert.ok(!aNew.error, aNew.error);
+assert.equal(aNew.technicals.price, snapNew.price);
+assert.equal(aNew.technicals.limited, true);
 
 // AI time budget: a slow model falls back to keywords and the template note,
 // and the late answer is handed to waitUntil.

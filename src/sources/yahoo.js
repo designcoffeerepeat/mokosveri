@@ -18,19 +18,30 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
     d = await getJSON(`https://query2.finance.yahoo.com/v8/finance/chart/${sym}?range=${range}&interval=${interval}&includePrePost=false&events=div`, { headers: H });
   }
   const r = d.chart && d.chart.result && d.chart.result[0];
-  if (!r || !r.timestamp) throw new Error('No price data');
-  const q = r.indicators.quote[0];
+  // A ticker on its first trading day can come back with a meta price and no
+  // daily bars yet, so only give up when neither is there.
+  if (!r || (!r.timestamp && !(r.meta && r.meta.regularMarketPrice > 0))) throw new Error('No price data');
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const ts = r.timestamp || [];
+  const col = (k) => q[k] || [];
   const bars = [];
-  for (let i = 0; i < r.timestamp.length; i++) {
+  for (let i = 0; i < ts.length; i++) {
     // Yahoo sometimes sends null, zero or partial bars (missing high/low).
     // A zero close turns log returns into Infinity and volatility into NaN,
     // so drop bad closes and fill gaps from the close.
-    const c = Number(q.close[i]);
+    const c = Number(col('close')[i]);
     if (!(c > 0) || !isFinite(c)) continue;
     const fin = (x) => (x != null && isFinite(x) && x > 0 ? Number(x) : c);
-    bars.push({ t: r.timestamp[i], o: fin(q.open[i]), h: Math.max(fin(q.high[i]), c), l: Math.min(fin(q.low[i]), c), c, v: Number(q.volume[i]) || 0 });
+    bars.push({ t: ts[i], o: fin(col('open')[i]), h: Math.max(fin(col('high')[i]), c), l: Math.min(fin(col('low')[i]), c), c, v: Number(col('volume')[i]) || 0 });
   }
   const m = r.meta || {};
+  // No usable daily bar yet (first session of a new listing): one bar from
+  // the live meta price keeps the ticker page alive instead of a 404.
+  if (!bars.length && m.regularMarketPrice > 0) {
+    const p = Number(m.regularMarketPrice);
+    const t = m.regularMarketTime || Math.floor(Date.now() / 1000);
+    bars.push({ t, o: p, h: Math.max(Number(m.regularMarketDayHigh) || p, p), l: Math.min(Number(m.regularMarketDayLow) || p, p), c: p, v: Number(m.regularMarketVolume) || 0 });
+  }
   // Cash distributions in the range (ETFs and dividend stocks), oldest first.
   const dv = (r.events && r.events.dividends) || {};
   const dividends = Object.values(dv)

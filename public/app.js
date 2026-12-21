@@ -351,17 +351,26 @@ function headHtml(h) {
         <div class="sub" id="tkSub">${subLine(h)}</div>
       </div>
       <div class="price-big"><div class="p">${fmtNum(h.price)} <span class="muted" style="font-size:14px">${esc(h.currency || '')}</span></div>
-        <div class="c ${cls(h.change1d)}">${fmtPct(h.change1d, 2)} today · <span class="${cls(h.ret1m)}">${fmtPct(h.ret1m)} 1M</span> · <span class="${cls(h.ret1y)}">${fmtPct(h.ret1y)} 1Y</span></div>
+        <div class="c ${cls(h.change1d)}">${fmtPct(h.change1d, 2)} today · ${retLine(h)}</div>
         <div class="ext-line" id="extLine" hidden></div>
         <div class="watch-slot" id="watchSlot"></div></div>
     </div>`;
+}
+// 1M and 1Y returns, or the return since the first trade for a listing too
+// new to have a month of history (a recent IPO).
+function retLine(h) {
+  if (h.ret1m == null && h.retSinceStart != null) {
+    const since = h.firstTradeDate ? ` since ${new Date(h.firstTradeDate * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} listing` : ' since listing';
+    return `<span class="${cls(h.retSinceStart)}" title="Too new for 1 month and 1 year returns">${fmtPct(h.retSinceStart)}${since}</span>`;
+  }
+  return `<span class="${cls(h.ret1m)}">${fmtPct(h.ret1m)} 1M</span> · <span class="${cls(h.ret1y)}">${fmtPct(h.ret1y)} 1Y</span>`;
 }
 const subLine = (h) => `${esc([h.type, h.exchange, h.sector, h.industry].filter(Boolean).join(' · '))}${h.marketCap ? ` · ${fmtMoney(h.marketCap)} market cap` : ''}`;
 
 // Header facts from a full analysis, for when the snapshot call failed.
 const headFromAnalysis = (a) => {
   const tc = a.technicals || {};
-  return { ...a, price: tc.price, change1d: tc.change1d, ret1m: tc.ret1m, ret1y: tc.ret1y };
+  return { ...a, price: tc.price, change1d: tc.change1d, ret1m: tc.ret1m, ret1y: tc.ret1y, retSinceStart: tc.ret1m == null ? tc.retSinceStart : null };
 };
 
 function paintShell(h) {
