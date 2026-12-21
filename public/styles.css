@@ -167,6 +167,8 @@ tr.click:hover td { background: var(--surface-2); }
 .tag.buy { background: var(--up-soft); color: var(--up); }
 .tag.sell { background: var(--down-soft); color: var(--down); }
 .tag.plan { background: var(--surface-2); color: var(--muted); font-weight: 500; }
+.fund-hold { max-height: 560px; overflow-y: auto; }
+.fund-hold thead th { position: sticky; top: 0; background: var(--surface, #fff); }
 
 /* Ticker page */
 .tk-head { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-end; justify-content: space-between; padding: 36px 0 20px; }

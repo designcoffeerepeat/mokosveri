@@ -218,4 +218,5 @@ export async function searchSymbols(env, q) {
 }
 
 // Small helper: unwrap Yahoo {raw, fmt} values.
-export const raw = (v) => (v && typeof v === 'object' && 'raw' in v ? v.raw : v ?? null);
+// An empty {} (Yahoo's "no value") becomes null, not an object that breaks .toFixed.
+export const raw = (v) => (v && typeof v === 'object' ? ('raw' in v ? v.raw : null) : v ?? null);
