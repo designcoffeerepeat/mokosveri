@@ -24,6 +24,28 @@ const fmtMoney = (v) => {
   return `$${v.toFixed(0)}`;
 };
 const fmtShares = (v) => (v == null ? 'n/a' : Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : `${Math.round(v)}`);
+
+// Fund holdings: Yahoo's current top 10 when it has them, then every position
+// from the fund's last SEC N-PORT report (all ETFs, mutual funds and closed-end
+// funds such as DXYZ, whose private companies no quote feed lists).
+function holdingsHtml(a) {
+  const pct = (v) => (v == null ? 'n/a' : fmtPct(v * 100, 2, false));
+  const row = (sym, name, cells) => `<tr${sym ? ` class="click" data-t="${esc(sym)}"` : ''}><td class="mono">${sym ? esc(sym) : '<span class="muted">n/a</span>'}</td><td>${esc(name)}</td>${cells}</tr>`;
+  const top = a.holdings && a.holdings.length
+    ? `<h2 class="section">Top holdings <small class="muted">latest, from Yahoo Finance</small></h2><div class="card tbl-wrap"><table><thead><tr><th>Symbol</th><th>Name</th><th class="num">Weight</th></tr></thead><tbody>${a.holdings.map((h) => row(h.symbol, h.name, `<td class="num">${pct(h.pct)}</td>`)).join('')}</tbody></table></div>`
+    : '';
+  const f = a.fundHoldings;
+  if (!f || !f.holdings || !f.holdings.length) return top;
+  const asOf = f.asOf ? new Date(f.asOf + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : null;
+  const more = f.count > f.holdings.length ? ` Showing the largest ${f.holdings.length}.` : '';
+  const kind = (h) => `${esc(h.kind || '')}${h.short ? ' <span class="tag sell">short</span>' : ''}${h.restricted ? ' <span class="tag" title="Restricted security, usually a private company">private</span>' : ''}`;
+  const all = `<h2 class="section">${top ? 'All holdings' : 'Holdings'} <small class="muted">${f.count} position${f.count === 1 ? '' : 's'}${asOf ? `, as of ${esc(asOf)}` : ''}, from the fund's SEC filing</small></h2>
+    <div class="card tbl-wrap fund-hold"><table><thead><tr><th>Symbol</th><th>Name</th><th>Type</th><th class="num">Value</th><th class="num">Weight</th></tr></thead><tbody>${f.holdings
+      .map((h) => row(h.symbol, h.title || h.name, `<td class="small">${kind(h)}</td><td class="num">${fmtMoney(h.value)}</td><td class="num">${pct(h.pct)}</td>`))
+      .join('')}</tbody></table></div>
+    <p class="small muted">From Form N-PORT filed ${esc(f.filed || '')}${f.netAssets ? `, net assets ${fmtMoney(f.netAssets)}` : ''}. Funds report holdings to the SEC monthly and the filings go public with a delay, so weights can be a few months old.${more} <a href="${esc(f.url)}" target="_blank" rel="noopener">See the filing</a></p>`;
+  return top + all;
+}
 const cls = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
 const pillCls = (s) => (s >= 15 ? 'up' : s <= -15 ? 'down' : 'flat');
 const ago = (iso) => {
@@ -539,11 +561,9 @@ function fillAnalysis(a) {
       </div>`
     : '';
 
-  const holdHtml = a.holdings && a.holdings.length
-    ? `<h2 class="section">Top holdings</h2><div class="card tbl-wrap"><table><thead><tr><th>Symbol</th><th>Name</th><th class="num">Weight</th></tr></thead><tbody>${a.holdings.map((h) => `<tr class="click" data-t="${esc(h.symbol)}"><td class="mono">${esc(h.symbol)}</td><td>${esc(h.name)}</td><td class="num">${fmtPct((h.pct || 0) * 100, 2, false)}</td></tr>`).join('')}</tbody></table></div>`
-    : '';
+  const holdHtml = holdingsHtml(a);
 
-  const srcNames = { price: 'Prices', benchmark: 'S&P 500 benchmark', yahooFundamentals: 'Analysts and short interest', news: 'News', stocktwits: 'StockTwits', reddit: 'Reddit', congress: 'Congress', secForm4: 'SEC Form 4' };
+  const srcNames = { price: 'Prices', benchmark: 'S&P 500 benchmark', yahooFundamentals: 'Analysts and short interest', news: 'News', stocktwits: 'StockTwits', reddit: 'Reddit', congress: 'Congress', secForm4: 'SEC Form 4', secNport: 'SEC fund holdings (N-PORT)' };
 
   // The quick snapshot can mistake a fund for a stock; lenses are for stocks.
   if (!lensOk(a) && $('#lensWrap')) $('#lensWrap').remove();

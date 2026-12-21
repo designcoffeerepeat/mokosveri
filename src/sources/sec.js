@@ -84,7 +84,7 @@ export async function cikForTicker(env, ticker) {
   // Fallback: EDGAR company browse accepts a ticker in the CIK field.
   return cached(env, `cik:${t}`, 86400 * 30, async () => {
     const xml = await getText(
-      `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(t)}&type=4&count=1&output=atom`,
+      `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(t)}&type=4&count=10&output=atom`,
       { headers: secHeaders(env) }
     );
     const cik = (xml.match(/<cik>\s*(\d+)\s*<\/cik>/i) || [])[1];
@@ -261,10 +261,13 @@ export async function companyInsiders(env, ticker, days = 30) {
   const info = await cikForTicker(env, ticker);
   if (!info) return { available: false, reason: 'No SEC filer found (ETFs and foreign issuers usually have no Form 4s).' };
   const cikNum = parseInt(info.cik, 10);
-  const subs = await cached(env, `subs:${cikNum}`, 900, async () => {
+  const subs = await cached(env, `subs2:${cikNum}`, 900, async () => {
     const d = await getJSON(`https://data.sec.gov/submissions/CIK${info.cik}.json`, { headers: secHeaders(env) });
     const r = d.filings && d.filings.recent;
     if (!r) return { list: [] };
+    // A filer of Form N-PORT is a registered fund (closed-end funds like DXYZ
+    // trade like stocks, so the quote feed calls them equities).
+    const isFund = r.form.some((f) => /^NPORT-P/.test(f));
     const cutoff = daysAgo(60);
     const list = [];
     for (let i = 0; i < r.form.length; i++) {
@@ -272,7 +275,7 @@ export async function companyInsiders(env, ticker, days = 30) {
         list.push({ acc: r.accessionNumber[i], filed: r.filingDate[i], doc: r.primaryDocument[i] });
       }
     }
-    return { name: d.name, list };
+    return { name: d.name, list, isFund };
   });
 
   const cutoff = daysAgo(days);
@@ -312,7 +315,7 @@ export async function companyInsiders(env, ticker, days = 30) {
     }
   }
   rows.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  return { available: true, cik: info.cik, name: subs.name || info.name, filingsChecked: recent.length, transactions: dropPlanBatches(rows) };
+  return { available: true, cik: info.cik, name: subs.name || info.name, isFund: !!subs.isFund, filingsChecked: recent.length, transactions: dropPlanBatches(rows) };
 }
 
 // ---------- Market-wide ingestion (cron) ----------

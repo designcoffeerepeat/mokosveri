@@ -5,6 +5,7 @@ import { chart, quoteSummary, raw } from './sources/yahoo.js';
 import { latestNews, scoreHeadlines } from './sources/news.js';
 import { plainSummary } from './analysis/summary.js';
 import { companyInsiders, tickerInsiderFromDb } from './sources/sec.js';
+import { fundHoldings } from './sources/fundholdings.js';
 import { apeWisdom, stocktwitsTrending, stocktwitsSentiment } from './sources/social.js';
 import { congressForTicker } from './sources/congress.js';
 import { computeTechnicals, basicQuote } from './analysis/technicals.js';
@@ -25,7 +26,21 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     const nameGuess = (q0.price && (q0.price.longName || q0.price.shortName)) || (px.ok && px.value.meta.name) || '';
     return settle(latestNews(env, ticker, nameGuess));
   });
-  const [px, spy, qs, st, ape, trend, cong, ins, nw] = await Promise.all([
+  const insP = skip(() => companyInsiders(env, ticker, days));
+  // Full fund holdings from SEC N-PORT: for ETFs and mutual funds, and for
+  // closed-end funds (DXYZ) that quote like stocks but file N-PORT.
+  const fhP = idx
+    ? Promise.resolve(null)
+    : Promise.all([pxP, qsP]).then(async ([p0, q0]) => {
+        const qt0 = (q0.ok && q0.value.quoteType && q0.value.quoteType.quoteType) || (p0.ok && p0.value.meta.instrumentType) || '';
+        let fund = /ETF|MUTUALFUND|CLOSED/i.test(qt0);
+        if (!fund) {
+          const i0 = await insP;
+          fund = !!(i0.ok && i0.value && i0.value.isFund);
+        }
+        return fund ? settle(fundHoldings(env, ticker)) : null;
+      });
+  const [px, spy, qs, st, ape, trend, cong, ins, nw, fh] = await Promise.all([
     pxP,
     settle(chart(env, 'SPY', '1y')),
     qsP,
@@ -33,8 +48,9 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     skip(() => apeWisdom(env)),
     skip(() => stocktwitsTrending(env)),
     skip(() => congressForTicker(env, ticker)),
-    skip(() => companyInsiders(env, ticker, days)),
+    insP,
     nwP,
+    fhP,
   ]);
 
   if (!px.ok || !px.value.bars.length) {
@@ -168,6 +184,9 @@ export async function analyzeTicker(env, ticker, opts = {}) {
   const holdings = isETF && q.topHoldings && q.topHoldings.holdings
     ? q.topHoldings.holdings.map((h) => ({ symbol: h.symbol, name: h.holdingName, pct: raw(h.holdingPercent) }))
     : null;
+  const fundHold = fh && fh.ok && fh.value && !fh.value.none ? fh.value : null;
+  if (fh && !fh.ok) errors.fundHoldings = fh.error;
+  if (fh) sources.secNport = !!fundHold;
 
   let dividend = null;
   if (!isIdx) {
@@ -232,6 +251,8 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     dividend,
     keyFacts,
     holdings,
+    fundHoldings: fundHold,
+    isFund: isETF || !!fundHold,
     profile,
     sources,
     errors,
