@@ -57,6 +57,17 @@ for (const [s, want] of [
   ['A comeback this spring', ['near', '2027-05-31']],
   ['By next Christmas', ['long', '2027-12-25']],
   ['Cheap for the long term, shorting it short term', null],
+  ['A cut could come early next year', ['near', '2027-03-31']],
+  ['Turning by the first half of next year', ['near', '2027-06-30']],
+  ['Much higher six months from now', ['near', '2027-06-22']],
+  ['Give it two weeks', ['weeks', '2027-01-05']],
+  ['Growth over the next two quarters', ['near', '2027-06-22']],
+  ['Calm for the rest of the year', ['weeks', '2026-12-31']],
+  ['Ditched it all in less than a week', null],
+  ['Posts its best gain in 2 months', null],
+  ['Went from $18.46 to $20.55 in three weeks', null],
+  ['Trades at 20 times earnings for 2027', null],
+  ['Will be the biggest company in 5 years', ['long', '2031-12-21']],
 ]) assert.deepEqual(when(s), want, s);
 for (const [s, want] of [
   ['150 EOW', ['weeks', '2026-12-25']],
@@ -73,6 +84,18 @@ for (const [s, want] of [
   ['Santa rally on the table', ['weeks', '2027-01-05']],
   ['In on june calls at the low here.', ['near', '2027-06-20']],
   ['this may calls for caution', null],
+  ['green week ahead', ['weeks', '2026-12-25']],
+  ['big news Jan 2nd', ['weeks', '2027-01-02']],
+  ['down again tommorow', ['weeks', '2026-12-23']],
+  ['long term holders are taking profits', null],
+  ['31 DEC 26 $80 CALL', ['weeks', '2026-12-31']],
+  ['200 by 15 Jan', ['weeks', '2027-01-15']],
+  ['these 5 may run', null],
+  ['going to 470 in <1 year', ['long', '2027-12-22']],
+  ['the only bearish ticker in 6 years running', null],
+  ['closed $31.25 after the earnings beat', null],
+  ['ready to pop within the next 5 trading days', ['weeks', '2026-12-27']],
+  ['the copay went up to $175 for ER', null],
 ]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
 // Counted from today, and dropped once the time is up.
 assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
@@ -241,6 +264,42 @@ for (const [body, t, price, tag, want] of [
   ['Rotating out of $NVDA and into $AMD, 600 by March', 'AMD', 472, null, [1, 600, 'near']],
   ['$RDDT growth is falling hard. 90 dollars next earnings', 'RDDT', 113.7, 'Bearish', [-1, 90, 'near']],
   ['$SOFI looks ready to melt up into eoy', 'SOFI', 12.9, null, [1, null, 'weeks']],
+  // Every number near today's price is judged by the words around it.
+  ['$NVDA is a 50 dollar stock in 2027.', 'NVDA', 135, 'Bearish', [-1, 50, 'long']],
+  ["$NVDA let's short this to $100 for Xmas", 'NVDA', 135, null, [-1, 100, 'weeks']],
+  ["$HOOD if we get past 78 and dont fall back down we're going to $90", 'HOOD', 75.5, 'Bullish', [1, 90, null]],
+  ["$HOOD could do 85 fast, then I'll look again", 'HOOD', 75.5, null, [1, 85, null]],
+  ['$SMCI 15-10 end of 2027', 'SMCI', 25.6, null, [-1, 15, 'long']],
+  ["$SMCI don't stop until 50!", 'SMCI', 25.6, 'Bullish', [1, 50, null]],
+  ['$SMCI this should be 200/210 by summer', 'SMCI', 60, null, [1, 200, 'near']],
+  ['$CRWV 70 will come fast', 'CRWV', 57, null, [1, 70, null]],
+  ['$CRWV $100 very very soon', 'CRWV', 57, null, [1, 100, null]],
+  ["$NFLX the way back to ATH's at $135 will be hated", 'NFLX', 62, null, [1, 135, null]],
+  ['$IREN black Christmas, SEE YOU BELOW 5!!!', 'IREN', 13.6, 'Bearish', [-1, 5, null]],
+  ['$UNH see ya at 500$', 'UNH', 372, null, [1, 500, null]],
+  ['$ONDS agreed, next stop $3.00', 'ONDS', 5.2, 'Bearish', [-1, 3, null]],
+  ['$SHOP this is easily a $250 stock over the next 12 months', 'SHOP', 132, null, [1, 250, 'long']],
+  ["$LUNR let's go after the 200 DMA which is $18.43, we might get there in January", 'LUNR', 10.8, null, [1, 18.43, 'weeks']],
+  ['$SMR nothing will stop it diving towards $1.90', 'SMR', 3.95, null, [-1, 1.9, null]],
+  ["$WULF wouldn't be surprised to see this at 20 in the first half of 2027", 'WULF', 13.9, null, [1, 20, 'near']],
+  ['$MU 1k next year', 'MU', 770, null, [1, 1000, 'long']],
+  ['$BABA green week ahead', 'BABA', 96, 'Bullish', [1, null, 'weeks']],
+  ['$BABA $CMPS $NVDA $AMD still feeling it on $TEM $85 by year end!!!', 'TEM', 71, null, [1, 85, 'weeks']],
+  ['New products come out in 2027. $AAPL is going well over 400.', 'AAPL', 342, null, [1, 400, null]], // the date is for the products
+  // Numbers that are not where it is going.
+  ["$NIO can't even manage to get back to $3", 'NIO', 2.77, null, null],
+  ["$NIO I don't think we ever get to see 5 again next year", 'NIO', 2.77, null, null],
+  ['$UBER talked about 100 this year and we can not hold 60 in December', 'UBER', 59, null, null],
+  ['$UBER barring a roaring Santa Claus rally this ends flat', 'UBER', 59, null, null],
+  ['$ONDS for the patient one this will be a 10-bagger', 'ONDS', 5.2, null, null],
+  ['$ORCL time to bank 40-75% and rotate into leaps', 'ORCL', 126, null, null],
+  ['$MARA sell covered calls for Dec 31st $6', 'MARA', 5.3, null, null],
+  ['$LULU if i spend 300$ on calls expiring this friday', 'LULU', 105, null, null],
+  ['$MU EPS will be $120 in 2027', 'MU', 770, null, null],
+  ['$SMCI by January 30 we will know', 'SMCI', 25.6, null, null],
+  ['$AMZN going to 275', 'AMZN', 273, null, null], // that is just today
+  ['$SNDK back to 80s tomor', 'SNDK', 93, null, null],
+  ['$ASTS they will send this to $31.50 before close', 'ASTS', 30.5, null, null],
   // A choice between up and down, and a wish.
   ['$RDDT rug pull this week or straight to $125', 'RDDT', 113.3, null, null],
   ['$SOFI a squeeze into eoy would be the funniest outcome', 'SOFI', 13, null, null],
@@ -254,6 +313,113 @@ for (const [body, t, price, tag, want] of [
   ['Going higher next week, similar to $CVNA', 'CVNA', 80, null, null],
   ['$TSLA Agility Robotics (AGLT) is a baby Optimus, AGLT could 10x in a few years', 'TSLA', 387, null, null],
   ['$TSLA someone said it would be worth 700 PE in the future', 'TSLA', 388, null, null],
+  ['$CCL running straight into its 52-week high where supply shows up', 'CCL', 30.5, null, null],
+  ['$VST moves toward its November 30, 2027 deadline and opens a 90-day lane', 'VST', 148, null, null],
+  ["$COIN popcorn ready for 12 o'clock dump", 'COIN', 97, null, null],
+  ['$NVDA Citadel knows! 33 Mil $ 150 FEB 27 Calls', 'NVDA', 135, null, null],
+  ['$TMC is in the 5-10 year plan for the company', 'TMC', 2.06, null, null],
+  ['$WMT gap filled, now to test the 100 Weekly SMA', 'WMT', 123, null, null],
+  ['$ANET In May it traded as low as $135.13', 'ANET', 226, null, null],
+  ['$AMZN bounced off 259.52 on Friday and held', 'AMZN', 273, null, null],
+  ['$RDDT that sudden drop to $90 a week back or so was the sign!', 'RDDT', 114, null, null],
+  ['$COST went from being down about $3K on it to closing it Friday', 'COST', 1047, null, null],
+  ['$DAL six open-market buys between 79.40 and 81.97, the last on Friday', 'DAL', 84, null, null],
+  ['$SPOT broke out of a double bottom at 405, and that points to about 736', 'SPOT', 619, null, [1, 736, null]],
+  ['$COHR buyers need to hold $267 and clear $300.', 'COHR', 248, null, null],
+  ['$CCL 32 has to hold or this area will push us back towards $29', 'CCL', 30.5, null, null],
+  ['$WMT holds the 50 day, otherwise down to $109.50', 'WMT', 123, null, null],
+  ['$GOOGL trying to break $300 for the ten thousandth time', 'GOOGL', 290, null, null],
+  ['$UBER $NFLX making a comeback, UBER$94 PT in 2027', 'NFLX', 63, null, null],
+  ['$EONR no dilution, low double digit % for 5 years', 'EONR', 0.23, null, null],
+  ["$SPY doesn't seem to be ready to give any Santa rally", 'SPY', 728, null, null],
+  ['$AAPL would not consider the long-term trend to be bearish', 'AAPL', 341, null, null],
+  ['$NIO a break above 2.90 should confirm it.', 'NIO', 2.74, null, null],
+  ['$ORCL back over 125 and 130 is next', 'ORCL', 118, null, [1, 130, null]],
+  ['$PLTR ran from 186.46 to 209.55 in three sessions', 'PLTR', 203, null, null],
+  ["$BABA I've seen this go up fast to 150 in a flash", 'BABA', 85, null, null],
+  ['$SOUN I thought this would break $2 by Christmas, I was wrong.', 'SOUN', 2.6, null, null],
+  ['$PFE took an entire year to recover just to crash again in December', 'PFE', 26, null, null],
+  ['$SOUN is trading near ~$2.94 with the 2027 plan out', 'SOUN', 2.6, null, null],
+  ['$SNAP they will have $15+billion in revenue by 2029', 'SNAP', 5.9, null, null],
+  ['$SNAP can this go to 15 already', 'SNAP', 5.9, null, null],
+  ['$SMCI if it holds here over the next three days, that would be a breakout', 'SMCI', 26, null, null],
+  // Where it stands, where it has been, what it would take, and what is waved away.
+  ['$DKNG unbelievable, we are down into the $15 range', 'DKNG', 15.72, null, null],
+  ['$FCEL 6 to 30, and back to 6', 'FCEL', 6.81, null, null],
+  ['$JPM fell hard after the print, dropping to 280', 'JPM', 300, null, null],
+  ['$JPM looks weak, dropping to 280 soon', 'JPM', 300, null, [-1, 280, null]],
+  ['$JOBY forming a double bottom. Needs a break above the $4.11 area for confirmation.', 'JOBY', 3.82, null, null],
+  ['$GS still weak, need to get back over 1k in 1Q27', 'GS', 801, null, null],
+  ['$PANW a quick drop to 400 would be a gift', 'PANW', 490, null, null],
+  ['$PANW the next leg down to 400 will be brutal', 'PANW', 490, null, [-1, 400, null]],
+  ['$F this only ends green next year if the Fed stops hiking', 'F', 12.5, null, null],
+  ['$JPM well so much for 400 this year which we were on our way to', 'JPM', 295.6, null, null],
+  ['$LULU bears are the worst. 0.01% chance of going bankrupt in the next 10 years', 'LULU', 93.8, null, null],
+  ['$CHWY took profit thinking it would go back to 22-23. Big mistake.', 'CHWY', 27, null, null],
+  ['$KWEB cut in half in just a year and still no letting up on the selling', 'KWEB', 26, null, null],
+  // A range on both sides of today's price, averages, filings and other counts.
+  ['$F 12-13 EOY', 'F', 12.26, null, null],
+  ['$FSLR 9 about to cross the 20 and ATR lows', 'FSLR', 150.58, null, null],
+  ['$LYFT buyback slowed a lot in Q3, per the Q3 10-Q', 'LYFT', 15.17, null, null],
+  ['$BAC Markets expect a 25 bp hike, but the bigger question is what 2027 looks like', 'BAC', 46.7, null, null],
+  ['$SBUX going to 90 stores in 2027', 'SBUX', 85, null, null],
+  ['$CHWY somebody sold over 16 million shares 10 Dec 2026 trade at your own risk', 'CHWY', 27.6, null, null],
+  // About the market, or another company, in a post tagged with this one.
+  ["$DKNG plenty of holiday cheer for '27, history shows the market loves to bounce back after a flat year", 'DKNG', 17.3, null, null],
+  ['$TTD ZETA likely to 3x it in market cap next year', 'TTD', 14.9, null, null],
+  ['$RIVN Part of the rally was due to the $GS bullish forecast of a 20% rise in car profits next year', 'GS', 819, null, null],
+  ['$TKO just got a $255 pt from $MS. I see $225 before next er in late Feb', 'MS', 162, null, null],
+  ['$TKO just got a $255 pt from $MS. I see $225 before next er in late Feb', 'TKO', 200, null, [1, 225, 'near']],
+  ['$NKE $LULU Long term, these will continue to squeeze downward', 'LULU', 92, null, [-1, null, 'long']],
+  // Without a price, the direction has to stand near the date in a plain sentence.
+  ['$FCEL has a CFO who will not repeat the goal for the year, after the dilution of last summer, and the plan for the plant in Germany now runs into 2027', 'FCEL', 7.4, null, null],
+  ["$SOFI I'm afraid it gets smacked down again after the hot print, and then comes the sell-off next week after everyone is back", 'SOFI', 12.96, null, [-1, null, 'weeks']],
+  ['$ASML capacity goes up 30% in 2027', 'ASML', 1335, null, null],
+  ['$LMT I see SPY falling back to the lows in Jan', 'LMT', 608, null, null],
+  ['$T Watching for a breakout this week', 'T', 23.5, null, null],
+  // Oil has a price too, and some numbers only say how far.
+  ['$AAL oil prices may slide towards $40', 'AAL', 12.1, null, null],
+  ['$AAL $40 oil could send AAL flying past $18', 'AAL', 12.1, null, [1, 18, null]],
+  ['$VKTX down 15 bucks in 3 days', 'VKTX', 27.4, null, null],
+  ['$APLD down %14 this week already on nothing', 'APLD', 10.6, null, null],
+  ['$LMT the risk reward is 20 down to 100 up', 'LMT', 606, null, null],
+  ['$CRWD the catch: breakeven is 528.06 by Dec 2027', 'CRWD', 253, null, null],
+  ['$CLF I see over $10.75 would confirm a reversal', 'CLF', 10.5, null, null],
+  ['$GILD Break over 155.66 close, bulls keep it above that', 'GILD', 161, null, null],
+  ['$DDOG was just about to dive into the $200s', 'DDOG', 167, null, null],
+  ['$MDB a low of 254 compared to the low of 215 in April', 'MDB', 271, null, null],
+  ['$RTX after falling from $226 in August to $179 in October it is back', 'RTX', 206, null, null],
+  ['$ZETA may go parabolic thanks to $PLTR and $SNOW deals. 100 to 150 in 2027', 'SNOW', 295, null, null],
+  ['$ZETA may go parabolic thanks to $PLTR and $SNOW deals. 100 to 150 in 2027', 'ZETA', 40, null, [1, 100, 'long']],
+  // More ways to say it.
+  ["$HOOD wouldn't be surprised if this rips next week", 'HOOD', 75, null, [1, null, 'weeks']],
+  ["$VKTX couldn't be more bearish into year end", 'VKTX', 27.5, null, [-1, null, 'weeks']],
+  ['$CHPT this will do well in 27 with new rules', 'CHPT', 8.3, null, [1, null, 'long']],
+  ['$MDB back to $400 by 1Q 2027!', 'MDB', 263, null, [1, 400, 'near']],
+  ['$APLD I expect it to be back to 12 dollars in the first week of January', 'APLD', 10.5, null, [1, 12, 'weeks']],
+  ["$PANW next stop $600, wouldn't be surprised if we see $1000 by end of 2027", 'PANW', 490, null, [1, 1000, 'long']],
+  ['$JD will move and breakout to 40', 'JD', 26.4, null, [1, 40, null]],
+  ['$ADBE then it goes down to low $100 in 3-5 yrs', 'ADBE', 203, null, [-1, 100, 'long']],
+  ['$ADBE this makes it a 250 dollar stock', 'ADBE', 192, null, [1, 250, null]],
+  ['$DKNG around $22 by Super Bowl 2-14-27 IMHO', 'DKNG', 15.65, null, [1, 22, 'near']],
+  // The price beside a date is the one meant for it, and the other way round.
+  ['$TSLA going to 450 tomorrow and 500 by March', 'TSLA', 390, null, [1, 500, 'near']],
+  ['$PYPL big savings by year-end, my target is $61 in a few months', 'PYPL', 55, null, [1, 61, 'near']],
+  // Somebody else's words: quotes, shared headlines, and what Wall Street says.
+  ['$BABA the clown again: "after their bullish predictions for this year failed" lol', 'BABA', 85, null, null],
+  ["$CRM Nasdaq Sell-Off: You'll Regret Not Buying These 3 Stocks Heading Into 2027", 'CRM', 155, null, null],
+  ["$ORCL Wall Street's average target is sitting around $207", 'ORCL', 118, null, null],
+  // What they hope for is not what they expect.
+  ['$SOFI hoping 14 plus by this month end if we get lucky', 'SOFI', 13, 'Bullish', null],
+  ['$MSTR would love to see over 70$ by Thursday', 'MSTR', 61, null, null],
+  ['$RDDT nice day. Go to $120+ please', 'RDDT', 114, null, null],
+  ['$ASTS i need to hit $37 by feb 27. Wish me luck', 'ASTS', 31, null, null],
+  ['$COST Will Costco be included with a Santa Rally', 'COST', 1047, null, null],
+  ['$CHWY Come on, get back to $30 so I can break even', 'CHWY', 26.4, null, null],
+  ['$DKNG May as well just go to $3 already', 'DKNG', 16, null, null],
+  ['$RUN all im asking for is $9 next week', 'RUN', 8, null, null],
+  ['$RGTI could this see 16 next week', 'RGTI', 13.7, null, null],
+  ['$RGTI Thought this would creep up to 14 this week', 'RGTI', 12.9, null, null],
   // A tag or a mood alone, day trades, questions, looking back, support levels.
   ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
   ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
@@ -268,6 +434,8 @@ for (const [body, t, price, tag, want] of [
   ['$PLTR I bet this thing shoots straight to $115.', 'PLTR', 205, null, null], // a rise that ends lower is a slip
   // Feeds, adverts and someone else's target.
   ['FLOW ALERT $MU $5.74M in the Dec 23 $780 calls', 'MU', 768, null, null],
+  ['$GE Short Trade Target 1: 306.59 Profit: 9% Cover: 343.38 Loss: 1.9% P/L ratio: 4.7 : 1, Excellent', 'GE', 336, null, null],
+  ['Puts are piling onto $JD Two $27 January put prints hit the ask, a bearish bet before the January 15 expiry', 'JD', 26.3, null, null],
   ['$NKE Jefferies kept its Buy rating and $60 price target', 'NKE', 32, null, null],
   ['$CELH Buy Rating Reaffirmed, $38 Price Target', 'CELH', 33, null, null],
   ['$CCL $6.9M call, open interest was 591, betting it climbs past $33 by April', 'CCL', 31, null, null],
@@ -276,8 +444,9 @@ for (const [body, t, price, tag, want] of [
   ['$SOFI this is going to rip by next week, sure', 'SOFI', 13, 'Bearish', null],
 ]) assert.deepEqual(post(body, t, price, tag), want, body);
 assert.equal(partFor('$CHWY looking for a great 2027! Hopefully nothing odd with $GME', 'GME').text, '', 'text belongs to the ticker before it');
-assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: next year');
+assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: | next year', 'what stands in front belongs to both');
 assert.equal(partFor('$AMD will do better than $NVDA in 2027', 'NVDA').text, '');
+assert.deepEqual(['AMD', 'NVDA'].map((t) => partFor('$AMD $NVDA AMD to 500, NVDA to 200', t).text), ['to 500,', 'to 200'], 'a bare name tells them apart too');
 // A long post is shown from the sentence that was read, and says it was cut.
 const talk = 'The new plant opens on time and orders keep coming in. '.repeat(6);
 assert.equal(quoteOf('$SOFI 20 by June', '20 by June'), '$SOFI 20 by June');
@@ -297,6 +466,7 @@ const kept = mergePosts('SOFI', [
 const cv = crowdView(kept, { price: 13, today: T, horizonOf });
 assert.deepEqual([cv.long.up, cv.long.down, cv.long.lean, cv.long.target, cv.long.low, cv.long.high, cv.long.targets], [3, 1, 1, 19, 8, 22, 4], 'one vote per person and the middle price named');
 assert.equal(cv.weeks.lean, null, 'too few posts to call a side');
+assert.deepEqual([18.5, 7].map((price) => crowdView(kept, { price, today: T, horizonOf }).long).map((h) => [h.up, h.down]), [[2, 1], [3, 0]], 'a price it has reached since no longer counts');
 assert.equal(cv.read, 6, 'counts what was read');
 assert.equal(cv.long.posts[0].link.startsWith('https://stocktwits.com/'), true);
 assert.deepEqual([lean(3, 0), lean(4, 0), lean(2, 2), lean(1, 4)], [null, 1, 0, -1]);
