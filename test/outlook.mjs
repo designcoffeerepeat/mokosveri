@@ -57,6 +57,13 @@ for (const [s, want] of [
   ['A comeback this spring', ['near', '2027-05-31']],
   ['By next Christmas', ['long', '2027-12-25']],
   ['Cheap for the long term, shorting it short term', null],
+  ['A cut could come early next year', ['near', '2027-03-31']],
+  ['Turning by the first half of next year', ['near', '2027-06-30']],
+  ['Much higher six months from now', ['near', '2027-06-22']],
+  ['Give it two weeks', ['weeks', '2027-01-05']],
+  ['Growth over the next two quarters', ['near', '2027-06-22']],
+  ['Calm for the rest of the year', ['weeks', '2026-12-31']],
+  ['Ditched it all in less than a week', null],
 ]) assert.deepEqual(when(s), want, s);
 for (const [s, want] of [
   ['150 EOW', ['weeks', '2026-12-25']],
@@ -73,6 +80,10 @@ for (const [s, want] of [
   ['Santa rally on the table', ['weeks', '2027-01-05']],
   ['In on june calls at the low here.', ['near', '2027-06-20']],
   ['this may calls for caution', null],
+  ['green week ahead', ['weeks', '2026-12-25']],
+  ['big news Jan 2nd', ['weeks', '2027-01-02']],
+  ['down again tommorow', ['weeks', '2026-12-23']],
+  ['long term holders are taking profits', null],
 ]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
 // Counted from today, and dropped once the time is up.
 assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
@@ -241,6 +252,42 @@ for (const [body, t, price, tag, want] of [
   ['Rotating out of $NVDA and into $AMD, 600 by March', 'AMD', 472, null, [1, 600, 'near']],
   ['$RDDT growth is falling hard. 90 dollars next earnings', 'RDDT', 113.7, 'Bearish', [-1, 90, 'near']],
   ['$SOFI looks ready to melt up into eoy', 'SOFI', 12.9, null, [1, null, 'weeks']],
+  // Every number near today's price is judged by the words around it.
+  ['$NVDA is a 50 dollar stock in 2027.', 'NVDA', 135, 'Bearish', [-1, 50, 'long']],
+  ["$NVDA let's short this to $100 for Xmas", 'NVDA', 135, null, [-1, 100, 'weeks']],
+  ["$HOOD if we get past 78 and dont fall back down we're going to $90", 'HOOD', 75.5, 'Bullish', [1, 90, null]],
+  ["$HOOD could do 85 fast, then I'll look again", 'HOOD', 75.5, null, [1, 85, null]],
+  ['$SMCI 15-10 end of 2027', 'SMCI', 25.6, null, [-1, 15, 'long']],
+  ["$SMCI don't stop until 50!", 'SMCI', 25.6, 'Bullish', [1, 50, null]],
+  ['$SMCI this should be 200/210 by summer', 'SMCI', 60, null, [1, 200, 'near']],
+  ['$CRWV 70 will come fast', 'CRWV', 57, null, [1, 70, null]],
+  ['$CRWV $100 very very soon', 'CRWV', 57, null, [1, 100, null]],
+  ["$NFLX the way back to ATH's at $135 will be hated", 'NFLX', 62, null, [1, 135, null]],
+  ['$IREN black Christmas, SEE YOU BELOW 5!!!', 'IREN', 13.6, 'Bearish', [-1, 5, null]],
+  ['$UNH see ya at 500$', 'UNH', 372, null, [1, 500, null]],
+  ['$ONDS agreed, next stop $3.00', 'ONDS', 5.2, 'Bearish', [-1, 3, null]],
+  ['$SHOP this is easily a $250 stock over the next 12 months', 'SHOP', 132, null, [1, 250, 'long']],
+  ["$LUNR let's go after the 200 DMA which is $18.43, we might get there in January", 'LUNR', 10.8, null, [1, 18.43, 'weeks']],
+  ['$SMR nothing will stop it diving towards $1.90', 'SMR', 3.95, null, [-1, 1.9, null]],
+  ["$WULF wouldn't be surprised to see this at 20 in the first half of 2027", 'WULF', 13.9, null, [1, 20, 'near']],
+  ['$MU 1k next year', 'MU', 770, null, [1, 1000, 'long']],
+  ['$BABA green week ahead', 'BABA', 96, 'Bullish', [1, null, 'weeks']],
+  ['$BABA $CMPS $NVDA $AMD still feeling it on $TEM $85 by year end!!!', 'TEM', 71, null, [1, 85, 'weeks']],
+  ['New products come out in 2027. $AAPL is going well over 400.', 'AAPL', 342, null, [1, 400, null]], // the date is for the products
+  // Numbers that are not where it is going.
+  ["$NIO can't even manage to get back to $3", 'NIO', 2.77, null, null],
+  ["$NIO I don't think we ever get to see 5 again next year", 'NIO', 2.77, null, null],
+  ['$UBER talked about 100 this year and we can not hold 60 in December', 'UBER', 59, null, null],
+  ['$UBER barring a roaring Santa Claus rally this ends flat', 'UBER', 59, null, null],
+  ['$ONDS for the patient one this will be a 10-bagger', 'ONDS', 5.2, null, null],
+  ['$ORCL time to bank 40-75% and rotate into leaps', 'ORCL', 126, null, null],
+  ['$MARA sell covered calls for Dec 31st $6', 'MARA', 5.3, null, null],
+  ['$LULU if i spend 300$ on calls expiring this friday', 'LULU', 105, null, null],
+  ['$MU EPS will be $120 in 2027', 'MU', 770, null, null],
+  ['$SMCI by January 30 we will know', 'SMCI', 25.6, null, null],
+  ['$AMZN going to 275', 'AMZN', 273, null, null], // that is just today
+  ['$SNDK back to 80s tomor', 'SNDK', 93, null, null],
+  ['$ASTS they will send this to $31.50 before close', 'ASTS', 30.5, null, null],
   // A choice between up and down, and a wish.
   ['$RDDT rug pull this week or straight to $125', 'RDDT', 113.3, null, null],
   ['$SOFI a squeeze into eoy would be the funniest outcome', 'SOFI', 13, null, null],
@@ -276,7 +323,7 @@ for (const [body, t, price, tag, want] of [
   ['$SOFI this is going to rip by next week, sure', 'SOFI', 13, 'Bearish', null],
 ]) assert.deepEqual(post(body, t, price, tag), want, body);
 assert.equal(partFor('$CHWY looking for a great 2027! Hopefully nothing odd with $GME', 'GME').text, '', 'text belongs to the ticker before it');
-assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: next year');
+assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: | next year', 'what stands in front belongs to both');
 assert.equal(partFor('$AMD will do better than $NVDA in 2027', 'NVDA').text, '');
 // A long post is shown from the sentence that was read, and says it was cut.
 const talk = 'The new plant opens on time and orders keep coming in. '.repeat(6);
