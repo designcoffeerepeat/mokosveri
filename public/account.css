@@ -310,3 +310,31 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 .side-def tr.side-why-row:hover td { background: none; }
 .side-why { font: 400 11.5px/1.35 var(--sans); color: var(--ink-2, var(--muted)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 .side-why-tag { font-weight: 600; color: var(--muted); }
+
+/* What if I had invested? (public/whatif.js) */
+.wi-card { margin-top: 18px; padding: 18px 16px 14px; }
+.wi-card[hidden] { display: none; }
+.wi-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.wi-head h2 { font: 600 17px/1.3 var(--sans); margin: 0 0 2px; }
+.wi-head p, .wi-sum { margin: 0; }
+.wi-amt { display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
+.wi-box { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: 15px var(--mono); }
+.wi-box:focus-within { border-color: var(--ink-2); outline: 2px solid var(--ink-2); outline-offset: 1px; }
+.wi-box input { width: 130px; min-width: 0; border: 0; background: none; color: var(--ink); font: 16px var(--mono); outline: none; }
+.wi-err { color: var(--down); margin-top: 6px; }
+.wi-err:empty { display: none; }
+.wi-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 16px; }
+.wi-big { font: 600 30px/1.15 var(--mono); }
+.wi-chg { font: 500 16px var(--mono); }
+.wi-sum { margin-top: 4px; }
+.wi-out .tbl-wrap { margin: 14px -16px 0; border-top: 1px solid var(--line); }
+.wi-gain { font-size: 12px; }
+.wi-sub { display: none; }
+.wi-note { white-space: normal; }
+.wi-all { margin-top: 12px; }
+.wi-foot { margin: 12px 0 0; }
+@media (max-width: 600px) {
+  .wi-wide { display: none; }
+  .wi-sub { display: block; margin-top: 2px; color: var(--muted); font: 11px var(--sans); }
+  .wi-amt, .wi-box input { width: 100%; }
+}

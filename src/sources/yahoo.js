@@ -13,9 +13,9 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
   const sym = encodeURIComponent(yahooSymbol(ticker));
   let d;
   try {
-    d = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?range=${range}&interval=${interval}&includePrePost=false&events=div`, { headers: H });
+    d = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?range=${range}&interval=${interval}&includePrePost=false&events=div%7Csplit`, { headers: H });
   } catch {
-    d = await getJSON(`https://query2.finance.yahoo.com/v8/finance/chart/${sym}?range=${range}&interval=${interval}&includePrePost=false&events=div`, { headers: H });
+    d = await getJSON(`https://query2.finance.yahoo.com/v8/finance/chart/${sym}?range=${range}&interval=${interval}&includePrePost=false&events=div%7Csplit`, { headers: H });
   }
   const r = d.chart && d.chart.result && d.chart.result[0];
   // A ticker on its first trading day can come back with a meta price and no
@@ -48,9 +48,16 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
     .filter((x) => x && x.date && x.amount > 0)
     .map((x) => ({ t: x.date, amount: x.amount }))
     .sort((a, b) => a.t - b.t);
+  // Stock splits in the range, oldest first. ratio 4 is a 4 for 1 split, 0.1 a
+  // 1 for 10 reverse split. The bars above are already adjusted for them.
+  const splits = Object.values((r.events && r.events.splits) || {})
+    .filter((x) => x && x.date && x.numerator > 0 && x.denominator > 0)
+    .map((x) => ({ t: x.date, ratio: x.numerator / x.denominator }))
+    .sort((a, b) => a.t - b.t);
   return {
     bars,
     dividends,
+    splits,
     meta: {
       currency: m.currency,
       exchange: m.fullExchangeName || m.exchangeName,

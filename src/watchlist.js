@@ -49,6 +49,25 @@ export function closeAtAdd(bars, addedAt) {
   return { price: bars[i].c, final: i < bars.length - 1 };
 }
 
+// A saved add price put on today's share basis. The price saved when a ticker
+// is added is the quote that day, but a price filled in from the daily close
+// after a split is already adjusted, and nothing records which one a row has.
+// So when a split came after the add date, keep whichever reading sits closer
+// to the (split adjusted) close at that time. Added before the history we
+// have: compare with the oldest close instead.
+export function splitAdjusted(price, addedAt, px) {
+  if (!(price > 0) || !addedAt || !px || !px.bars || !px.bars.length) return price;
+  const ratio = (px.splits || []).reduce((f, s) => (s.t * 1000 > addedAt ? f * s.ratio : f), 1);
+  if (!(ratio > 0) || ratio === 1) return price;
+  const at = closeAtAdd(px.bars, addedAt);
+  const ref = at ? at.price : px.bars[0].c;
+  const off = (p) => Math.abs(Math.log(p / ref));
+  return off(price / ratio) < off(price) ? price / ratio : price;
+}
+// Only a clear split is written back to the row. A small one (a 5% stock
+// dividend) is too close to a normal day's move to tell apart safely twice.
+const SAVE_SPLIT = 1.4;
+
 // Every Added date a ticker has had in a list: the current one plus the ones
 // kept in watchlist_past_adds when it was removed or its date changed. Oldest
 // first; the oldest is flagged as the first add.
@@ -225,7 +244,12 @@ async function buildRows(env, items, listId = null, opts = {}) {
     const row = { ticker: t, position: idx, addedAt: it.added_at, name: (sc && sc.name) || (bz && bz.name) || null };
     // An earlier add date kept from before the ticker was removed, offered in the Added card.
     if (it.first_added && it.first_added < it.added_at) row.firstAdded = it.first_added;
-    if (it.added_price != null) row.addedPrice = it.added_price;
+    if (it.added_price != null) {
+      row.addedPrice = splitAdjusted(it.added_price, it.added_at, px);
+      // Saved once, so it stays right after the split leaves the 1 year chart.
+      const by = it.added_price / row.addedPrice;
+      if (listId != null && (by >= SAVE_SPLIT || by <= 1 / SAVE_SPLIT)) backfill.push(env.DB.prepare('UPDATE watchlist_items SET added_price = ? WHERE list_id = ? AND ticker = ? AND added_at = ? AND added_price = ?').bind(row.addedPrice, listId, t, it.added_at, it.added_price));
+    }
     else if (it.added_at && px && px.bars) {
       const c = closeAtAdd(px.bars, it.added_at);
       if (c) {
