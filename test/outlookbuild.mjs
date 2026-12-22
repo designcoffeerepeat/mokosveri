@@ -220,6 +220,8 @@ down = /stocktwits/;
 NOW += 5 * DAY;
 const kept = await outlookPart(env, 'NVDA', 'crowd', { now: NOW });
 assert.deepEqual([kept.stale, !!kept.problem, kept.long.up], [true, true, 3]);
+const lateRow = await (await worker.fetch(new Request('https://x/api/outlook/NVDA/crowd?for=page'), env, { waitUntil: (p) => p.catch(() => {}) })).json();
+assert.deepEqual([lateRow.late, lateRow.crowd.long[1]], [1, 3], 'the page is told that it got the older copy');
 await assert.rejects(outlookPart(env, 'SPY', 'crowd', { now: NOW }));
 down = null;
 NOW -= 5 * DAY;
@@ -250,19 +252,19 @@ tape = Array.from({ length: 70 }, (_, i) => post(2000 - i * 7 - 1, i < 50 ? 2 : 
 assert.deepEqual([total(sofar), sofar.end, canDig(sofar), seen[3]], [50, true, false, 3]);
 tape = null;
 // The same through a stock's page: only when there is more to read.
-const more = { ...env.stored('ol:v3:crowd:NVDA') };
+const more = { ...env.stored('ol:v4:crowd:NVDA') };
 assert.equal(more.more, false);
 calls = [];
 await outlookPart(env, 'NVDA', 'crowd', { now: NOW, more: true });
 assert.equal(calls.length, 0, 'nothing older to read, so nothing is asked');
 tape = Array.from({ length: 300 }, (_, i) => ({ ...post(5000 - i, 0), body: (5000 - i) % 25 ? '$NVDA hm' : '$NVDA 200 by the end of 2027' }));
-await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v3:crowd:NVDA').run();
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v4:crowd:NVDA').run();
 const thin = await outlookPart(env, 'NVDA', 'crowd', { now: NOW, wait: true, quick: true });
 assert.deepEqual([thin.read, thin.long.up, thin.more, (await outlookRow(env, 'NVDA', NOW)).crowd.more], [59, 3, true, 1]);
 const deeper = await outlookPart(env, 'NVDA', 'crowd', { now: NOW + 60e3, wait: true, quick: true, more: true });
 assert.deepEqual([deeper.read, deeper.long.up, deeper.at], [175, 7, thin.at], 'the newest posts are no newer for it');
 tape = null;
-await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v3:crowd:NVDA').run();
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v4:crowd:NVDA').run();
 await outlookPart(env, 'NVDA', 'crowd', { now: NOW });
 
 // ---------- the board ----------
@@ -377,8 +379,8 @@ const misses = asked.filter((x) => x.includes('/crowd')).length;
 assert.deepEqual([steps, rowsRead, asked.filter((x) => x.includes('/bets')).length], [24, 16, 8]);
 assert.ok(misses >= 4 && misses <= 6, `asked the failing source ${misses} times`);
 asked.length = 0;
-await readAhead([['A', ['crowd']]], { live: () => true, more: true, onRow: () => {}, api: async (path) => asked.push(path) });
-assert.deepEqual(asked, ['/api/outlook/A/crowd?for=page&more=1']);
+await readAhead(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((t) => [t, ['crowd']]), { live: () => true, more: true, onRow: () => {}, api: async (path) => (asked.push(path), { late: 1 }) });
+assert.deepEqual([asked[0], asked.length <= 3], ['/api/outlook/A/crowd?for=page&more=1', true], 'an older copy counts as a miss, and going further back stops at the first');
 // Too few posts to call, and a poll without a date.
 const small2 = { t: 'X', p: 10, crowd: { weeks: [null, 1, 0, null], none: null, poll: ['none', 70, 30, 900] }, likely: { long: [0.4, 14, 0.4, 'options', '2027-12-17'] } };
 assert.match(cellHtml(small2, 'weeks'), /Only 1 social post, up</);

@@ -41,6 +41,7 @@ export function partFor(body, ticker) {
 const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|golden sweeps?|(?:call|put) buyers|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|put\/call ratio|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|bofa|b of a|raymond james|deutsche bank|rosenblatt|keybanc|kbw|keefe|rbc|ubs|hsbc|td cowen|cowen|truist|susquehanna|loop capital|guggenheim|baird|william blair|wolfe research|citi)\b/i;
 const INTRADAY = /\b(?:today|this (?:morning|afternoon)|after lunch|power hour|noon|midday|by (?:the )?(?:close|open)|eod|end of (?:the )?day|pre-?market|after ?hours|0dte|overnight|tonight|\d{1,2}(?::\d\d)? ?(?:am|pm))\b/i;
 const ASKING = /^(?:does|do (?:you|we|i)|is (?:this|it|there)|are (?:we|you|they)|can (?:we|i|you|someone|anyone)|what|when|where|who|why|how|anyone|which|should (?:i|we)|imagine|if (?:everyone|everybody|only|all of))\b|\?\s*$/i;
+const WISHING = /\bwould be (?:so |the |really |very |a |pretty )*(?:funn\w+|hilarious|nice|great|sweet|awesome|amazing|wild|crazy|cool|lovely|insane|epic|perfect)\b/i;
 const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\byears? ago\b|\b(?:reached|hit|met|passed|smashed|achieved)\b[^.!?]{0,24}\btargets?\b|\b(?:i called|since my|told you|remember when|used to be)\b/i;
 
 // A price they name as where it is going. The number is in group 1.
@@ -51,20 +52,20 @@ const G = (src) => new RegExp(src, 'gi');
 const TARGETS = [
   G(`\\b(?:price target|target price|targets?|tgt|pt)(?: \\d\\b)?(?: (?:price|is|of|to|at|for me|now|still))*(?: ?[:=@])? ?${N}${UNITS}`),
   G(`${N}\\+?(?:ish)?(?: is)?(?: (?:my|the|a|our|next|price|first|new))* (?:pt|price target|target|tgt)\\b`),
-  G(`\\b(?:going|goes|go|head(?:ed|ing)?|back|run(?:ning)?|move|moving|drop(?:ping)?|fall(?:ing)?|crash(?:ing)?|dump(?:ing)?|tank(?:ing)?|down|up|rise|ris(?:es|ing)|climb(?:ing)?|rip(?:ping)?|fly(?:ing)?|soar(?:ing)?|squeeze|bounc(?:e|ing)|return(?:ing)?|recover(?:s|ing)?|rebound(?:s|ing)?|rall(?:y|ies|ying)|short(?: it)?|(?:send|pump|push|run|ride|squeeze)s? (?:it|this)(?: \\w+)?|takes? (?:it|this|us)|gets? (?:us |it |this )?|straight)(?: (?:up|down|back|over|straight|all the way|easily|right))* (?:to|towards?) (?:the )?(?:low |mid |high )?${N}${UNITS}`),
+  G(`\\b(?:going|goes|go|head(?:ed|ing)?|back|run(?:ning)?|move|moving|drop(?:ping)?|fall(?:ing)?|crash(?:ing)?|dump(?:ing)?|tank(?:ing)?|down|up|rise|ris(?:es|ing)|climb(?:ing)?|rip(?:ping)?|fly(?:ing)?|soar(?:ing)?|squeeze|bounc(?:e|ing)|return(?:ing)?|recover(?:s|ing)?|rebound(?:s|ing)?|rall(?:y|ies|ying)|trades?|melt(?:s|ing)?(?: ?up)?|grind(?:s|ing)?|short(?: it)?|(?:send|pump|push|run|ride|squeeze)s? (?:it|this)(?: \\w+)?|takes? (?:it|this|us)|gets? (?:us |it |this )?|straight)(?: (?:up|down|back|over|straight|all the way|easily|right))* (?:to|towards?|till?) (?:the )?(?:low |mid |high )?${N}${UNITS}`),
   G(`\\b(?:go(?:es|ing)?|head(?:ed|ing)?|fall(?:s|ing)?|drop(?:s|ping)?|dip(?:s|ping)?|sink(?:s|ing)?|trad(?:es|ing))(?: (?:back|straight|way|well|to))* (?:sub|under|below|above|over|past) ${N}${UNITS}`),
   G(`\\blet'?s (?:see|hit|get|make it|go)(?: (?:back|up|down|to|at|for))* ${N}${UNITS}`),
   G(`\\b(?:eow|eom|eoy|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year))(?: (?:target|price|pt|at|of|is|to))* ?${N}${UNITS}`),
   G(`\\b(?:we|it|this|stock|shares|will|to|gonna|and|then|you|we'll|it'll|could|should|can|may|might)(?: (?:will|can|could|should|gonna|easily|probably|likely|soon|be|then|also|still|definitely|finally|again|very|quickly|fast))* (?:fall|drop|dip|sink|see|sees|seeing|hit|hits|hitting|reach|reaches|touch|touches|test|tests|retest|break|breaks|cross|crosses|push|pushes|be at|be back at|be around|be over|be above|be under|be below)(?: (?:the|above|over|past|under|below|back|to|at|around|about|low|mid|high))* ${N}${UNITS}`),
   G(`\\b(?:see you(?: back)? at|back at|run past|past|door to|retest(?:ing)?(?: the)?|fair value (?:of|is)|worth|bottom(?:s|ing)? (?:at|around|near)|top(?:s|ping)? (?:at|around|near)|next stop|hello) ${N}${UNITS}`),
-  G(`${N}\\+?\\$?(?:'?s)?(?: usd| dollars| bucks| handle| plus| or (?:more|higher|better|less|lower))? (?:eow|eom|eoy|this (?:week|month|year)|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year|20)|by (?:the |this )?(?:next|year|month|week|${MON}|eow|eom|eoy|fri|mon|tue|wed|thu|christmas|new year|spring|summer|fall|q[1-4]|20)|before (?:the )?(?:next|year|eoy|earnings|new|${MON})|in 20[2-9]\\d|in (?:the )?(?:next |coming )?(?:\\d+|a|one|two|three|six|a few) (?:weeks?|months?|years?)|next (?:week|month|year)|incoming|inevitable|coming soon)`),
+  G(`${N}\\+?\\$?(?:'?s)?(?: usd| dollars| bucks| handle| plus| or (?:more|higher|better|less|lower))? (?:eow|eom|eoy|this (?:week|month|year)|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year|20)|by (?:the |this )?(?:next|year|month|week|${MON}|eow|eom|eoy|fri|mon|tue|wed|thu|christmas|new year|spring|summer|fall|q[1-4]|20)|before (?:the )?(?:next|year|eoy|earnings|new|${MON})|in 20[2-9]\\d|in (?:the )?(?:next |coming )?(?:\\d+|a|one|two|three|six|a few) (?:weeks?|months?|years?)|within (?:the )?(?:next |coming )?(?:\\d+|a|an|one|two|three|six|a few|few|a couple(?: of)?) (?:weeks?|months?|years?)|this coming (?:week|month|year)|next (?:week|month|year)|(?:by |after |before )?next earnings|incoming|inevitable|(?:coming )?soon|next(?=\\s*(?:$|[.!,])))`),
 ];
 // "$600 in March" counts only for a month ahead, or it is a look back.
 const IN_MONTH = G(`${N}\\+? in ${MON}`);
 // Numbers that are not a destination, judged by the words right before them.
 const NOT_TARGET = /(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:ing)?(?: (?:more|again|in|back))?|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|once (?:it|we|this)[^.,;]{0,20}|if (?:it|we|this)[^.,;]{0,20}|when (?:it|we|this)[^.,;]{0,20}|unless|until|till?|was|were|fell|dropped|dipped|slid|sank|tanked|crashed|plunged|tumbled|pulled|came|went|got|bounced|rallied|ran|climbed|rose|jumped|popped|spiked|ripped|gapped|recovered|returned|rebounded|closed|opened|open(?:ing)?(?= at| around| near)|from|\d ?(?:-|to|or|\u2013))(?: (?:at|a|the|in|around|near|of|above|over|below|under|it))* ?$/i;
 
-const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
+const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|melt(?:s|ing)?[- ]?up|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
 const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|fall(?:s|ing)?(?! of)|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|(?:to|goes) (?:zero|0)|single digits|new lows?|lower lows?|bear market|overvalued|cut in half|halve|rug ?pull|dead money|underperform)\b/i;
 // An option they bought is a dated bet on a direction.
 const LONG_OPTION = /\b(?:bought|buying|in (?:with|on|for)|load(?:ed|ing)|holding|grabbed|added|adding|got|picked up|rolled into|rolling (?:it )?into|long|my|calls? loaded|puts? loaded)\b[^.!?]{0,40}\b(calls?|puts?|leaps)\b|\b(calls?|puts?|leaps) (?:loaded|locked|are printing|bought)\b/i;
@@ -122,7 +123,7 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
   let intraday = false;
   let together = false; // the price and the time come from one sentence
   for (const p of parts) {
-    if (ASKING.test(p.trim()) || HAPPENED.test(p)) continue;
+    if (ASKING.test(p.trim()) || HAPPENED.test(p) || WISHING.test(p)) continue;
     const w = whenOf(p, said, opts);
     // Calls about today or tomorrow are day trading, not an outlook.
     const days = w && w.end ? daysUntil(w.end, said) : null;
@@ -138,6 +139,8 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
     let dir = 0;
     if (t) dir = t.v > price * 1.01 ? 1 : t.v < price * 0.99 ? -1 : 0;
     else if (w && (opt || FORWARD.test(p) || w.h === 'long')) dir = words.up === words.down ? 0 : words.up ? 1 : -1;
+    // "Rug pull this week or straight to 125" is not a call.
+    if (t && words.up !== words.down && words.up !== dir > 0 && /\bor\b/i.test(p)) continue;
     if (!dir && !t && w && w.h === 'long' && !words.up && !words.down && tag && COMMITTED.test(p)) dir = tag === 'Bullish' ? 1 : -1;
     if (!dir) {
       if (w && !when && !w.past) when = w;
@@ -145,7 +148,8 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
     }
     if (dir > 0) up = true;
     else down = true;
-    if (t && !target) [target, together] = [t.v, !!w];
+    // A price that comes with its own date says more than one without.
+    if (t && (!target || (w && !together))) [target, together] = [t.v, !!w];
     if (w && (!when || !when.used)) when = { ...w, used: true };
   }
   if (up === down) return null; // nothing said, or both ways

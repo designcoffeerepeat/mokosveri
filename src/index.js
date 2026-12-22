@@ -423,7 +423,8 @@ async function handleApi(request, env, ctx, url) {
     const more = olm[2] === 'crowd' && url.searchParams.get('more') === '1';
     const r = await settle(outlookPart(env, t, olm[2], { waitUntil: (p) => ctx.waitUntil(p), wait: many, quick: many, more }));
     if (!r.ok) return json({ error: r.error }, 502);
-    return json(many ? rowOf(r.value) : r.value);
+    // `late` tells the page that the source failed and this is the older copy.
+    return json(many ? { ...rowOf(r.value), ...(r.value.problem ? { late: 1 } : {}) } : r.value);
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
@@ -800,7 +801,7 @@ export function browserMaxAge(path, body = null) {
   if (body && (body.pending || body.error)) return 0;
   // An older outlook is shown while a new one builds, and some have more posts
   // to read, so ask again next time.
-  if (body && (body.stale || body.more || (body.crowd && body.crowd.more)) && path.startsWith('/api/outlook')) return 0;
+  if (body && (body.stale || body.late || body.more || (body.crowd && body.crowd.more)) && path.startsWith('/api/outlook')) return 0;
   const hit = BROWSER_CACHE.find(([re]) => re.test(path));
   return hit ? hit[1] : 0;
 }

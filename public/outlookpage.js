@@ -70,7 +70,10 @@ function marketHtml(m, open) {
 }
 
 // ---------- reading what is out of date ----------
+// A few misses in a row mean a source is down or has had enough of us. Reading
+// further back in the posts is a nice extra, so that stops at the first miss.
 const GIVE_UP = 4;
+const DIGS = 10; // stocks per visit
 export async function readAhead(due, { api, live, onRow, onStep = () => {}, more = false }) {
   const jobs = due.flatMap(([t, parts]) => parts.map((p) => [t, p]));
   const missed = {}; // misses in a row for each part
@@ -79,12 +82,11 @@ export async function readAhead(due, { api, live, onRow, onStep = () => {}, more
   const lane = async () => {
     while (next < jobs.length && live()) {
       const [t, part] = jobs[next++];
-      // A few misses in a row mean its source is down or has had enough of us.
-      if ((missed[part] || 0) < GIVE_UP) {
+      if ((missed[part] || 0) < (more ? 1 : GIVE_UP)) {
         while (document.hidden && live()) await new Promise((r) => setTimeout(r, 1500));
         try {
           const row = await api(`/api/outlook/${encodeURIComponent(t)}/${part}?for=page${more ? '&more=1' : ''}`);
-          missed[part] = 0;
+          missed[part] = row.late ? (missed[part] || 0) + 1 : 0;
           if (live()) onRow(t, row);
         } catch {
           missed[part] = (missed[part] || 0) + 1;
@@ -197,7 +199,7 @@ export async function renderOutlook(app, api) {
     for (const [t] of batch) if (rows.has(t)) paintRow(t);
     // Few posts look ahead. Once every row is in, older ones are read for the
     // stocks that have too few to say much.
-    const thin = due.length ? [] : [{ ...(d.market.row || {}), t: 'SPY' }, ...shown()].filter((r) => r.crowd && r.crowd.more).slice(0, PER_VISIT);
+    const thin = due.length ? [] : [{ ...(d.market.row || {}), t: 'SPY' }, ...shown()].filter((r) => r.crowd && r.crowd.more).slice(0, DIGS);
     await readAhead(thin.map((r) => [r.t, ['crowd']]), {
       api,
       live,

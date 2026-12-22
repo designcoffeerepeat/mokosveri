@@ -112,7 +112,7 @@ const COMMON = [
   // "His top 10-year pick".
   R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
-  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly)? ${NUM}(?:(?: to | or |-)${NUM})?[- ](day|week|month|year|decade)s?\\b`, (m, c, before, after) => {
+  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly)? (?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](day|week|month|year|decade)s?\\b`, (m, c, before, after) => {
     const lead = m[0].toLowerCase();
     if (/^over/.test(lead) && !/next|coming/.test(lead)) return null;
     if (/^just/.test(lead) && !/^\s*(to go|left|until|away)/i.test(after)) return null;
@@ -122,7 +122,7 @@ const COMMON = [
     return n ? addDays(c.said, Math.round(n * UNIT[m[4].toLowerCase()])) : null;
   }),
   R('\\b(?:the )?coming (days|weeks|months)\\b', (m, c) => addDays(c.said, { days: 5, weeks: 21, months: 90 }[m[1].toLowerCase()])),
-  R('\\bnext week\\b', (m, c) => c.nextFriday),
+  R('\\b(?:next|this coming) week\\b', (m, c) => c.nextFriday),
   R('\\bnext month\\b', (m, c) => lastDay(c.Y, c.M + 1)),
   R('\\bnext quarter\\b', (m, c) => c.quarterEnd(1)),
   R('\\b(?:by|before|until|through) (?:the )?end of (?:the |this )?(week|month|quarter)\\b', (m, c) => (/week/i.test(m[1]) ? c.thisFriday : /month/i.test(m[1]) ? lastDay(c.Y, c.M) : c.quarterEnd())),

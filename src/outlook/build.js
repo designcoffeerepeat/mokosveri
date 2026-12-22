@@ -53,7 +53,9 @@ const ROW_MS = 12 * DAY;
 export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 
 // ---------- storage ----------
-const partKey = (part, t) => `ol:v3:${part}:${t}`;
+// Raise a part's number when what it stores, or how it reads, changes.
+const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 4, bets: 3 };
+const partKey = (part, t) => `ol:v${VERSION[part]}:${part}:${t}`;
 const rowKey = (t) => `olrow:v3:${t}`;
 
 async function load(env, k) {

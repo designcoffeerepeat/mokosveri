@@ -223,6 +223,17 @@ for (const [body, t, price, tag, want] of [
   ['$SMCI huge rally incoming in the new year.', 'SMCI', 26, null, [1, null, 'weeks']],
   // The price and the far-off time are two separate thoughts.
   ['$NVDA back to 150 soon. Will be huge in 2030', 'NVDA', 135, 'Bullish', [1, null, 'long']],
+  ['$RDDT 130 soon !', 'RDDT', 112.4, 'Bullish', [1, 130, null]],
+  ['$RDDT breaking out. 145 next', 'RDDT', 112, null, [1, 145, null]],
+  ['$RDDT Over $200 soon. Could hit $300 in 2027', 'RDDT', 112.4, 'Bullish', [1, 300, 'long']], // the price that has a date
+  ['$RDDT 80 within a few months', 'RDDT', 113, 'Bearish', [-1, 80, 'near']],
+  ['$RDDT 120+ this coming week', 'RDDT', 109, 'Bullish', [1, 120, 'weeks']],
+  ['$RDDT might go up till $130 before major pull back', 'RDDT', 113.6, null, [1, 130, null]],
+  ['$RDDT growth is falling hard. 90 dollars next earnings', 'RDDT', 113.7, 'Bearish', [-1, 90, 'near']],
+  ['$SOFI looks ready to melt up into eoy', 'SOFI', 12.9, null, [1, null, 'weeks']],
+  // A choice between up and down, and a wish.
+  ['$RDDT rug pull this week or straight to $125', 'RDDT', 113.3, null, null],
+  ['$SOFI a squeeze into eoy would be the funniest outcome', 'SOFI', 13, null, null],
   // A tag or a mood alone, day trades, questions, looking back, support levels.
   ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
   ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
