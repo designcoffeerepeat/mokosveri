@@ -343,6 +343,43 @@ for (const [body, t, price, tag, want] of [
   ['$SNAP they will have $15+billion in revenue by 2029', 'SNAP', 5.9, null, null],
   ['$SNAP can this go to 15 already', 'SNAP', 5.9, null, null],
   ['$SMCI if it holds here over the next three days, that would be a breakout', 'SMCI', 26, null, null],
+  // Where it stands, where it has been, what it would take, and what is waved away.
+  ['$DKNG unbelievable, we are down into the $15 range', 'DKNG', 15.72, null, null],
+  ['$FCEL 6 to 30, and back to 6', 'FCEL', 6.81, null, null],
+  ['$JPM fell hard after the print, dropping to 280', 'JPM', 300, null, null],
+  ['$JPM looks weak, dropping to 280 soon', 'JPM', 300, null, [-1, 280, null]],
+  ['$JOBY forming a double bottom. Needs a break above the $4.11 area for confirmation.', 'JOBY', 3.82, null, null],
+  ['$GS still weak, need to get back over 1k in 1Q27', 'GS', 801, null, null],
+  ['$PANW a quick drop to 400 would be a gift', 'PANW', 490, null, null],
+  ['$PANW the next leg down to 400 will be brutal', 'PANW', 490, null, [-1, 400, null]],
+  ['$F this only ends green next year if the Fed stops hiking', 'F', 12.5, null, null],
+  ['$JPM well so much for 400 this year which we were on our way to', 'JPM', 295.6, null, null],
+  ['$LULU bears are the worst. 0.01% chance of going bankrupt in the next 10 years', 'LULU', 93.8, null, null],
+  ['$CHWY took profit thinking it would go back to 22-23. Big mistake.', 'CHWY', 27, null, null],
+  ['$KWEB cut in half in just a year and still no letting up on the selling', 'KWEB', 26, null, null],
+  // A range on both sides of today's price, averages, filings and other counts.
+  ['$F 12-13 EOY', 'F', 12.26, null, null],
+  ['$FSLR 9 about to cross the 20 and ATR lows', 'FSLR', 150.58, null, null],
+  ['$LYFT buyback slowed a lot in Q3, per the Q3 10-Q', 'LYFT', 15.17, null, null],
+  ['$BAC Markets expect a 25 bp hike, but the bigger question is what 2027 looks like', 'BAC', 46.7, null, null],
+  ['$SBUX going to 90 stores in 2027', 'SBUX', 85, null, null],
+  ['$CHWY somebody sold over 16 million shares 10 Dec 2026 trade at your own risk', 'CHWY', 27.6, null, null],
+  // About the market, or another company, in a post tagged with this one.
+  ["$DKNG plenty of holiday cheer for '27, history shows the market loves to bounce back after a flat year", 'DKNG', 17.3, null, null],
+  ['$TTD ZETA likely to 3x it in market cap next year', 'TTD', 14.9, null, null],
+  ['$RIVN Part of the rally was due to the $GS bullish forecast of a 20% rise in car profits next year', 'GS', 819, null, null],
+  ['$TKO just got a $255 pt from $MS. I see $225 before next er in late Feb', 'MS', 162, null, null],
+  ['$TKO just got a $255 pt from $MS. I see $225 before next er in late Feb', 'TKO', 200, null, [1, 225, 'near']],
+  ['$NKE $LULU Long term, these will continue to squeeze downward', 'LULU', 92, null, [-1, null, 'long']],
+  // Without a price, the direction has to stand near the date in a plain sentence.
+  ['$FCEL has a CFO who will not repeat the goal for the year, after the dilution of last summer, and the plan for the plant in Germany now runs into 2027', 'FCEL', 7.4, null, null],
+  ["$SOFI I'm afraid it gets smacked down again after the hot print, and then comes the sell-off next week after everyone is back", 'SOFI', 12.96, null, [-1, null, 'weeks']],
+  // More ways to say it.
+  ["$PANW next stop $600, wouldn't be surprised if we see $1000 by end of 2027", 'PANW', 490, null, [1, 1000, 'long']],
+  ['$JD will move and breakout to 40', 'JD', 26.4, null, [1, 40, null]],
+  ['$ADBE then it goes down to low $100 in 3-5 yrs', 'ADBE', 203, null, [-1, 100, 'long']],
+  ['$ADBE this makes it a 250 dollar stock', 'ADBE', 192, null, [1, 250, null]],
+  ['$DKNG around $22 by Super Bowl 2-14-27 IMHO', 'DKNG', 15.65, null, [1, 22, 'near']],
   // The price beside a date is the one meant for it, and the other way round.
   ['$TSLA going to 450 tomorrow and 500 by March', 'TSLA', 390, null, [1, 500, 'near']],
   ['$PYPL big savings by year-end, my target is $61 in a few months', 'PYPL', 55, null, [1, 61, 'near']],
@@ -356,6 +393,8 @@ for (const [body, t, price, tag, want] of [
   ['$RDDT nice day. Go to $120+ please', 'RDDT', 114, null, null],
   ['$ASTS i need to hit $37 by feb 27. Wish me luck', 'ASTS', 31, null, null],
   ['$COST Will Costco be included with a Santa Rally', 'COST', 1047, null, null],
+  ['$CHWY Come on, get back to $30 so I can break even', 'CHWY', 26.4, null, null],
+  ['$DKNG May as well just go to $3 already', 'DKNG', 16, null, null],
   // A tag or a mood alone, day trades, questions, looking back, support levels.
   ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
   ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
@@ -370,6 +409,8 @@ for (const [body, t, price, tag, want] of [
   ['$PLTR I bet this thing shoots straight to $115.', 'PLTR', 205, null, null], // a rise that ends lower is a slip
   // Feeds, adverts and someone else's target.
   ['FLOW ALERT $MU $5.74M in the Dec 23 $780 calls', 'MU', 768, null, null],
+  ['$GE Short Trade Target 1: 306.59 Profit: 9% Cover: 343.38 Loss: 1.9% P/L ratio: 4.7 : 1, Excellent', 'GE', 336, null, null],
+  ['Puts are piling onto $JD Two $27 January put prints hit the ask, a bearish bet before the January 15 expiry', 'JD', 26.3, null, null],
   ['$NKE Jefferies kept its Buy rating and $60 price target', 'NKE', 32, null, null],
   ['$CELH Buy Rating Reaffirmed, $38 Price Target', 'CELH', 33, null, null],
   ['$CCL $6.9M call, open interest was 591, betting it climbs past $33 by April', 'CCL', 31, null, null],

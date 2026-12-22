@@ -29,12 +29,12 @@ const count = (s) => {
   const k = String(s || '').toLowerCase().replace(/ of$/, '');
   return k in WORDS ? WORDS[k] : Number(k) || 0;
 };
-const UNIT = { day: 1, session: 1.4, week: 7, month: 30.4, quarter: 91, year: 365, decade: 3650 };
+const UNIT = { day: 1, session: 1.4, week: 7, wk: 7, month: 30.4, mo: 30.4, quarter: 91, year: 365, yr: 365, decade: 3650 };
 
 // Words that make "in two weeks" a look back ("fell 20% in two weeks", "is up
 // 14% in a week") unless something in the same breath looks ahead ("will double
 // in two weeks").
-const BACK = /\b(?:up|down) (?:\S+ ){0,2}?[\d,.]+%(?:[^.;!?]|\.(?=\d))*$|\b(fell|falls|fallen|dropped|drops|lost|loses|gained|gains|soared|soars|surged|surges|slid|slides|tumbled|tumbles|plunged|rose|rises|jumped|jumps|climbed|climbs|ran|went|rallied|gapped|bounced|spiked|popped|crashed|tanked|sank|slipped|boosted|bought|sold|dumped|was|were|had|did|made|since|past|last|previous|trailing|already|ago|yesterday)\b(?:[^.;!?]|\.(?=\d))*$/i;
+const BACK = /\b(?:up|down) (?:\S+ ){0,2}?[\d,.]+%(?:[^.;!?]|\.(?=\d))*$|\b(fell|falls|fallen|dropped|drops|lost|loses|gained|gains|soared|soars|surged|surges|slid|slides|tumbled|tumbles|plunged|rose|rises|jumped|jumps|climbed|climbs|ran|went|rallied|gapped|bounced|spiked|popped|crashed|tanked|sank|slipped|halved|cut in half|doubled|tripled|raised|hitting|boosted|bought|sold|dumped|was|were|had|did|made|since|past|last|previous|trailing|already|ago|yesterday)\b(?:[^.;!?]|\.(?=\d))*$/i;
 const AHEAD = /\b(will|would|could|can|may|might|should|gonna|going to|expects?|expected|predicts?|sees?|forecasts?|calls? for|calling for|likely)\b(?:[^.;!?]|\.(?=\d))*$/i;
 // "Its best week in two years".
 const SINCE = /\b(?:only|first|best|worst|biggest|largest|lowest|highest|busiest|strongest|weakest|longest|most)\b[^.,;!?]{0,40}$/i;
@@ -77,14 +77,16 @@ const COMMON = [
     const mon = monthOf(m[3]);
     // "In October" said in December looks back, not ten months ahead.
     if (!m[5] && mon < c.M && c.M - mon <= 3) return null;
+    if (mon === c.M && !m[4] && /^(?:in|this)$/i.test(m[1]) && looksBack(before)) return null; // "sold off in Dec"
     const y = m[5] ? yearOf(m[5].replace("'", '')) : c.yearFor(mon);
     const part = `${m[1]} ${m[2] || ''}`.toLowerCase();
     const d = Number(m[4]);
     return d >= 1 && d <= 31 ? ymd(y, mon, d) : /early/.test(part) ? ymd(y, mon, 10) : /mid/.test(part) ? ymd(y, mon, 15) : lastDay(y, mon);
   }),
-  R(`\\b${MONTH}\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?)?,? (20[2-9]\\d)\\b`, (m, c) => {
-    if (!m[2]) return lastDay(Number(m[3]), monthOf(m[1]));
-    const d = ymd(Number(m[3]), monthOf(m[1]), Number(m[2]));
+  R(`(?:(?<![$.,\\d])\\b(\\d{1,2})(?:st|nd|rd|th)? (?:of )?)?\\b${MONTH}\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?)?,? (20[2-9]\\d)\\b`, (m, c) => {
+    const day = Number(m[1] || m[3]);
+    if (!day || day > 31) return lastDay(Number(m[4]), monthOf(m[2]));
+    const d = ymd(Number(m[4]), monthOf(m[2]), day);
     return d > addDays(c.said, 1) ? d : null; // a dateline
   }),
   // The rest of this year: "by year end", "to finish 2026", "EOY".
@@ -104,6 +106,7 @@ const COMMON = [
   R('\\b(?:in|by|for|through|this|next|end of|into) q([1-4])\\b(?! ?20\\d\\d)', (m, c) => {
     const q = Number(m[1]) - 1;
     const now = Math.floor(c.M / 3);
+    if (/^in/i.test(m[0]) && !/^into/i.test(m[0]) && now - q === 1) return null; // "in Q3" said in Q4 is over
     return lastDay(q < now ? c.Y + 1 : c.Y, q * 3 + 2);
   }),
   // A later year: "in 2027", "his top 2027 pick", "by 2031", "'28". "By" the
@@ -122,7 +125,7 @@ const COMMON = [
   // "His top 10-year pick".
   R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
-  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](?:trading |business |calendar )?(day|week|month|quarter|year|decade|session)s?\\b`, (m, c, before, after) => {
+  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](?:trading |business |calendar )?(day|week|wk|month|mo|quarter|year|yr|decade|session)s?\\b`, (m, c, before, after) => {
     const lead = m[0].toLowerCase();
     if (/^over/.test(lead) && !/next|coming/.test(lead)) return null;
     if (/^just/.test(lead) && !/^\s*(to go|left|until|away)/i.test(after)) return null;
@@ -165,8 +168,9 @@ const TRADER = [
     const mon = Number(m[1]) - 1;
     return ymd(m[3] ? yearOf(m[3]) : c.yearFor(mon), mon, Number(m[2]));
   }),
+  R('(?<![\\d-])(1[0-2]|0?[1-9])-(3[01]|[12]\\d|0?[1-9])-(20[2-9]\\d|2[6-9]|3\\d)(?![\\d-])', (m) => ymd(yearOf(m[3]), Number(m[1]) - 1, Number(m[2]))), // "by 2-14-27"
   R('\\bweek ahead\\b', (m, c) => c.thisFriday),
-  R('\\b(?:tomm?orr?\\w{0,3}|2morr?\\w{0,3}|tmrr?\\w{0,2}|tmw)\\b', (m, c) => addDays(c.said, c.dow === 5 ? 3 : c.dow === 6 ? 2 : 1)),
+  R('\\b(?:tomm?orr?\\w{0,3}|tomr+\\w{0,3}|2morr?\\w{0,3}|tmrr?\\w{0,2}|tmw)\\b', (m, c) => addDays(c.said, c.dow === 5 ? 3 : c.dow === 6 ? 2 : 1)),
   R('\\b(?:eow|this week|(?:end|rest) of (?:the |this )?week)\\b', (m, c, before) => (looksBack(before) ? null : c.thisFriday)),
   R('\\b(by |on |for |before |until |next |this |come )?(mon|tue|tues|wednes|thu|thurs|fri)(?:day)?\\b', (m, c, before, after) => {
     if (/^(mon|tue|thu|fri)$/i.test(m[0])) return null;
@@ -203,7 +207,7 @@ const VAGUE = [
 const VAGUE_DAYS = { weeks: 30, near: 120, long: 400 };
 
 // Most sentences name no time at all, so they are turned away cheaply.
-const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]|h[12]|eo[wmyq]\b|tom|2mor|tmr|tmw|mon|tue|wed|thu|fri|earning|er\b|print|report|new year|spring|summer|fall|autumn|winter|christmas|xmas|holiday|santa|labor|leaps)|week|month|year|\byr|quarter|\bdays?\b|decade|term\b|long[- ](?:run|haul)|\d\/\d/i;
+const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]|h[12]|eo[wmyq]\b|tom|2mor|tmr|tmw|mon|tue|wed|thu|fri|earning|er\b|print|report|new year|spring|summer|fall|autumn|winter|christmas|xmas|holiday|santa|labor|leaps)|week|month|year|\byr|quarter|\bdays?\b|decade|term\b|long[- ](?:run|haul)|\d\/\d|\d-\d\d?-\d\d/i;
 
 export const mentionsTime = (text) => TIMEY.test(text);
 
