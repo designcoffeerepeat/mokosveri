@@ -208,6 +208,13 @@ assert.ok(/Too early to call/.test(th), 'small samples are called out');
 assert.ok(/Does the grade mean anything/.test(th));
 assert.ok(/Logging started/.test(trackHtml({ picks: 0 })));
 
+// --- feed health and drop reasons, read by the Breakout watchlist
+assert.equal(d.feeds.spy, true);
+assert.equal(typeof d.feeds.openInsider, 'boolean');
+assert.match(d.why.RUNR, /past the 20% limit/);
+assert.ok(d.picks.every((p) => !d.why[p.ticker]), 'no drop reason for a stock on the list');
+assert.ok(Array.isArray(d.unsure));
+
 // --- list length follows what qualifies
 const fake = (n) => ({ picks: Array.from({ length: n }, (_, i) => ({ ...d.picks[0], ticker: `T${i}` })), rules: { maxRunPct: 20, minScore: 30 }, updated: new Date().toISOString(), leftOff: { weak: 2, lowScore: 1 } });
 const h8 = breakoutHtml(fake(8));

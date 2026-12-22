@@ -369,17 +369,34 @@ export async function buildBreakout(env) {
   const stSet = new Set(stList.map((r) => r.ticker));
   const insMap = new Map(insList.map((r) => [r.ticker, r]));
 
+  // Which feeds really answered. The merged insider list hides a failed half,
+  // so both of its sources are listed on their own. The paper portfolio
+  // (src/paper.js) reads this so an outage is never taken for a removal.
+  const insSrc = ins.ok ? ins.value.status : {};
+  const feeds = {
+    sec: insSrc.secStore > 0,
+    openInsider: insSrc.openInsider > 0,
+    congress: congList.length > 0,
+    reddit: apeList.length > 0,
+    stocktwits: stList.length > 0,
+    spy: spy.ok && spy.value.bars.length > 0,
+  };
+  // Why each candidate that is not on the list was left off, and the ones that
+  // could not be judged because a price or news request failed.
+  const why = {};
+  const unsure = new Set();
+
   const tickers = pickCandidates({ insiders: insList, congress: congList, ape: apeList, trending: stList });
   const skipped = { ran: 0, etf: 0, thin: 0, data: 0 };
   const rows = await pool(tickers, 6, async (t) => {
     const px = await chart(env, t, HISTORY_RANGE);
-    if (/ETF|FUND|INDEX|CRYPTO/i.test(px.meta.instrumentType || '')) return void skipped.etf++;
+    if (/ETF|FUND|INDEX|CRYPTO/i.test(px.meta.instrumentType || '')) return (why[t] = 'It is a fund, not a stock'), void skipped.etf++;
     const tech = computeTechnicals(px.bars, spy.ok ? spy.value.bars : null);
-    if (!tech || px.bars.length < 70) return void skipped.data++;
-    if (tech.price < MIN_PRICE || (tech.avgVolume20 || 0) * tech.price < MIN_DOLLAR_VOL) return void skipped.thin++;
+    if (!tech || px.bars.length < 70) return unsure.add(t), void skipped.data++;
+    if (tech.price < MIN_PRICE || (tech.avgVolume20 || 0) * tech.price < MIN_DOLLAR_VOL) return (why[t] = 'It trades too thinly to pass the filters'), void skipped.thin++;
     const f = setupFacts(px.bars);
     const run = recentRun(f);
-    if (run >= MAX_RUN_PCT) return void skipped.ran++;
+    if (run >= MAX_RUN_PCT) return (why[t] = `It is up ${Math.round(run)}% in the last 1 to 3 months, past the ${MAX_RUN_PCT}% limit`), void skipped.ran++;
     const insAgg = insMap.get(t);
     const ct = congList.filter((x) => x.ticker === t);
     const parts = {
@@ -405,14 +422,17 @@ export async function buildBreakout(env) {
       spark: px.bars.slice(-63).map((b) => +b.c.toFixed(2)),
     };
   });
+  rows.forEach((r, i) => r && r.error && unsure.add(tickers[i]));
   let live = rows.filter((r) => r && !r.error);
   for (const r of live) r.score = setupScore(Object.values(r.parts));
   live.sort((a, b) => b.score - a.score);
 
   // Headlines for the leading names; good or bad news can reorder them.
   const top = live.slice(0, MAX_NEWS);
+  for (const r of live.slice(MAX_NEWS)) why[r.ticker] = `Its setup score (${r.score}) ranked below the top ${MAX_NEWS}`;
+  const noNews = new Set();
   await pool(top, 5, async (r) => {
-    const n = await news(env, r.ticker).catch(() => null);
+    const n = await news(env, r.ticker).catch(() => (noNews.add(r.ticker), null));
     r.parts.news = newsPart(n);
     r.score = setupScore(Object.values(r.parts));
   });
@@ -463,6 +483,11 @@ export async function buildBreakout(env) {
     });
   // Names that scored but were left off, so the page can say so.
   const left = graded.filter((g) => !qualifies(g));
+  for (const { r, rel } of left) {
+    why[r.ticker] = rel.grade === 'D' ? 'Its reliability grade fell to D' : `Its setup score fell to ${r.score}, under the ${MIN_SCORE} needed`;
+    // Up to 10 points come from headlines, so without them this is not a verdict.
+    if (noNews.has(r.ticker)) unsure.add(r.ticker);
+  }
   const leftOff = { weak: left.filter((g) => g.rel.grade === 'D').length, lowScore: left.filter((g) => g.rel.grade !== 'D').length };
   let logged = 'off';
   if (env.DB) {
@@ -474,6 +499,9 @@ export async function buildBreakout(env) {
     updated: new Date().toISOString(),
     picks,
     leftOff,
+    feeds,
+    why,
+    unsure: [...unsure],
     rules: { maxRunPct: MAX_RUN_PCT, insiderDays: days, minScore: MIN_SCORE, rebuildMinutes: 60 },
     status: {
       candidates: tickers.length,
@@ -482,7 +510,7 @@ export async function buildBreakout(env) {
       failed: rows.filter((r) => r && r.error).length,
       reddit: ape.ok ? 'ok' : ape.error,
       stocktwits: st.ok ? 'ok' : st.error,
-      insiders: ins.ok ? 'ok' : ins.error,
+      insiders: !ins.ok ? ins.error : feeds.sec || feeds.openInsider ? 'ok' : 'no data',
       congress: cong.ok ? 'ok' : cong.error,
       logged,
     },

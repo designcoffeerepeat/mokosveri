@@ -1,6 +1,7 @@
 // Accounts UI: #/login, #/signup, #/account (watchlist, password, admin).
 import { esc, req, getMe, setMe, me, logout } from './session.js';
 import { mountWatchTable } from './wltable.js';
+import { mountPaper } from './paper.js';
 import { openImport } from './csvimport.js';
 
 const ago = (ms) => {
@@ -160,9 +161,12 @@ export async function renderSignup(app) {
 
 // ---------- account: named watchlists ----------
 const CUR_KEY = 'wlCurrent';
+// The automatic Breakout watchlist, shown as a tab next to your own lists.
+const AUTO = 'breakout';
+const listId = (v) => (v === AUTO ? AUTO : parseInt(v, 10) || null);
 const readCur = () => {
   try {
-    return parseInt(localStorage.getItem(CUR_KEY), 10) || null;
+    return listId(localStorage.getItem(CUR_KEY));
   } catch {
     return null;
   }
@@ -211,7 +215,8 @@ export async function renderAccount(app) {
   const listErr = (m) => ($('#listErr').textContent = m || '');
   let lists = [];
   let maxLists = 10;
-  let cur = parseInt(new URLSearchParams(location.hash.split('?')[1] || '').get('list'), 10) || readCur();
+  let cur = listId(new URLSearchParams(location.hash.split('?')[1] || '').get('list')) || readCur();
+  let autoCount = null;
   let mode = null; // 'new' | 'rename' | 'delete'
 
   $('#logoutBtn').addEventListener('click', async () => {
@@ -226,6 +231,7 @@ export async function renderAccount(app) {
           (l) => `<button type="button" role="tab" class="wl-tab${l.id === cur ? ' on' : ''}" aria-selected="${l.id === cur}" data-id="${l.id}">${esc(l.name)}<span class="wl-count">${l.count}</span></button>`
         )
         .join('') +
+      `<button type="button" role="tab" class="wl-tab auto${cur === AUTO ? ' on' : ''}" aria-selected="${cur === AUTO}" data-auto title="Runs by itself with a pretend $10,000">Breakout watchlist${autoCount == null ? '' : `<span class="wl-count">${autoCount}</span>`}</button>` +
       (mode === 'new'
         ? `<form class="wl-inline" id="newForm"><input maxlength="40" placeholder="List name" aria-label="New list name" required /><button type="submit" class="btn-primary sm">Create</button><button type="button" class="btn-ghost sm" data-cancel>Cancel</button></form>`
         : lists.length < maxLists
@@ -249,6 +255,16 @@ export async function renderAccount(app) {
     writeCur(id);
     mode = null;
     paintTabs();
+    if (id === AUTO) {
+      $('#impBox').innerHTML = '';
+      mountPaper($('#wlSlot'), {
+        onData: (d) => {
+          autoCount = d.holdings.length;
+          if (mode == null) paintTabs();
+        },
+      });
+      return;
+    }
     mountWatchTable($('#wlSlot'), id, {
       onAuthLost: toLogin,
       onData: (d) => {
@@ -272,10 +288,14 @@ export async function renderAccount(app) {
       return;
     }
     const want = pick || cur;
-    show(lists.some((l) => l.id === want) ? want : lists[0].id);
+    show(want === AUTO || lists.some((l) => l.id === want) ? want : lists[0].id);
   }
 
   root.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-auto]')) {
+      if (cur !== AUTO) show(AUTO);
+      return;
+    }
     const tab = e.target.closest('.wl-tab[data-id]');
     if (tab) {
       if (+tab.dataset.id !== cur) show(+tab.dataset.id);
