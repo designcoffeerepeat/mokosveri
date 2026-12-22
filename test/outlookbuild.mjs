@@ -13,7 +13,7 @@ const HOUR = 36e5;
 const DAY = 864e5;
 Date.now = () => NOW;
 
-const { AGES, PARTS, holdingsOf, partKey, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
+const { AGES, PARTS, VERSION, holdingsOf, partKey, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
 const { canDig, fetchPosts } = await import('../src/outlook/crowd.js');
 const { shapeSignals, withSaved } = await import('../src/outlook/signals.js');
 const { savePicks, AIPICKS_KEY, HELD_KEY } = await import('../src/aipicks.js');
@@ -285,8 +285,18 @@ assert.equal(board.pages.find((p) => p.id === 'saved').n, 1);
 assert.ok(board.stale.some(([t, parts]) => t === 'GME' && !parts.includes('bets') && parts.length === 4) && !board.stale.some(([t]) => t === 'NVDA'));
 assert.ok(board.market.views.some((v) => v.name === 'Tom Lee') && board.market.row.t === 'SPY');
 assert.equal((await outlookBoard(env, { now: NOW + 10 * DAY })).stocks.find((s) => s.t === 'NVDA').likely, undefined, 'a view over nine days old is not shown');
-assert.deepEqual(staleParts(['X'], new Map([['X', { at: Object.fromEntries(PARTS.map((p) => [p, NOW])) }]]), NOW), []);
-assert.deepEqual([staleParts(['X'], new Map([['X', { at: { likely: NOW, analysts: NOW, people: NOW, crowd: NOW } }]]), NOW), staleParts(['X'], new Map([['X', { at: { likely: NOW, analysts: NOW, people: NOW, crowd: NOW } }]]), NOW, PARTS)], [[], [['X', ['bets']]]], 'a stock that only lacks bets is not waiting on the page');
+const rowsAt = (at, v = VERSION) => new Map([['X', { at, v }]]);
+const allNow = Object.fromEntries(PARTS.map((p) => [p, NOW]));
+assert.deepEqual(staleParts(['X'], rowsAt(allNow), NOW), []);
+assert.deepEqual([staleParts(['X'], rowsAt({ ...allNow, bets: 0 }), NOW), staleParts(['X'], rowsAt({ ...allNow, bets: 0 }), NOW, PARTS)], [[], [['X', ['bets']]]], 'a stock that only lacks bets is not waiting on the page');
+assert.deepEqual(staleParts(['X'], rowsAt(allNow, { ...VERSION, crowd: VERSION.crowd - 1 }), NOW), [['X', ['crowd']]], 'a part that is read in a new way is read again');
+// A row that lost a part gets it back from what is stored, without a fetch.
+await env.DB.prepare("UPDATE cache SET v = json_remove(v, '$.at.analysts', '$.analysts') WHERE k LIKE 'olrow:%:NVDA'").run();
+assert.deepEqual((await outlookRow(env, 'NVDA', NOW)).due, ['analysts']);
+calls = [];
+await outlookPart(env, 'NVDA', 'analysts', { now: NOW, wait: true });
+const mended = await outlookRow(env, 'NVDA', NOW);
+assert.deepEqual([mended.due, mended.analysts.long[1], calls.length], [[], 151, 0]);
 
 // ---------- what the funds hold ----------
 const fundEnv = makeEnv();

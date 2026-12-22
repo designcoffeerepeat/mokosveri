@@ -53,8 +53,9 @@ const ROW_MS = 12 * DAY;
 export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 
 // ---------- storage ----------
-// Raise a part's number when what it stores, or how it reads, changes.
-const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 5, bets: 3 };
+// Raise a part's number when what it stores, or how it reads, changes. Rows
+// note it too, so the outlook page then asks for that part again.
+export const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 5, bets: 3 };
 export const partKey = (part, t) => `ol:v${VERSION[part]}:${part}:${t}`;
 const rowKey = (t) => `olrow:v3:${t}`;
 
@@ -380,7 +381,7 @@ const ROW = {
 };
 
 // The row fields one built part fills in.
-export const rowOf = (d) => ({ t: d.ticker, n: d.name, k: d.kind, p: d.price, at: { [d.part]: d.at }, [d.part]: d.na ? null : ROW[d.part](d) });
+export const rowOf = (d) => ({ t: d.ticker, n: d.name, k: d.kind, p: d.price, at: { [d.part]: d.at }, v: { [d.part]: VERSION[d.part] }, [d.part]: d.na ? null : ROW[d.part](d) });
 
 // ---------- one part of one stock ----------
 const HIDE = new Set(['busy', 'kept', 'posts']);
@@ -404,7 +405,11 @@ export async function outlookPart(env, ticker, part, { waitUntil = null, now = D
   const hit = await load(env, partKey(part, ticker));
   const old = hit ? now - hit.at : Infinity;
   const dig = more && old < age.keep && canDig(hit.posts);
-  if (old < (wait ? age.scan : age.fresh) && !dig) return shown(hit);
+  if (old < (wait ? age.scan : age.fresh) && !dig) {
+    // The outlook page only asks for what its row lacks, so fill that in.
+    if (wait) await store(env, [patchStmt(env, rowKey(ticker), rowOf(hit), ROW_MS, now)]);
+    return shown(hit);
+  }
   const go = () => rebuild(env, ticker, part, hit, now, { quick, dig });
   if (old < age.keep && !wait && !dig && waitUntil) {
     if (await claim(env, partKey(part, ticker), now)) waitUntil(go().catch(() => {}));
@@ -440,8 +445,8 @@ const SCAN = PARTS.filter((p) => p !== 'bets');
 export function staleParts(list, rows, now = Date.now(), parts = SCAN) {
   const out = [];
   for (const t of list) {
-    const at = (rows.get(t) || {}).at || {};
-    const due = parts.filter((p) => now - (at[p] || 0) > AGES[p].scan);
+    const { at = {}, v = {} } = rows.get(t) || {};
+    const due = parts.filter((p) => v[p] !== VERSION[p] || now - (at[p] || 0) > AGES[p].scan);
     if (due.length) out.push([t, due]);
   }
   return out;
