@@ -65,6 +65,8 @@ for (const [s, want] of [
   ['Calm for the rest of the year', ['weeks', '2026-12-31']],
   ['Ditched it all in less than a week', null],
   ['Posts its best gain in 2 months', null],
+  ['Went from $18.46 to $20.55 in three weeks', null],
+  ['Trades at 20 times earnings for 2027', null],
   ['Will be the biggest company in 5 years', ['long', '2031-12-21']],
 ]) assert.deepEqual(when(s), want, s);
 for (const [s, want] of [
@@ -92,6 +94,8 @@ for (const [s, want] of [
   ['going to 470 in <1 year', ['long', '2027-12-22']],
   ['the only bearish ticker in 6 years running', null],
   ['closed $31.25 after the earnings beat', null],
+  ['ready to pop within the next 5 trading days', ['weeks', '2026-12-27']],
+  ['the copay went up to $175 for ER', null],
 ]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
 // Counted from today, and dropped once the time is up.
 assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
@@ -329,6 +333,23 @@ for (const [body, t, price, tag, want] of [
   ['$EONR no dilution, low double digit % for 5 years', 'EONR', 0.23, null, null],
   ["$SPY doesn't seem to be ready to give any Santa rally", 'SPY', 728, null, null],
   ['$AAPL would not consider the long-term trend to be bearish', 'AAPL', 341, null, null],
+  ['$NIO a break above 2.90 should confirm it.', 'NIO', 2.74, null, null],
+  ['$ORCL back over 125 and 130 is next', 'ORCL', 118, null, [1, 130, null]],
+  ['$PLTR ran from 186.46 to 209.55 in three sessions', 'PLTR', 203, null, null],
+  ["$BABA I've seen this go up fast to 150 in a flash", 'BABA', 85, null, null],
+  ['$SOUN I thought this would break $2 by Christmas, I was wrong.', 'SOUN', 2.6, null, null],
+  ['$PFE took an entire year to recover just to crash again in December', 'PFE', 26, null, null],
+  ['$SOUN is trading near ~$2.94 with the 2027 plan out', 'SOUN', 2.6, null, null],
+  ['$SNAP they will have $15+billion in revenue by 2029', 'SNAP', 5.9, null, null],
+  ['$SNAP can this go to 15 already', 'SNAP', 5.9, null, null],
+  ['$SMCI if it holds here over the next three days, that would be a breakout', 'SMCI', 26, null, null],
+  // The price beside a date is the one meant for it, and the other way round.
+  ['$TSLA going to 450 tomorrow and 500 by March', 'TSLA', 390, null, [1, 500, 'near']],
+  ['$PYPL big savings by year-end, my target is $61 in a few months', 'PYPL', 55, null, [1, 61, 'near']],
+  // Somebody else's words: quotes, shared headlines, and what Wall Street says.
+  ['$BABA the clown again: "after their bullish predictions for this year failed" lol', 'BABA', 85, null, null],
+  ["$CRM Nasdaq Sell-Off: You'll Regret Not Buying These 3 Stocks Heading Into 2027", 'CRM', 155, null, null],
+  ["$ORCL Wall Street's average target is sitting around $207", 'ORCL', 118, null, null],
   // What they hope for is not what they expect.
   ['$SOFI hoping 14 plus by this month end if we get lucky', 'SOFI', 13, 'Bullish', null],
   ['$MSTR would love to see over 70$ by Thursday', 'MSTR', 61, null, null],

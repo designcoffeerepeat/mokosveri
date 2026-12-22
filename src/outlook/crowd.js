@@ -29,7 +29,7 @@ const WORD = /^(?:ALL|ANY|ARE|BIG|CAN|DAY|EAT|FAST|FOR|FUN|GAIN|GOOD|HAS|HOPE|KE
 // front of the first one belongs to all of them. What follows a stock that is
 // only compared to belongs to nobody.
 export function partFor(body, ticker) {
-  let s = decode(String(body || '')).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').trim();
+  let s = decode(String(body || '')).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/~(?=\s?\$?\d)/g, '').replace(/\s+/g, ' ').trim();
   const names = new Set([...s.matchAll(CASHTAG)].map((m) => m[1].toUpperCase()));
   // "$AMD $NVDA AMD to 500, NVDA to 200": there the bare names tell them apart.
   if (names.size > 1) s = s.replace(/(?<![$\w.])[A-Z]{3,5}(?![a-z.]\w|\w)/g, (x) => (names.has(x) && !WORD.test(x) ? `$${x}` : x));
@@ -57,22 +57,22 @@ export function partFor(body, ticker) {
 }
 
 // Bots, adverts, option-flow feeds, shared articles and other people's calls.
-const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:market recap|link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|golden sweeps?|(?:call|put) buyers|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|open interest|at the (?:ask|bid|mid)\b|blocks? of \d|net (?:bullish|bearish)|(?:call|put) (?:selling|sweeps?)|put\/call ratio|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|(?:buy|sell|hold|outperform|overweight|underweight|neutral) rating|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|bofa|b of a|raymond james|deutsche bank|rosenblatt|keybanc|kbw|keefe|rbc|ubs|hsbc|td cowen|cowen|truist|susquehanna|loop capital|guggenheim|baird|william blair|wolfe research|tigress|wainwright|canaccord|macquarie|nomura|scotiabank|btig|benchmark co\w*|da davidson|craig-hallum|citi)\b/i;
+const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:market recap|link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|golden sweeps?|(?:call|put) buyers|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|open interest|at the (?:ask|bid|mid)\b|blocks? of \d|net (?:bullish|bearish)|(?:call|put) (?:selling|sweeps?)|put\/call ratio|insiderfinance|ask buys?|bid sells?|in premium|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|(?:street|consensus|average|avg|mean|median)(?:'s)? (?:\w+ |\$?\d+ )?(?:price )?targets?|(?:buy|sell|hold|outperform|overweight|underweight|neutral) rating|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|bofa|b of a|raymond james|deutsche bank|rosenblatt|keybanc|kbw|keefe|rbc|ubs|hsbc|td cowen|cowen|truist|susquehanna|loop capital|guggenheim|baird|william blair|wolfe research|tigress|wainwright|canaccord|macquarie|nomura|scotiabank|btig|benchmark co\w*|da davidson|craig-hallum|citi)\b/i;
 const INTRADAY = /\b(?:today|this (?:morning|afternoon|session)|(?:after|by|before) lunch|power hour|(?:next|within the|in an) hour|noon|midday|(?:by|before|into|til+|until|near|at) (?:the )?(?:close|open|bell)|eod|end of (?:the )?day|day'?s end|rest of the day|pre-?market|after ?hours|0dte|overnight|tonight|\d{1,2}(?::\d\d)? ?(?:am\b|pm\b|[ap]\.m))/i;
-const ASKING = /^(?:does|do (?:you|we|i)|is (?:this|it|there)|are (?:we|you|they)|can (?:we|i|you|someone|anyone)|what|when|where|who|why|how|anyone|which|should (?:i|we)|will (?:it|this|we|they|he|she|the|there|that)|imagine|if (?:everyone|everybody|only|all of))\b|\?\s*$/i;
+const ASKING = /^(?:does|do (?:you|we|i)|is (?:this|it|there)|are (?:we|you|they)|can (?:we|i|you|someone|anyone)|what|when|where|who|why|how|anyone|which|should (?:i|we)|can (?:this|it)|will (?:it|this|we|they|he|she|the|there|that)|imagine|if (?:everyone|everybody|only|all of))\b|\?\s*$/i;
 const WILL_IT = /^Will [A-Z]\w+ [a-z]/;
 // What other people say, mostly quoted to laugh at them.
-const HEARSAY = /\b(?:guys?|people|those|everyone|everybody|someone|somebody|bulls|bears|shorts|longs|they|clowns?|idiots?|folks)\b[^.,;!?]{0,25}\b(?:say(?:s|ing)?|said|call(?:s|ing) for|think(?:s|ing)?|thought|claim(?:s|ed|ing)?|scream(?:s|ing)?|yell(?:s|ing)?|wants?)\b/i;
+const HEARSAY = /\b(?:guys?|people|those|everyone|everybody|someone|somebody|investors|traders|buyers|bulls|bears|shorts|longs|they|clowns?|idiots?|folks)\b[^.,;!?]{0,25}\b(?:wait(?:s|ing)? for|say(?:s|ing)?|said|call(?:s|ing) for|think(?:s|ing)?|thought|claim(?:s|ed|ing)?|scream(?:s|ing)?|yell(?:s|ing)?|wants?)\b/i;
 // "Up to 130 before a major pullback" is a view both ways.
 const TURNS = /\bbefore (?:a |the |another |its |any )?(?:next |big |major |massive |huge |real |deep )*(?:pull ?-?back|crash|drop|dump|correction|rug ?pull|collapse|sell-?off|fall)\b/i;
 // Another company the post introduces: "Agility Robotics (AGLT) could 10x".
 const INTRODUCED = /\b[A-Z][a-z]+ \(([A-Z]{2,5})\)/g;
 // What they would like is not what they think will happen.
-const WISHING = /\bwould be (?:so |the |really |very |a |pretty )*(?:funn\w+|hilarious|nice|great|sweet|awesome|amazing|wild|crazy|cool|lovely|insane|epic|perfect)\b|\b(?:hop(?:e|ed|ing)|wish(?:ing)?|pray(?:s|er|ers|ing)?|please|pls|plz|(?:would|'d) love|all i want|dear santa|i (?:just |really )?need (?:it |this )?to)\b/i;
-const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\byears? ago\b|\b(?:reached|hit|met|passed|smashed|achieved)\b[^.!?]{0,24}\btargets?\b|\b(?:i called|since my|told you|remember when|used to be)\b/i;
+const WISHING = /\bwould be (?:so |the |really |very |a |pretty )*(?:funn\w+|hilarious|nice|great|sweet|awesome|amazing|wild|crazy|cool|lovely|insane|epic|perfect)\b|\b(?:hop(?:e|ed|ing)|wish(?:ing)?|pray(?:s|er|ers|ing)?|please|pls|plz|(?:would|'d) love|all i want|dear santa|dare|i (?:just |really )?need (?:it |this )?to)\b/i;
+const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\byears? ago\b|\b(?:reached|hit|met|passed|smashed|achieved)\b[^.!?]{0,24}\btargets?\b|\b(?:i called|since my|told you|remember when|used to be|(?:i|we) (?:really |honestly )?thought|(?:i|we)(?:'ve| have)? (?:seen|saw)|closed (?:up|down|green|red|higher|lower)|took (?:an?|\d+|the|about|over|nearly) [^.!?]{0,20}\b(?:days?|weeks?|months?|years?))\b|\bclosed [+-]\d/i;
 
-const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|melt(?:s|ing)?[- ]?up|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)(?![ -](?:digit|bottom|top|check|dip|edged))|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green(?! light)|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
-const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|(?<!\b(?:this|the|next|last|by|in|early|late|until|since|before) )fall(?! of)|falls|falling|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|(?:to|goes) (?:zero|0)|single digits|new lows?|lower lows?|back to (?:the )?lows|grinch|bear market|overvalued|cut in half|halve|rug ?pull|dead money|underperform)\b/i;
+const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)(?! (?:their|its|our|margins?|nim|profits?|consumers?|customers?))|melt(?:s|ing)?[- ]?up|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)(?![ -](?:digit|bottom|top|check|dip|edged))|tripl(?:e|es|ing)|multi-?bagger|(?<![\d.])(?:2|3|4|5|10)(?:x|-bagger| bagger)(?! (?:growth|revenue|sales|earnings|orders|leverag))|green(?! light)|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)(?! (?:premium|rates?|costs?|volume|risk|yields?|taxes|interest|expenses|capex|debt))|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
+const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|(?<!\b(?:this|the|next|last|by|in|early|late|until|since|before) )fall(?! of)|falls|falling|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|death spiral|get(?:ting)? killed|(?:to|goes) (?:zero|0)|single digits|new lows?|lower lows?|back to (?:the )?lows|grinch|bear market|overvalued|cut in half|halve|rug ?pull|dead money|underperform)\b/i;
 // An option they bought is a dated bet on a direction.
 const LONG_OPTION = /\b(?:bought|buying|in (?:with|on|for)|load(?:ed|ing)|holding|grabbed|added|adding|got|picked up|rolled into|rolling (?:it )?into|long|my|calls? loaded|puts? loaded)\b[^.!?]{0,40}\b(calls?|puts?|leaps)\b|\b(calls?|puts?|leaps) (?:loaded|locked|are printing|bought)\b/i;
 const COMMITTED = /\b(?:hold(?:ing)?|loading|loaded|adding|added|accumulating|not selling|in it for|buy and hold|diamond hands|averaging)\b/i;
@@ -84,13 +84,38 @@ const says = (re, s) => {
   return !!m && !NO.test(before) && !DOUBT.test(before) && !supposed(before);
 };
 
+// Longer quotes are somebody else's words: "..." of four words or more.
+const unquoted = (s) => {
+  const bits = s.split('"');
+  if (bits.length < 3 || bits.length % 2 === 0) return s;
+  const own = bits.map((x, i) => (i % 2 && x.trim().split(/\s+/).length > 3 ? ' ' : x)).join(' ').replace(/\s+/g, ' ').trim();
+  return own.length > 12 ? own : s;
+};
+// A Shared Headline Looks Like This.
+const isHeadline = (s) => {
+  const words = s.split(/\s+/).filter((w) => /^[A-Za-z]{4}/.test(w));
+  return words.length > 6 && words.filter((w) => /^[A-Z][a-z]/.test(w)).length / words.length > 0.8;
+};
+
+// A sentence may name two dates. The one right beside the price is its own.
+const BESIDE_IT = 50;
+function dateFor(p, spot, first, said, opts) {
+  const after = p.slice(spot.end, spot.end + BESIDE_IT).replace(p.length > spot.end + BESIDE_IT ? /\S+$/ : /$^/, '');
+  const before = p.slice(Math.max(0, spot.at - BESIDE_IT), spot.at).replace(spot.at > BESIDE_IT ? /^\S+/ : /$^/, '');
+  const found = [whenOf(after, said, opts), whenOf(before, said, opts)];
+  const gaps = [found[0] && after.indexOf(found[0].words), found[1] && before.length - before.lastIndexOf(found[1].words) - found[1].words.length];
+  if (!found[0] && !found[1]) return first;
+  return !found[1] || (found[0] && gaps[0] <= gaps[1]) ? found[0] : found[1];
+}
+
 // Reads one post. `price` is the stock's price when it was written. Returns
 // { dir, target, h, end, words, say } or null when it is not a clear, forward
 // view. `say` is the sentence it was read from.
 export function readPost(body, { ticker, price, said, today = said, earnings = null, tag = null } = {}) {
   if (!/\d/.test(body || '') && !mentionsTime(body || '')) return null;
-  const { text, symbols, alone } = partFor(body, ticker);
-  if (!text || symbols > (alone ? 6 : 3) || text.length > 900 || NOT_A_VIEW.test(text)) return null;
+  const { text: whole, symbols, alone } = partFor(body, ticker);
+  if (!whole || symbols > (alone ? 6 : 3) || whole.length > 900 || NOT_A_VIEW.test(whole) || isHeadline(whole)) return null;
+  const text = unquoted(whole);
   const opts = { today, social: true, earnings };
   const others = [...text.matchAll(INTRODUCED)].map((m) => m[1]).filter((x) => x !== ticker);
   const parts = text.split(/(?<=[.!?\u2026])\s+|\s*[\n\r]+\s*|(?<=\.{2,})\s*/).filter((x) => x.trim());
@@ -104,15 +129,19 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
   for (const p of parts) {
     if (ASKING.test(p.trim()) || WILL_IT.test(p.trim()) || HAPPENED.test(p) || WISHING.test(p) || HEARSAY.test(p)) continue;
     if (others.some((x) => new RegExp(`\\b${x}\\b`).test(p))) continue;
-    const w = whenOf(p, said, opts);
+    let w = whenOf(p, said, opts);
+    const away = () => (w && w.end ? daysUntil(w.end, said) : null);
+    const t = goalIn(p, price, { when: w, days: away(), alone });
+    if (t && t.v && w) w = dateFor(p, t, w, said, opts);
     // Calls about today or tomorrow are day trading, not an outlook.
-    const days = w && w.end ? daysUntil(w.end, said) : null;
-    if (w ? days != null && days <= 1 : INTRADAY.test(p)) {
+    if (w ? away() != null && away() <= 1 : INTRADAY.test(p)) {
       intraday = true;
       continue;
     }
-    const t = goalIn(p, price, { when: w, days, alone });
     if (t && (t.no || (t.v > price && TURNS.test(p)))) continue;
+    // "If it holds over the next three days, that is a breakout": the time
+    // belongs to the condition.
+    if (!t && w && supposed(p.slice(0, p.indexOf(w.words)))) continue;
     const words = { up: says(UP, p), down: says(DOWN, p) };
     const opt = w && !/\b(?:sold|sell(?:ing)?|covered|short(?:ing)?|wrote|writing)\b/i.test(p) ? p.match(LONG_OPTION) : null;
     if (opt) words[/^p/i.test(opt[1] || opt[2]) ? 'down' : 'up'] = true;
@@ -137,11 +166,11 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
     if (w && (!when || !when.used)) when = { ...w, used: true };
   }
   if (up === down) return null; // nothing said, or both ways
-  if (when && when.past) return null;
-  if (!when && (!target || intraday || Math.abs(target / price - 1) < 0.02)) return null;
   // "New products come out in 2027. This is going over 400" puts no date on 400,
   // and "back to 140 soon. Will be huge in 2030" does not say 140 in 2030.
   if (target && !together && when && !when.used) when = null;
+  if (when && when.past) return null;
+  if (!when && (!target || intraday || Math.abs(target / price - 1) < 0.02)) return null;
   if (target && !together && when && when.h === 'long' && Math.abs(target / price - 1) < 0.2) target = null;
   // A tag that contradicts the reading means the post was sarcastic, misread or
   // hoping for a dip to buy.
@@ -157,7 +186,7 @@ export function quoteOf(body, say) {
   if (s.length <= SHOWN) return s;
   const plain = s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
   // The sentence had its cashtags taken out, so any may stand between its words.
-  const words = tidy(say).split(' ').slice(0, 6).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const words = tidy(say).split(' ').slice(0, 6).map((w) => (/^[$\d]/.test(w) ? '~?' : '') + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const at = Math.max(0, plain.search(new RegExp(`(?:\\$[\\w.]+ )*${words.join('(?: \\$[\\w.]+)* ')}`)));
   const from = at + (say || '').length <= SHOWN ? 0 : at;
   const cut = s.slice(from, from + SHOWN);

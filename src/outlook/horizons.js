@@ -29,13 +29,13 @@ const count = (s) => {
   const k = String(s || '').toLowerCase().replace(/ of$/, '');
   return k in WORDS ? WORDS[k] : Number(k) || 0;
 };
-const UNIT = { day: 1, week: 7, month: 30.4, quarter: 91, year: 365, decade: 3650 };
+const UNIT = { day: 1, session: 1.4, week: 7, month: 30.4, quarter: 91, year: 365, decade: 3650 };
 
 // Words that make "in two weeks" a look back ("fell 20% in two weeks", "is up
 // 14% in a week") unless something in the same breath looks ahead ("will double
 // in two weeks").
-const BACK = /\b(?:up|down) (?:\S+ ){0,2}?[\d,.]+%[^.;!?]*$|\b(fell|falls|fallen|dropped|drops|lost|loses|gained|gains|soared|soars|surged|surges|slid|slides|tumbled|tumbles|plunged|rose|rises|jumped|jumps|climbed|climbs|boosted|bought|sold|dumped|was|were|had|did|made|since|past|last|previous|trailing|already|ago|yesterday)\b[^.;!?]*$/i;
-const AHEAD = /\b(will|would|could|can|may|might|should|gonna|going to|expects?|expected|predicts?|sees?|forecasts?|calls? for|calling for|likely)\b[^.;!?]*$/i;
+const BACK = /\b(?:up|down) (?:\S+ ){0,2}?[\d,.]+%(?:[^.;!?]|\.(?=\d))*$|\b(fell|falls|fallen|dropped|drops|lost|loses|gained|gains|soared|soars|surged|surges|slid|slides|tumbled|tumbles|plunged|rose|rises|jumped|jumps|climbed|climbs|ran|went|rallied|gapped|bounced|spiked|popped|crashed|tanked|sank|slipped|boosted|bought|sold|dumped|was|were|had|did|made|since|past|last|previous|trailing|already|ago|yesterday)\b(?:[^.;!?]|\.(?=\d))*$/i;
+const AHEAD = /\b(will|would|could|can|may|might|should|gonna|going to|expects?|expected|predicts?|sees?|forecasts?|calls? for|calling for|likely)\b(?:[^.;!?]|\.(?=\d))*$/i;
 // "Its best week in two years".
 const SINCE = /\b(?:only|first|best|worst|biggest|largest|lowest|highest|busiest|strongest|weakest|longest|most)\b[^.,;!?]{0,40}$/i;
 const looksBack = (before) => BACK.test(before) && !AHEAD.test(before);
@@ -112,6 +112,7 @@ const COMMON = [
     const y = yearOf(m[2] || m[3] || m[4]);
     // "Trades at 5 times 2027 earnings" is a yardstick, not a time frame.
     if (/^[\s-]*(?:fy|fiscal|eps|earnings|estimates?|revenues?|sales|consensus|guidance|profits?|ebitda|cash[- ]flow|fcf|p\/?e)\b/i.test(after)) return null;
+    if (/^for/i.test(m[1] || '') && /\b(?:p\/?e|eps|earnings|sales|revenues?|multiple|guidance|estimates?)\s*$/i.test(before)) return null;
     if (y <= c.Y || y > c.Y + 25 || /\b(fiscal|fy)\s*$/i.test(before) || /[$,.\d]$/.test(before)) return null;
     if (/^before/i.test(m[1] || '')) return y > c.Y + 1 ? `${y - 1}-12-31` : null;
     return y === c.Y + 1 && /^by/i.test(m[1] || '') ? null : `${y}-12-31`;
@@ -121,7 +122,7 @@ const COMMON = [
   // "His top 10-year pick".
   R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
-  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](day|week|month|quarter|year|decade)s?\\b`, (m, c, before, after) => {
+  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](?:trading |business |calendar )?(day|week|month|quarter|year|decade|session)s?\\b`, (m, c, before, after) => {
     const lead = m[0].toLowerCase();
     if (/^over/.test(lead) && !/next|coming/.test(lead)) return null;
     if (/^just/.test(lead) && !/^\s*(to go|left|until|away)/i.test(after)) return null;
@@ -206,7 +207,7 @@ const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|au
 
 export const mentionsTime = (text) => TIMEY.test(text);
 
-const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|er|print|report day)\b(?! (?:beat|miss|drop|pop|dip|jump|crash|rally|move|reaction|gap|sell|was|were))/gi;
+const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|(?<!for )er|print|report day)\b(?! (?:beat|miss|drop|pop|dip|jump|crash|rally|move|reaction|gap|sell|was|were))/gi;
 const REPORTED = /\b(?:beats?|missed|misses|crushed|reported|posted|closed|delivered)\b[^.;!?]*$/i;
 
 // Reads the first time frame stated in `text`, which was written on `said`

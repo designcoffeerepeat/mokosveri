@@ -6,7 +6,7 @@ const any = (list) => `(?:${list.trim().split(/\s*\|\s*/).join('|')})`;
 
 // What makes a number something other than a price: percents, counts, spans,
 // options, averages, and letters stuck to it ("15th", "5G", "52-week").
-const UNIT = '(?!\\d|[.,:]\\d|(?!(?:k|s|ish|usd|dollars?|bucks?)\\b)[a-z]|(?:\\s?(?:-|\\u2013|to|or)\\s?\\$?\\d[\\d.,]*)?[\\s-]?(?:%|x\\b|m\\b|mm\\b|b\\b|bn\\b|mil|bil|tril|percent|cents?\\b|shares?\\b|contracts|lots\\b|days?\\b|(?:dai|week|month|hour)ly\\b|weeks?\\b|months?\\b|years?\\b|yrs?\\b|hours?\\b|hrs?\\b|min(?:ute)?s?\\b|times\\b|points?\\b|pts\\b|am\\b|pm\\b|[ap]\\.m|o.?clock|eps\\b|p\\/?e\\b|bagger|fold\\b|[desw]?ma\\b|(?:c|p|calls?|puts?|strikes?)\\b))';
+const UNIT = '(?!\\d|[.,:]\\d|(?!(?:k|s|ish|usd|dollars?|bucks?)\\b)[a-z]|(?:\\s?(?:-|\\u2013|to|or)\\s?\\$?\\d[\\d.,]*)?\\+?[\\s-]?(?:%|x\\b|m\\b|mm\\b|b\\b|bn\\b|mil|bil|tril|percent|cents?\\b|shares?\\b|contracts|lots\\b|days?\\b|(?:dai|week|month|hour)ly\\b|weeks?\\b|months?\\b|years?\\b|yrs?\\b|hours?\\b|hrs?\\b|min(?:ute)?s?\\b|times\\b|points?\\b|pts\\b|am\\b|pm\\b|[ap]\\.m|o.?clock|eps\\b|p\\/?e\\b|bagger|fold\\b|[desw]?ma\\b|(?:c|p|calls?|puts?|strikes?)\\b))';
 const PRICE = new RegExp(`(?<![\\w.,/&'#+\\-\\u2013]|\\d:)(\\$ ?)?(\\d{1,3}(?:,\\d{3})+|\\d{1,5}|(?=\\.\\d))(\\.\\d{1,2})?(k\\b)?${UNIT}`, 'gi');
 
 // ---------- right before the number ----------
@@ -59,21 +59,27 @@ const A_STOCK = /\b(?:is|be|becomes?|as|like)(?: (?:just|really|still|only|at be
 const DATE_BEFORE = /~ ?(?:(?:target|price|pt|at|of|is|to|we're|it's|i see|i say) ?)*[:=]? ?$/i;
 
 // ---------- right after the number ----------
-const TAIL = "\\+?(?:ish)?\\$?(?:'?s\\b)?(?: ?(?:-|\\u2013|to|or|/|and) ?\\$?\\d[\\d,.]*\\+?)?(?: ?(?:usd|dollars?|bucks?)\\b)?(?: (?:handle|plus|area|range|mark|levels?|a share|per share|minimum|at least|easy|easily|again|or (?:more|higher|better|less|lower)))*";
+const TAIL = "\\+?(?: ?ish)?\\$?(?:'?s\\b)?(?: ?(?:-|\\u2013|to|or|/|and) ?\\$?\\d[\\d,.]*\\+?)?(?: ?(?:usd|dollars?|bucks?)\\b)?(?: (?:handle|plus|area|range|mark|levels?|a share|per share|minimum|at least|easy|easily|again|or (?:more|higher|better|less|lower)))*";
 const SOON = new RegExp(`^${TAIL}[ ,]*(?:(?:is|are|will be|very|so|real|really|pretty|too|way) )*(?:incoming|inevitable|imminent|inbound|coming(?! out)|(?:\\w+ )?soon(?:er)?\\b|next(?=\\W*(?:$|[.!,]))|here we (?:come|go)|on deck|in sight|loading|programmed|guaranteed|will come|on the way|on its way|in the cards|on the table|within reach|in no time)`, 'i');
 const IS_TARGET = new RegExp(`^${TAIL}(?: is)?(?: (?:my|the|a|our|next|price|first|new|final))* (?:pt|price target|target|tgt|tp)\\b(?! ?[:=@])|^${TAIL}\\s*(?:\u{1F3AF}|\u{1F9F2})`, 'i');
 const STOCK = /^ ?(?:\$|dollars?|bucks?|usd)? ?(?:stock|share|company|ticker|name)\b/i;
 const DATE_AFTER = new RegExp(`^${TAIL}[ ,]*(?:(?:is|probably|possibly|maybe|most likely|sometime) )*~`, 'i');
 // Nothing the number could be a count of.
-const LONE = new RegExp(`^${TAIL}(?:\\s*$|\\s*[^\\w\\s$%#@/]|\\s+(?:by|in|for|before|after|next|this|then|soon|is|will|would|on|within|if|when|with|but|because|as|once|and|or|so|here|we|it|to|the|fast|quick(?:ly)?|real|per|around|during|into|comes?|possible|likely|maybe|probably|imo|lol|nfa|at)\\b)`, 'i');
+const LONE = new RegExp(`^${TAIL}(?:\\s*$|\\s*[^\\w\\s$%#@/]|\\s+(?:by|in|for|before|after|next|this|then|soon|is|will|would|on|within|if|when|with|but|because|as|once|and|or|so|here|we|it|to|the|fast|quick(?:ly)?|real|per|around|during|into|comes?|first|possible|likely|maybe|probably|imo|lol|nfa|at)\\b)`, 'i');
 const AGO = new RegExp(`^${TAIL}[ ,]*(?:a|an|one|two|three|last|\\d+|(?:a )?(?:few|couple)(?: of)?) ?(?:day|week|month|year)s? (?:back|ago|earlier)\\b`, 'i');
 const LEVEL = /^\s?(?:-|\u2013|to )?\s?\$?\d*\s?(?:support|resistance)/i;
 
 // ---------- numbers that are not where it is going ----------
 const WENT = 'was|were|traded|topped|peaked|bottomed|fell|dropped|dipped|slid|sank|tanked|crashed|plunged|tumbled|pulled|came|went|got|bounced|rallied|ran|climbed|rose|jumped|popped|spiked|ripped|gapped|recovered|returned|rebounded|closed|opened';
-const NOT_GOAL = new RegExp(`(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:s|ing)?(?: (?:more|again|in|back))?|sales|purchases|bounc(?:e|es|ing) off|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|unless|until|till?|since|from|open(?:ing)?(?= at| around| near)|(?:${WENT})(?: (?:back|down|up|off|all the way|straight|right|to|sub|past|through|as (?:low|high) as))*)(?: (?:at|a|the|in|around|near|of|above|over|below|under|it|for|between|from|about))* ?$`, 'i');
+const NOT_GOAL = new RegExp(`(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:s|ing)?(?: (?:more|again|in|back))?|sales|purchases|bounc(?:e|es|ing) off|trad(?:es|ing)|sit(?:s|ting)|hover(?:s|ing)|priced|currently|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|unless|until|till?|since|from|open(?:ing)?(?= at| around| near)|(?:${WENT})(?: (?:back|down|up|off|all the way|straight|right|to|sub|past|through|as (?:low|high) as))*)(?: (?:at|a|the|in|around|near|of|above|over|below|under|it|for|between|from|about))* ?$`, 'i');
 // "Try to break 300", "struggling to get back to 40": an attempt, not a call.
 const EFFORT = /\b(?:try|tries|trying|tried|attempt(?:s|ed|ing)?|struggl(?:e|es|ed|ing))(?: (?:to|and|at))? ?$/i;
+// "A break above 2.90 should confirm it" is a condition, "a break above 3 soon"
+// is not.
+const A_BREAK = /\b(?:an?|any|the|this|that|clean|clear|decisive|strong|daily|weekly|monthly) \|(?:break|move|push)\b/i;
+const THEN = new RegExp(`^${TAIL}(?: (?:and|on|with) \\w+)?(?: \\w+)? ?(?:should|would|will|could|can|may|might|confirms?|opens?|targets?|sends?|triggers?|puts?|gets?|brings?|leads?|signals?|means?|needed)\\b`, 'i');
+// "Back over 209 and 213 is next": the first price is what it takes.
+const THEN_NEXT = new RegExp(`^${TAIL},? ?(?:and|then|gets us|opens)(?: then)? \\$?\\d[\\d.,]*(?: (?:is|are|comes|becomes))? (?:next|in play|possible|likely)\\b`, 'i');
 // The second half of a range: "375 to 400".
 const RANGE = /\d ?(?:to|or) ?\$? ?$|\bbetween \$?[\d.,]+ and \$? ?$/i;
 // Something else that has a number: "EPS will be 12", "oil to 100".
@@ -91,7 +97,7 @@ const NEEDS = /.*\b(?:needs?|needing|must|ha(?:s|ve)|gotta|got) (?:to )?(?:hold|
 const OR_ELSE = /\b(?:hold|holds|held|stays?|defend|above|support)\b[^.;!?]*\bor (?:we|it|this|else|the|they)\b[^.;!?]*$|\botherwise\b[^.;!?]*$/i;
 export const supposed = (before) => {
   if (OR_ELSE.test(before)) return true;
-  const m = before.match(/.*\b(?:if|once|when(?:ever)?)\b(.*)$/i) || before.match(NEEDS);
+  const m = before.match(/.*\b(?:if|once(?! (?:again|more|in))|when(?:ever)?)\b(.*)$/i) || before.match(NEEDS);
   return !!m && !OUTCOME.test(m[1].replace(/^(?:\s*(?:we|it|i|you|this|that|they|there|the|price)\b)+/i, ''));
 };
 
@@ -118,7 +124,8 @@ function blankDates(sentence, when) {
   const end = i + (i < 0 ? 0 : when.words.length);
   // "The 5-10 year plan": the date was read from its second number on.
   if (i > 0 && /^\d/.test(when.words)) i -= sentence.slice(0, i).match(/(?:\d+ ?(?:-|to|or|\u2013) ?)?$/i)[0].length;
-  const s = i < 0 ? sentence : sentence.slice(0, i) + '~'.repeat(end - i) + sentence.slice(end);
+  const plain = sentence.replace(/~/g, ' ');
+  const s = i < 0 ? plain : plain.slice(0, i) + '~'.repeat(end - i) + plain.slice(end);
   return s.replace(DATES, (m) => '~'.repeat(m.length));
 }
 // The nearest date is close by and in the same breath.
@@ -132,7 +139,7 @@ const nearDate = (s, from, to) => {
 // `when` is the time frame the sentence states, if any, and `days` how far away
 // it is. `alone` tells that the text is about this stock only. Returns { v } for
 // the price it is going to, { no: true } when the sentence denies one or names
-// prices on both sides of today's, or null.
+// prices on both sides of today's, or null. `at` and `end` are where it stands.
 export function goalIn(sentence, price, { when = null, days = null, alone = true } = {}) {
   if (!price || !/\d/.test(sentence)) return null;
   const s = blankDates(sentence, when);
@@ -141,7 +148,7 @@ export function goalIn(sentence, price, { when = null, days = null, alone = true
   // off it is more likely a look back.
   // The number beside an option's date is its strike.
   const dated = !!when && !(/^in [a-z]+\.?$/i.test(when.words || '') && (days == null || days > 200)) && !/\b(?:calls?|puts?|leaps|expir\w+|opex)$/i.test(when.words || '');
-  let best = null; // rank 0 for the word "target", 1 for a verb or date that leads to it, 2 for a date nearby
+  let best = null; // rank 0 for the word "target", 1 for a date beside it, 2 for a verb that leads to it, 3 for a date nearby
   let above = false;
   let below = false;
   for (const m of s.matchAll(PRICE)) {
@@ -161,24 +168,25 @@ export function goalIn(sentence, price, { when = null, days = null, alone = true
     const goes = held ? null : before.match(GOES);
     const lead = goes ? before.slice(0, goes.index) : before;
     // "Was back to 150" and "bought back at 150" are over.
-    if (held ? ratio < 1.05 : NOT_GOAL.test(lead) || EFFORT.test(lead)) continue;
+    if (held ? ratio < 1.05 : NOT_GOAL.test(lead) || EFFORT.test(lead) || (goes && ((A_BREAK.test(`${lead}|${goes[0]}`) && THEN.test(after)) || THEN_NEXT.test(after)))) continue;
     const lone = LONE.test(after);
+    const beside = dated && !STRIKE.test(before) && (DATE_BEFORE.test(before) || DATE_AFTER.test(after));
     let rank = null;
     if (TARGET.test(before) || IS_TARGET.test(after)) rank = 0;
-    else if (held || goes || SOON.test(after) || (A_STOCK.test(before) && STOCK.test(after)) || (lone && MAYBE.test(before))) rank = 1;
-    else if (dated && ratio > 0.25 && ratio < (far ? 6 : 3) && !STRIKE.test(before)) {
-      if (DATE_BEFORE.test(before) || DATE_AFTER.test(after)) rank = 1;
+    else if (held || goes || SOON.test(after) || (A_STOCK.test(before) && STOCK.test(after)) || (lone && MAYBE.test(before))) rank = beside ? 1 : 2;
+    else if (dated && ratio > 0.25 && ratio < (far ? 6 : 3)) {
+      if (beside) rank = 1;
       // Only a date ties it to the future, so a price like today's says nothing.
-      else if (lone && !COUNT.test(before) && nearDate(s, m.index, end) && Math.abs(ratio - 1) >= 0.02) rank = 2;
+      else if (lone && !STRIKE.test(before) && !COUNT.test(before) && nearDate(s, m.index, end) && Math.abs(ratio - 1) >= 0.02) rank = 3;
     }
     if (rank == null) continue;
 
     const clause = goes ? lead.replace(EARLIER, '') : '';
     if (!held && (NO.test(before) || NO.test(clause) || DOUBT.test(before))) return { no: true };
-    if (goes && rank === 1 && (ratio > 1.01 ? FALLS : ratio < 0.99 ? RISES : NO).test(clause.slice(-14) + goes[0])) return { no: true };
+    if (goes && rank > 0 && (ratio > 1.01 ? FALLS : ratio < 0.99 ? RISES : NO).test(clause.slice(-14) + goes[0])) return { no: true };
     if (best && rank > best.rank) continue;
     if (!best || rank < best.rank) {
-      best = { v, rank };
+      best = { v, rank, at: m.index, end };
       above = below = false;
     }
     if (v > price) above = true;
