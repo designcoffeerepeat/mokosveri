@@ -64,6 +64,8 @@ for (const [s, want] of [
   ['Growth over the next two quarters', ['near', '2027-06-22']],
   ['Calm for the rest of the year', ['weeks', '2026-12-31']],
   ['Ditched it all in less than a week', null],
+  ['Posts its best gain in 2 months', null],
+  ['Will be the biggest company in 5 years', ['long', '2031-12-21']],
 ]) assert.deepEqual(when(s), want, s);
 for (const [s, want] of [
   ['150 EOW', ['weeks', '2026-12-25']],
@@ -84,6 +86,12 @@ for (const [s, want] of [
   ['big news Jan 2nd', ['weeks', '2027-01-02']],
   ['down again tommorow', ['weeks', '2026-12-23']],
   ['long term holders are taking profits', null],
+  ['31 DEC 26 $80 CALL', ['weeks', '2026-12-31']],
+  ['200 by 15 Jan', ['weeks', '2027-01-15']],
+  ['these 5 may run', null],
+  ['going to 470 in <1 year', ['long', '2027-12-22']],
+  ['the only bearish ticker in 6 years running', null],
+  ['closed $31.25 after the earnings beat', null],
 ]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
 // Counted from today, and dropped once the time is up.
 assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
@@ -301,6 +309,32 @@ for (const [body, t, price, tag, want] of [
   ['Going higher next week, similar to $CVNA', 'CVNA', 80, null, null],
   ['$TSLA Agility Robotics (AGLT) is a baby Optimus, AGLT could 10x in a few years', 'TSLA', 387, null, null],
   ['$TSLA someone said it would be worth 700 PE in the future', 'TSLA', 388, null, null],
+  ['$CCL running straight into its 52-week high where supply shows up', 'CCL', 30.5, null, null],
+  ['$VST moves toward its November 30, 2027 deadline and opens a 90-day lane', 'VST', 148, null, null],
+  ["$COIN popcorn ready for 12 o'clock dump", 'COIN', 97, null, null],
+  ['$NVDA Citadel knows! 33 Mil $ 150 FEB 27 Calls', 'NVDA', 135, null, null],
+  ['$TMC is in the 5-10 year plan for the company', 'TMC', 2.06, null, null],
+  ['$WMT gap filled, now to test the 100 Weekly SMA', 'WMT', 123, null, null],
+  ['$ANET In May it traded as low as $135.13', 'ANET', 226, null, null],
+  ['$AMZN bounced off 259.52 on Friday and held', 'AMZN', 273, null, null],
+  ['$RDDT that sudden drop to $90 a week back or so was the sign!', 'RDDT', 114, null, null],
+  ['$COST went from being down about $3K on it to closing it Friday', 'COST', 1047, null, null],
+  ['$DAL six open-market buys between 79.40 and 81.97, the last on Friday', 'DAL', 84, null, null],
+  ['$SPOT broke out of a double bottom at 405, and that points to about 736', 'SPOT', 619, null, [1, 736, null]],
+  ['$COHR buyers need to hold $267 and clear $300.', 'COHR', 248, null, null],
+  ['$CCL 32 has to hold or this area will push us back towards $29', 'CCL', 30.5, null, null],
+  ['$WMT holds the 50 day, otherwise down to $109.50', 'WMT', 123, null, null],
+  ['$GOOGL trying to break $300 for the ten thousandth time', 'GOOGL', 290, null, null],
+  ['$UBER $NFLX making a comeback, UBER$94 PT in 2027', 'NFLX', 63, null, null],
+  ['$EONR no dilution, low double digit % for 5 years', 'EONR', 0.23, null, null],
+  ["$SPY doesn't seem to be ready to give any Santa rally", 'SPY', 728, null, null],
+  ['$AAPL would not consider the long-term trend to be bearish', 'AAPL', 341, null, null],
+  // What they hope for is not what they expect.
+  ['$SOFI hoping 14 plus by this month end if we get lucky', 'SOFI', 13, 'Bullish', null],
+  ['$MSTR would love to see over 70$ by Thursday', 'MSTR', 61, null, null],
+  ['$RDDT nice day. Go to $120+ please', 'RDDT', 114, null, null],
+  ['$ASTS i need to hit $37 by feb 27. Wish me luck', 'ASTS', 31, null, null],
+  ['$COST Will Costco be included with a Santa Rally', 'COST', 1047, null, null],
   // A tag or a mood alone, day trades, questions, looking back, support levels.
   ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
   ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
@@ -325,6 +359,7 @@ for (const [body, t, price, tag, want] of [
 assert.equal(partFor('$CHWY looking for a great 2027! Hopefully nothing odd with $GME', 'GME').text, '', 'text belongs to the ticker before it');
 assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: | next year', 'what stands in front belongs to both');
 assert.equal(partFor('$AMD will do better than $NVDA in 2027', 'NVDA').text, '');
+assert.deepEqual(['AMD', 'NVDA'].map((t) => partFor('$AMD $NVDA AMD to 500, NVDA to 200', t).text), ['to 500,', 'to 200'], 'a bare name tells them apart too');
 // A long post is shown from the sentence that was read, and says it was cut.
 const talk = 'The new plant opens on time and orders keep coming in. '.repeat(6);
 assert.equal(quoteOf('$SOFI 20 by June', '20 by June'), '$SOFI 20 by June');
@@ -344,6 +379,7 @@ const kept = mergePosts('SOFI', [
 const cv = crowdView(kept, { price: 13, today: T, horizonOf });
 assert.deepEqual([cv.long.up, cv.long.down, cv.long.lean, cv.long.target, cv.long.low, cv.long.high, cv.long.targets], [3, 1, 1, 19, 8, 22, 4], 'one vote per person and the middle price named');
 assert.equal(cv.weeks.lean, null, 'too few posts to call a side');
+assert.deepEqual([18.5, 7].map((price) => crowdView(kept, { price, today: T, horizonOf }).long).map((h) => [h.up, h.down]), [[2, 1], [3, 0]], 'a price it has reached since no longer counts');
 assert.equal(cv.read, 6, 'counts what was read');
 assert.equal(cv.long.posts[0].link.startsWith('https://stocktwits.com/'), true);
 assert.deepEqual([lean(3, 0), lean(4, 0), lean(2, 2), lean(1, 4)], [null, 1, 0, -1]);

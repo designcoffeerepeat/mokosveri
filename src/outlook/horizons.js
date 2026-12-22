@@ -36,6 +36,8 @@ const UNIT = { day: 1, week: 7, month: 30.4, quarter: 91, year: 365, decade: 365
 // in two weeks").
 const BACK = /\b(?:up|down) (?:\S+ ){0,2}?[\d,.]+%[^.;!?]*$|\b(fell|falls|fallen|dropped|drops|lost|loses|gained|gains|soared|soars|surged|surges|slid|slides|tumbled|tumbles|plunged|rose|rises|jumped|jumps|climbed|climbs|boosted|bought|sold|dumped|was|were|had|did|made|since|past|last|previous|trailing|already|ago|yesterday)\b[^.;!?]*$/i;
 const AHEAD = /\b(will|would|could|can|may|might|should|gonna|going to|expects?|expected|predicts?|sees?|forecasts?|calls? for|calling for|likely)\b[^.;!?]*$/i;
+// "Its best week in two years".
+const SINCE = /\b(?:only|first|best|worst|biggest|largest|lowest|highest|busiest|strongest|weakest|longest|most)\b[^.,;!?]{0,40}$/i;
 const looksBack = (before) => BACK.test(before) && !AHEAD.test(before);
 
 // The day the words were written, taken apart once for all the rules.
@@ -119,13 +121,15 @@ const COMMON = [
   // "His top 10-year pick".
   R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
-  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like)? (?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](day|week|month|quarter|year|decade)s?\\b`, (m, c, before, after) => {
+  R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](day|week|month|quarter|year|decade)s?\\b`, (m, c, before, after) => {
     const lead = m[0].toLowerCase();
     if (/^over/.test(lead) && !/next|coming/.test(lead)) return null;
     if (/^just/.test(lead) && !/^\s*(to go|left|until|away)/i.test(after)) return null;
     if (/\b(past|last|previous|trailing)\s*$/i.test(before)) return null;
     // "Sold it all in less than a week" is over.
-    if (/less than|under/.test(lead) && !AHEAD.test(before)) return null;
+    if (/less than|under|</.test(lead) && !AHEAD.test(before)) return null;
+    // "The only bearish one in 6 years", "10 days in a row".
+    if (/^\s*(?:running|straight|in a row)\b/i.test(after) || (/^in/.test(lead) && SINCE.test(before) && !AHEAD.test(before))) return null;
     if (!/next|coming/.test(lead) && looksBack(before)) return null;
     const n = Math.max(count(m[2]), count(m[3]));
     return n ? addDays(c.said, Math.round(n * UNIT[m[4].toLowerCase()])) : null;
@@ -145,6 +149,11 @@ const COMMON = [
 
 // Shorthand traders use on StockTwits.
 const TRADER = [
+  // The day first: "31 DEC 26", "by 15 Jan".
+  R(`(?<![$.,\\d])\\b(3[01]|[12]\\d|0?[1-9])(st|nd|rd|th)? (?:of )?${MONTH}\\b\\.?(?:,? '?(20[2-9]\\d|2[6-9]|3\\d)\\b)?(?! (?:calls|puts)\\b)`, (m, c) => {
+    if (/^(?:may|mar)$/i.test(m[3]) && !m[2] && !m[4]) return null; // "these 5 may run"
+    return ymd(m[4] ? yearOf(m[4]) : c.yearFor(monthOf(m[3])), monthOf(m[3]), Number(m[1]));
+  }),
   // An option they hold or want: "Jan 150 calls", "1/16 $140c".
   R(`\\b${MONTH}\\.? ?(?:(\\d{1,2})(?:st|nd|rd|th)?)?,?(?: ?'?(20[2-9]\\d|2\\d))?,? \\$?\\d{1,5}(?:\\.\\d+)? ?(?:c|p|calls?|puts?)\\b`, (m, c) => {
     const mon = monthOf(m[1]);
@@ -197,7 +206,8 @@ const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|au
 
 export const mentionsTime = (text) => TIMEY.test(text);
 
-const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|er|print|report day)\b/gi;
+const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|er|print|report day)\b(?! (?:beat|miss|drop|pop|dip|jump|crash|rally|move|reaction|gap|sell|was|were))/gi;
+const REPORTED = /\b(?:beats?|missed|misses|crushed|reported|posted|closed|delivered)\b[^.;!?]*$/i;
 
 // Reads the first time frame stated in `text`, which was written on `said`
 // (YYYY-MM-DD). Options:
@@ -230,7 +240,10 @@ export function whenOf(text, said, opts = {}) {
   const got = scan(COMMON) || (opts.social ? scan(TRADER) : null);
   if (got) return got;
   if (opts.social && opts.earnings && opts.earnings >= said) {
-    for (const m of s.matchAll(EARNINGS)) if (!looksBack(s.slice(0, m.index))) return result(opts.earnings, m[0]);
+    for (const m of s.matchAll(EARNINGS)) {
+      const before = s.slice(0, m.index);
+      if (!looksBack(before) && !REPORTED.test(before)) return result(opts.earnings, m[0]);
+    }
   }
   // "Cheaper shares for the long term, but short it short term" is no time frame.
   return VAGUE.filter(([re]) => s.search(re) >= 0).length > 1 ? null : scan(VAGUE);
