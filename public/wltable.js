@@ -3,6 +3,7 @@
 import { esc, req } from './session.js';
 import { quiet } from './idle.js';
 import { etfTax, KNOWN } from './etftax.js';
+import { mountWhatIf } from './whatif.js';
 import { COLUMNS, COLUMN_GROUPS, DEFAULT_COLUMNS, MAX_COLUMNS, cleanColumns, columnNeeds } from './wlcols.js';
 
 const fmtNum = (v, d = 2) => (v == null || !isFinite(v) ? 'n/a' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -251,9 +252,11 @@ export function mountWatchTable(root, listId, opts = {}) {
       <div class="auth-err wl-err" role="alert"></div>
       <div class="tbl-wrap wl-tbl"><div class="loading"><div class="spinner"></div>Loading…</div></div>
       <div class="wl-foot muted small"></div>
-    </div>`;
+    </div>
+    <section class="card wi-card" aria-label="What if I had invested" hidden></section>`;
   const $ = (s) => root.querySelector(s);
   const table = $('.wl-tbl');
+  const invest = mountWhatIf($('.wi-card'));
   const err = (m) => ($('.wl-err').textContent = m || '');
   // Re-mounting into the same element retires the previous instance.
   const gen = (root._wlGen = (root._wlGen || 0) + 1);
@@ -282,6 +285,7 @@ export function mountWatchTable(root, listId, opts = {}) {
   };
 
   function paint() {
+    invest.update(items);
     const sel = $('.wl-sort select');
     const opts = sortOptions();
     if (sel._opts !== opts) {
@@ -441,8 +445,9 @@ export function mountWatchTable(root, listId, opts = {}) {
         const old = d.addedPrice == null && Date.now() - d.addedAt > 365 * 864e5;
         histMsg = `Added date set to ${fmtDay(d.addedAt, true)}.${old ? ' Prices here go back one year, so the move since then is not shown.' : ''}`;
       }
-      // A date set by hand may need its price from the daily chart.
-      if (d.addedPrice == null) load();
+      // The full load fills in a missing price from the daily chart and
+      // adjusts a restored one for stock splits since then.
+      load();
     } catch (e) {
       histMsg = e.message;
     }
@@ -558,6 +563,7 @@ export function mountWatchTable(root, listId, opts = {}) {
       r.pending = false;
       r.error = null;
     }
+    invest.update(items);
     if (!dragging && (LIVE.has(sort.key) || sort.key === 'extPct')) paint();
     else
       for (const r of items) {
