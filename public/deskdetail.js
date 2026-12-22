@@ -2,9 +2,11 @@
 // from one DeskReport (/api/desk/TICKER).
 import { $, esc, ok, fmt, fmtPct, fmtMoney, fmtShares, dir, tip, shortDate, ago, rangeBar, RANGE_OPTS, rsiCls, inGrid, toggleGrid, initStore, store, loadDesk, liveQuotes, TIER } from './deskcommon.js';
 import { mountChart } from './deskchart.js';
+import { hasOutlook } from './outlooklogic.js';
 
 const TABS = [
   ['chart', 'Chart'],
+  ['next', "What's next"],
   ['smart', 'Smart money'],
   ['social', 'Sentiment'],
   ['fund', 'Fundamentals'],
@@ -29,6 +31,7 @@ export async function renderDeskDetail(app, api, t) {
 
 function draw(app, api, r) {
   const s = r.signal;
+  const ahead = hasOutlook(r.type, r.ticker);
   app.innerHTML = `<div class="desk dk-detail t-${s.tier}">
     <div class="dk-sticky">
       <a class="dk-back" href="#/desk" aria-label="Back to grid">‹ Grid</a>
@@ -37,8 +40,9 @@ function draw(app, api, r) {
       <div class="dk-banner t-${s.tier}"${tip('score')}><i class="dot"></i><span>${esc(TIER[s.tier].label)}</span><b class="mono">${s.score}/100</b></div>
       <button class="dk-btn save" id="dkSave" aria-pressed="false"></button>
     </div>
-    <nav class="dk-tabs" role="tablist">${TABS.map(([k, l], i) => `<button data-tab="${k}" class="${i ? '' : 'on'}" role="tab">${l}</button>`).join('')}</nav>
+    <nav class="dk-tabs" role="tablist">${TABS.filter(([k]) => k !== 'next' || ahead).map(([k, l], i) => `<button data-tab="${k}" class="${i ? '' : 'on'}" role="tab">${l}</button>`).join('')}</nav>
     <div class="dk-panels" data-active="chart">
+      ${ahead ? '<section class="dk-panel" data-tab="next" aria-label="What could happen next"></section>' : ''}
       <section class="dk-panel" data-tab="chart">
         <h2>Chart and technicals</h2>
         <div id="dkChart"></div>
@@ -104,6 +108,7 @@ function draw(app, api, r) {
 
   mountChart($('#dkChart', app), api, r.ticker, r);
   mountRange($('#dkRange', app), api, r);
+  if (ahead) import('/outlookpage.js').then((o) => o.mountStrip($('.dk-panel[data-tab="next"]', app), r.ticker, api));
 
   // Live price in the header.
   const live = async () => {

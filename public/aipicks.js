@@ -152,7 +152,7 @@ const METHOD = (d) => `<section class="card lw-method ap-method">
 </section>`;
 
 export async function renderAiPicks(app, api) {
-  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500, and the open-source Aurora-R1 model wrote a pullback rule of its own. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
+  app.innerHTML = `<section class="hero"><h1>AI strategies</h1><p>Four AIs were each given $100,000 and asked for fixed rules to beat the S&amp;P 500, and the open-source Aurora-R1 model wrote a pullback rule of its own. Here is each rule, run on today's prices, with the exact stocks and funds it would buy, grouped into near, medium and long term.</p><a class="lw-link" href="#/outlook?src=strategies">See what could happen next to these stocks</a></section><div data-ap-body><div class="loading"><div class="spinner"></div>Running the rules on today's prices…</div></div><div data-ap-method>${METHOD(null)}</div>`;
   const body = app.querySelector('[data-ap-body]');
   const load = async (retry) => {
     try {

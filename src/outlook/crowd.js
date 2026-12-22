@@ -1,0 +1,315 @@
+// What the crowd on StockTwits expects next, as opposed to how loud it is
+// (the Buzz page covers that). Two sources:
+//   posts  only the ones that say where the price goes AND by when, or name a
+//          price. A plain Bullish tag, a question, a day trade, an option bot or
+//          a shared article does not count.
+//   polls  StockTwits' own polls, which draw thousands of votes and often ask
+//          about "next week", "in December" or "the next 12 months".
+import { whenOf, daysUntil, mentionsTime } from './horizons.js';
+import { getJSON, BROWSER_UA } from '../util.js';
+import { decode } from '../sources/news.js';
+import { cleanCopy } from '../analysis/summary.js';
+
+const API = 'https://api.stocktwits.com/api/2/streams';
+const headers = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
+
+// ---------- reading one post ----------
+const CASHTAG = /\$([A-Za-z]{1,6}(?:\.[A-Za-z]{1,2})?)\b/g;
+
+// The part of a post that is about this ticker. Text after "$TSLA" is Tesla's
+// until the next cashtag, a run of cashtags shares what follows, and text in
+// front of the first one belongs to all of them.
+export function partFor(body, ticker) {
+  const s = decode(String(body || '')).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').trim();
+  const tags = [...s.matchAll(CASHTAG)];
+  const names = new Set(tags.map((m) => m[1].toUpperCase()));
+  if (!names.has(ticker)) return { text: names.size ? '' : s, symbols: names.size };
+  if (names.size === 1) return { text: s.replace(CASHTAG, ' ').replace(/\s+/g, ' ').trim(), symbols: 1 };
+  const out = [s.slice(0, tags[0].index)];
+  let run = [];
+  tags.forEach((m, i) => {
+    run.push(m[1].toUpperCase());
+    const text = s.slice(m.index + m[0].length, i + 1 < tags.length ? tags[i + 1].index : s.length);
+    if (/^[\s,&/+|]*(?:and\s*)?$/i.test(text) && i + 1 < tags.length) return; // the run goes on
+    if (run.includes(ticker)) out.push(text);
+    run = [];
+  });
+  return { text: out.join(' ').replace(/\s+/g, ' ').trim(), symbols: names.size };
+}
+
+// Bots, adverts, option-flow feeds, shared articles and other people's calls.
+const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|put\/call ratio|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|raymond james|deutsche bank|rosenblatt)\b/i;
+const INTRADAY = /\b(?:today|this (?:morning|afternoon)|after lunch|power hour|noon|midday|by (?:the )?(?:close|open)|eod|end of (?:the )?day|pre-?market|after ?hours|0dte|overnight|tonight|\d{1,2}(?::\d\d)? ?(?:am|pm))\b/i;
+const ASKING = /^(?:does|do (?:you|we|i)|is (?:this|it|there)|are (?:we|you|they)|can (?:we|i|you|someone|anyone)|what|when|where|who|why|how|anyone|which|should (?:i|we)|imagine|if (?:everyone|everybody|only|all of))\b|\?\s*$/i;
+const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\byears? ago\b|\b(?:reached|hit|met|passed|smashed|achieved)\b[^.!?]{0,24}\btargets?\b|\b(?:i called|since my|told you|remember when|used to be)\b/i;
+
+// A price they name as where it is going. The number is in group 1.
+const N = '\\$? ?(\\d{1,2},\\d{3}|\\d{1,5}(?:\\.\\d{1,2})?)';
+const UNITS = "(?!\\d|,\\d|\\.\\d|\\s?(?:%|x\\b|k\\b|m\\b|mm\\b|b\\b|bn\\b|mil|bil|tril|shares|contracts|days?\\b|weeks?\\b|months?\\b|years?\\b|yrs?\\b|hours?\\b|minutes?\\b|times\\b|am\\b|pm\\b|eps\\b|p\\/e|(?:c|p|calls?|puts?)\\b))";
+const MON = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
+const G = (src) => new RegExp(src, 'gi');
+const TARGETS = [
+  G(`\\b(?:price target|target price|targets?|tgt|pt)(?: \\d\\b)?(?: (?:price|is|of|to|at|for me|now|still))*(?: ?[:=@])? ?${N}${UNITS}`),
+  G(`${N}\\+?(?:ish)?(?: is)?(?: (?:my|the|a|our|next|price|first|new))* (?:pt|price target|target|tgt)\\b`),
+  G(`\\b(?:going|goes|go|head(?:ed|ing)?|back|run(?:ning)?|move|moving|drop(?:ping)?|fall(?:ing)?|crash(?:ing)?|dump(?:ing)?|tank(?:ing)?|down|up|rise|ris(?:es|ing)|climb(?:ing)?|rip(?:ping)?|fly(?:ing)?|soar(?:ing)?|squeeze|bounc(?:e|ing)|return(?:ing)?|short it|sends? (?:it|this)(?: \\w+)?|takes? (?:it|this|us)|gets? (?:us |it |this )?|straight)(?: (?:up|down|back|over|straight|all the way|easily|right))* (?:to|towards?) (?:the )?(?:low |mid |high )?${N}${UNITS}`),
+  G(`\\b(?:we|it|this|stock|shares|will|to|gonna|and|then|you|we'll|it'll|could|should|can|may|might)(?: (?:will|can|could|should|gonna|easily|probably|likely|soon|be|then|also|definitely|finally|again|very|quickly|fast))* (?:see|sees|seeing|hit|hits|hitting|reach|reaches|touch|touches|test|tests|retest|break|breaks|cross|crosses|push|pushes|be at|be back at|be around|be over|be above|be under|be below)(?: (?:the|above|over|past|under|below|back|at|around|about|low|mid|high))* ${N}${UNITS}`),
+  G(`\\b(?:see you(?: back)? at|back at|run past|past|door to|retest(?:ing)?(?: the)?|fair value (?:of|is)|worth|bottom(?:s|ing)? (?:at|around|near)|top(?:s|ping)? (?:at|around|near)|next stop|hello) ${N}${UNITS}`),
+  G(`${N}\\+?\\$?(?:'?s)?(?: usd| dollars| bucks| handle)? (?:eow|eom|eoy|this (?:week|month|year)|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year|20)|by (?:the )?(?:next|year|${MON}|eow|eom|eoy|fri|mon|tue|wed|thu|christmas|new year|spring|summer|fall|q[1-4]|20)|before (?:the )?(?:next|year|eoy|earnings|new|${MON})|in 20[2-9]\\d|in (?:the )?(?:next |coming )?(?:\\d+|a|one|two|three|six|a few) (?:weeks?|months?|years?)|next (?:week|month|year)|incoming|inevitable|coming soon)`),
+];
+// "$600 in March" counts only for a month ahead, or it is a look back.
+const IN_MONTH = G(`${N}\\+? in ${MON}`);
+// Numbers that are not a destination, judged by the words right before them.
+const NOT_TARGET = /(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:ing)?(?: (?:more|again|in|back))?|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|once (?:it|we|this)[^.,;]{0,20}|if (?:it|we|this)[^.,;]{0,20}|when (?:it|we|this)[^.,;]{0,20}|unless|until|was|were|fell|dropped|closed|opened|open(?:ing)?(?= at| around| near)|from|\d ?(?:-|to|or|\u2013))(?: (?:at|a|the|in|around|near|of|above|over|below|under|it))* ?$/i;
+
+const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
+const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|fall(?:s|ing)?(?! of)|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|(?:to|goes) (?:zero|0)|single digits|new lows?|lower lows?|bear market|overvalued|cut in half|halve|rug ?pull|dead money|underperform)\b/i;
+// An option they bought is a dated bet on a direction.
+const LONG_OPTION = /\b(?:bought|buying|in with|load(?:ed|ing)|holding|grabbed|added|adding|got|picked up|rolled into|rolling (?:it )?into|long|my|calls? loaded|puts? loaded)\b[^.!?]{0,40}\b(calls?|puts?|leaps)\b|\b(calls?|puts?|leaps) (?:loaded|locked|are printing|bought)\b/i;
+const NO = /\b(?:not|never?|no|won't|wont|will not|can't|cant|cannot|don't|dont|doesn't|isn't|ain't|aint|nowhere|without|stop)\b[^.,;!?]{0,22}$/i;
+const COMMITTED = /\b(?:hold(?:ing)?|loading|loaded|adding|added|accumulating|not selling|in it for|buy and hold|diamond hands|averaging)\b/i;
+const FORWARD = /\b(?:will|gonna|going|should|could|can|may|might|expect(?:s|ing)?|see(?:s|ing)?|by|before|into|next|soon|until|ahead|coming|then|hope(?:fully)?|think|bet|calling|wait(?:ing)?|wants?|looking|enjoy|prepare|ready|target|pt|be|for)\b/i;
+
+const num = (s) => Number(String(s).replace(/,/g, ''));
+const find = (re, s) => {
+  const m = s.match(re);
+  return m && !NO.test(s.slice(0, m.index)) ? m : null;
+};
+
+// The first believable price destination in a sentence. { no: true } when the
+// sentence denies one or names prices on both sides of today's.
+function targetIn(s, price, { far, soon }) {
+  if (!/\d/.test(s)) return null;
+  let best = null;
+  let above = false;
+  let below = false;
+  for (const re of soon ? [...TARGETS, IN_MONTH] : TARGETS) {
+    for (const m of s.matchAll(re)) {
+      const v = num(m[1]);
+      const at = m.index + m[0].indexOf(m[1]);
+      if (!v || !price || v < price * 0.2 || v > price * (far ? 12 : 4)) continue;
+      if (v >= 2025 && v <= 2050 && !/\$ ?$/.test(s.slice(0, at))) continue; // a year
+      if (NOT_TARGET.test(s.slice(Math.max(0, m.index - 28), m.index + (m[0].length - m[0].trimStart().length)))) continue;
+      if (/^\s?(?:-|\u2013|to )?\s?\$?\d*\s?(?:support|resistance)/i.test(s.slice(at + m[1].length))) continue;
+      if (NO.test(s.slice(0, at))) return { no: true };
+      if (v > price) above = true;
+      else below = true;
+      if (!best || at < best.at) best = { v, at };
+    }
+  }
+  return above && below ? { no: true } : best;
+}
+
+// Reads one post. `price` is the stock's price when it was written. Returns
+// { dir, target, h, end, words } or null when it is not a clear, forward view.
+export function readPost(body, { ticker, price, said, today = said, earnings = null, tag = null } = {}) {
+  if (!/\d/.test(body || '') && !mentionsTime(body || '')) return null;
+  const { text, symbols } = partFor(body, ticker);
+  if (!text || symbols > 3 || text.length > 900 || NOT_A_VIEW.test(text)) return null;
+  const opts = { today, social: true, earnings };
+  const parts = text.split(/(?<=[.!?\u2026])\s+|\s*[\n\r]+\s*|(?<=\.{2,})\s*/).filter((x) => x.trim());
+  let when = null;
+  let target = null;
+  let up = false;
+  let down = false;
+  let intraday = false;
+  for (const p of parts) {
+    if (ASKING.test(p.trim()) || HAPPENED.test(p)) continue;
+    const w = whenOf(p, said, opts);
+    // Calls about today or tomorrow are day trading, not an outlook.
+    const days = w && w.end ? daysUntil(w.end, said) : null;
+    if (w ? days != null && days <= 1 : INTRADAY.test(p)) {
+      intraday = true;
+      continue;
+    }
+    const t = targetIn(p, price, { far: !!w && w.h === 'long', soon: days != null && days <= 200 });
+    if (t && t.no) continue;
+    const words = { up: !!find(UP, p), down: !!find(DOWN, p) };
+    const opt = w && !/\b(?:sold|sell(?:ing)?|covered|short(?:ing)?|wrote|writing)\b/i.test(p) ? p.match(LONG_OPTION) : null;
+    if (opt) words[/^p/i.test(opt[1] || opt[2]) ? 'down' : 'up'] = true;
+    let dir = 0;
+    if (t) dir = t.v > price * 1.01 ? 1 : t.v < price * 0.99 ? -1 : 0;
+    else if (w && (opt || FORWARD.test(p) || w.h === 'long')) dir = words.up === words.down ? 0 : words.up ? 1 : -1;
+    if (!dir && !t && w && w.h === 'long' && !words.up && !words.down && tag && COMMITTED.test(p)) dir = tag === 'Bullish' ? 1 : -1;
+    if (!dir) {
+      if (w && !when && !w.past) when = w;
+      continue;
+    }
+    if (dir > 0) up = true;
+    else down = true;
+    if (t && !target) target = t.v;
+    if (w && (!when || !when.used)) when = { ...w, used: true };
+  }
+  if (up === down) return null; // nothing said, or both ways
+  if (when && when.past) return null;
+  if (!when && (!target || intraday)) return null;
+  // A tag that contradicts the reading means the post was sarcastic or misread.
+  if (tag && (tag === 'Bullish') !== up && !target) return null;
+  return { dir: up ? 1 : -1, target, h: when ? when.h : null, end: when ? when.end : null, words: when ? when.words : null };
+}
+
+// ---------- a ticker's stream ----------
+const KEEP_DAYS = 21;
+const MAX_KEEP = 90;
+
+// Pulls the newest posts (and the most liked ones) and reads them. `known` is
+// what earlier visits kept, so the sample builds up over days.
+export async function fetchPosts(ticker, { price, today, earnings, known = null, pages = 3 } = {}) {
+  const url = (q) => `${API}/symbol/${encodeURIComponent(ticker.replace('-', '.'))}.json${q}`;
+  const since = known ? known.last || 0 : 0;
+  const raw = [];
+  let max = null;
+  let error = null;
+  for (let i = 0; i < pages; i++) {
+    try {
+      const j = await getJSON(url(max ? `?max=${max}` : ''), { headers }, 9000);
+      const list = j.messages || [];
+      raw.push(...list);
+      if (!list.length || list.length < 20) break;
+      max = list[list.length - 1].id;
+      if (max <= since) break;
+    } catch (e) {
+      error = e;
+      break;
+    }
+  }
+  if (!raw.length && error) throw error;
+  try {
+    raw.push(...((await getJSON(url('?filter=top'), { headers }, 9000)).messages || []));
+  } catch {}
+  return mergePosts(ticker, raw, { price, today, earnings, known });
+}
+
+export function mergePosts(ticker, raw, { price, today, earnings, known }) {
+  const seen = new Set((known ? known.views : []).map((v) => v.i));
+  const views = (known ? known.views : []).filter((v) => daysUntil(today, v.d) <= KEEP_DAYS);
+  const last = known ? known.last || 0 : 0;
+  let read = 0;
+  let top = last;
+  let from = known && known.from ? known.from : null;
+  const once = new Set();
+  for (const m of raw) {
+    if (!m || !m.id || once.has(m.id)) continue;
+    once.add(m.id);
+    const said = String(m.created_at || '').slice(0, 10);
+    if (!said || daysUntil(today, said) > KEEP_DAYS) continue;
+    if (m.id > last) read++;
+    top = Math.max(top, m.id);
+    if (!from || said < from) from = said;
+    if (seen.has(m.id)) continue;
+    const user = m.user || {};
+    if (user.official || (user.classification || []).includes('official')) continue;
+    const at = Number(((m.prices || []).find((p) => p.symbol === ticker) || {}).price) || price;
+    const tag = m.entities && m.entities.sentiment ? m.entities.sentiment.basic : null;
+    const r = readPost(m.body, { ticker, price: at, said, today, earnings, tag });
+    if (!r) continue;
+    views.push({ i: m.id, u: user.username, f: user.followers || 0, l: m.likes ? m.likes.total || 0 : 0, d: said, p: at || null, x: r.dir, g: r.target, h: r.h, e: r.end, w: r.words, b: cleanCopy(decode(m.body)).replace(/\s+/g, ' ').trim().slice(0, 240) });
+  }
+  views.sort((a, b) => b.i - a.i);
+  return { last: top, read: (known ? known.read || 0 : 0) + read, from, views: views.slice(0, MAX_KEEP) };
+}
+
+const median = (a) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+// The crowd's side in a time frame needs a few voices and a clear majority.
+export const MIN_POSTS = 4;
+export const lean = (up, down) => {
+  const n = up + down;
+  if (n < MIN_POSTS) return null;
+  const share = up / n;
+  return share >= 0.65 ? 1 : share <= 0.35 ? -1 : 0;
+};
+
+// Kept posts, counted by time frame. One vote per person, their newest.
+export function crowdView(store, { price, today, horizonOf }) {
+  const out = { read: store.read || 0, from: store.from || null };
+  const live = (store.views || [])
+    .filter((v) => !v.e || v.e >= today)
+    .map((v) => ({ ...v, h: v.e ? horizonOf(daysUntil(v.e, today)) : v.h }));
+  for (const h of ['weeks', 'near', 'long', 'none']) {
+    const users = new Set();
+    const mine = live.filter((v) => (v.h || 'none') === h && !users.has(v.u) && users.add(v.u));
+    const up = mine.filter((v) => v.x > 0).length;
+    const down = mine.length - up;
+    const goals = mine.map((v) => v.g).filter((g) => g && price && g > price * 0.2 && g < price * 12);
+    const pick = [...mine].sort((a, b) => (b.g ? 1 : 0) - (a.g ? 1 : 0) || Math.log10(b.f + 10) + b.l / 4 - (Math.log10(a.f + 10) + a.l / 4)).slice(0, 4);
+    out[h] = {
+      up,
+      down,
+      lean: lean(up, down),
+      // The middle of two prices is nobody's view, so it takes three.
+      target: goals.length >= 3 ? median(goals) : null,
+      low: goals.length ? Math.min(...goals) : null,
+      high: goals.length ? Math.max(...goals) : null,
+      targets: goals.length,
+      posts: pick.map((v) => ({ user: v.u, date: v.d, dir: v.x, target: v.g || null, words: v.w || null, end: v.e || null, text: v.b, link: `https://stocktwits.com/${encodeURIComponent(v.u)}/message/${v.i}` })),
+    };
+  }
+  return out;
+}
+
+// ---------- StockTwits' own polls ----------
+export function parsePolls(messages) {
+  const out = [];
+  for (const m of messages || []) {
+    const p = m && m.entities && m.entities.discussable ? m.entities.discussable.poll : null;
+    if (!p || !Array.isArray(p.choices) || !p.total_votes) continue;
+    out.push({
+      i: m.id,
+      d: String(m.created_at || '').slice(0, 10),
+      s: (m.symbols || []).map((x) => x.symbol),
+      q: cleanCopy(decode(p.question)).split('\n')[0].replace(/\s+/g, ' ').trim(),
+      n: p.total_votes,
+      c: p.choices.map((c) => [cleanCopy(decode(c.title)).trim(), c.percent]).filter((c) => !/^show me/i.test(c[0])),
+      x: String(p.expires_at || '').slice(0, 10),
+    });
+  }
+  return out;
+}
+
+export const POLL_DAYS = 150;
+export async function fetchPolls(known, today, pages = 3) {
+  const list = new Map((known || []).map((p) => [p.i, p]));
+  let max = null;
+  for (let i = 0; i < (known && known.length ? 1 : pages); i++) {
+    const j = await getJSON(`${API}/user/StocktwitsPolls.json${max ? `?max=${max}` : ''}`, { headers }, 9000);
+    const msgs = j.messages || [];
+    for (const p of parsePolls(msgs)) list.set(p.i, p); // vote counts move while a poll is open
+    if (msgs.length < 20) break;
+    max = msgs[msgs.length - 1].id;
+  }
+  return [...list.values()].filter((p) => daysUntil(today, p.d) <= POLL_DAYS).sort((a, b) => b.i - a.i);
+}
+
+// Polls that look ahead. Quizzes about the reader ("which type of investor are
+// you") and polls whose question has been settled are left out.
+const LOOKS_AHEAD = /\b(?:expect|think|next|will|return|most bullish|bullish on|long term|bottom(?:ed)?|hold it for|own one|going from here|buying|react|happens|by the end|before the end|good or bad|feeling about|reward)\b/i;
+const SETTLED = /\b(?:after the close today|reports? earnings (?:today|wednesday|after)|this week|tonight|tomorrow|on wednesday|on friday|friday's|today)\b/i;
+export function pollsFor(polls, ticker, today) {
+  const out = [];
+  for (const p of polls || []) {
+    if (ticker ? !p.s.includes(ticker) : p.s.length && !p.s.includes('SPY')) continue;
+    if (p.n < 300) continue;
+    const w = whenOf(p.q, p.d, { today });
+    if (w ? w.past : !LOOKS_AHEAD.test(p.q)) continue;
+    const age = daysUntil(today, p.d);
+    if (!w && (age > 45 || (SETTLED.test(p.q) && age > 2))) continue;
+    // A "which of these" poll is about this stock only through its own answer.
+    const mine = p.s.length > 2 && ticker ? p.c.find((c) => new RegExp(`\\$${ticker.replace('.', '\\.')}\\b`).test(c[0])) : null;
+    if (p.s.length > 2 && ticker && !mine && !/\b(?:stocks? like|have|are)\b/i.test(p.q)) continue;
+    out.push({ q: p.q, date: p.d, votes: p.n, choices: p.c, h: w ? w.h : null, end: w ? w.end : null, words: w ? w.words : null, pick: mine ? mine[0] : null, link: `https://stocktwits.com/StocktwitsPolls/message/${p.i}` });
+  }
+  return out;
+}
+
+// "Up more than 3%" and "Flat to up 3%" against the two down answers.
+export function pollLean(choices) {
+  const sum = (re) => choices.filter((c) => re.test(c[0])).reduce((s, c) => s + c[1], 0);
+  const up = sum(/\b(?:up|more bullish|good|yes, the bottom|rall)/i);
+  const down = sum(/\b(?:down|more bearish|bad|more downside|drop)/i);
+  return up + down >= 60 ? { up, down } : null;
+}

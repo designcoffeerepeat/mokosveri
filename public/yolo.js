@@ -1,6 +1,7 @@
 // YOLO or not page (/yolo). Loads the Pro desk report and the market mood,
 // then shows one light from yololight.js. Ticker lives in ?t= so links share.
 import { yoloVerdict, marketMood, lightFor } from './yololight.js';
+import { hasOutlook } from './outlooklogic.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -43,7 +44,7 @@ function marketStrip(m) {
   return `<div class="y-mkt m-${m.light}"><span class="y-mkt-tag">Market mood</span><strong>${esc(m.mood)}</strong><p>${esc(m.line)}${m.reasons.length ? ' ' + esc(m.reasons[0].text) : ''}</p></div>`;
 }
 
-function renderVerdict(v) {
+function renderVerdict(v, ahead) {
   const chg = ok(v.change1d) ? `<span class="${v.change1d >= 0 ? 'up' : 'down'}">${v.change1d >= 0 ? '+' : ''}${v.change1d.toFixed(2)}% today</span>` : '';
   const price = ok(v.price) ? `$${v.price.toFixed(2)}` : '';
   out.innerHTML = `<div class="y-card l-${v.light}">
@@ -66,9 +67,12 @@ function renderVerdict(v) {
       ${v.light === 'red' ? list('Not so good', '01', 'bad', v.bads, 'Nothing really stands out on the bad side.') + list('Good stuff', '02', 'good', v.goods, 'Nothing really stands out on the good side.') : list('Good stuff', '01', 'good', v.goods, 'Nothing really stands out on the good side.') + list('Not so good', '02', 'bad', v.bads, 'Nothing really stands out on the bad side.')}
       ${list('Heads up', '03', 'heads', v.heads, 'No special warnings right now.')}
     </div>
+    ${ahead ? '<div class="y-next" id="yNext"></div>' : ''}
     ${marketStrip(v.market)}
     <p class="y-fine">Not financial advice. A simple read of public data that can be wrong or late. <a href="/#/desk/${encodeURIComponent(v.ticker)}">See the full numbers</a>.</p>
   </div>`;
+  // The light is about now; this is the look ahead.
+  if (ahead) import('./outlookpage.js').then((o) => $('#yNext') && o.mountStrip($('#yNext'), v.ticker, api, { base: '/' }));
 }
 
 let seq = 0;
@@ -93,7 +97,7 @@ async function check(raw) {
     if (my !== seq) return;
     clearInterval(quipTimer);
     if (!v) throw new Error('Not enough data to make a call.');
-    renderVerdict(v);
+    renderVerdict(v, hasOutlook(report.type, v.ticker));
   } catch (e) {
     if (my !== seq) return;
     clearInterval(quipTimer);

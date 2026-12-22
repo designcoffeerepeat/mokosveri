@@ -37,6 +37,7 @@ import { handleHomeDefault } from './homedefault.js';
 import { buildMarketNews, NEWS_KEY, FRESH_MS as NEWS_FRESH_MS, STALE_MS as NEWS_STALE_MS } from './marketnews.js';
 import { runCongressBoard, readBoard } from './congressboard.js';
 import { scanUnusual, readState as unusualState, alertsFrom, marketOpen as optionsMarketOpen } from './unusual.js';
+import { outlookBoard, outlookPart, outlookRow, rowOf, runOutlook, PARTS as OUTLOOK_PARTS } from './outlook/build.js';
 import { runBigAlert, readAlert, readHistory, addToHistory, alertView, historyView, alertPhase, cronAlertJobs } from './bigalert.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
@@ -153,8 +154,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3, outlook: 50 * 60e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob, outlook: runOutlookJob };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
   // After the close, the day's green YOLO lights are logged for the back test.
@@ -169,6 +170,13 @@ async function runDeskScan(env) {
 async function runAiPicks(env) {
   const r = await runAiPicksJob(env);
   await logJob(env, 'aipicks', r);
+  return r;
+}
+// Outlook: a few searches for well-known investors, one fund's filings and the
+// two signal stocks that have waited longest (src/outlook/build.js).
+async function runOutlookJob(env) {
+  const r = await runOutlook(env);
+  await logJob(env, 'outlook', r);
   return r;
 }
 export const CBOARD_CRON = '4 * * * *';
@@ -211,6 +219,8 @@ export function cronJobsAt(ms) {
   // AI strategies get the last three slots of 21:00 and 22:00 UTC, after the
   // New York close in either season (six runs of 18 price fetches each).
   if (m >= 30 && (d.getUTCHours() === 21 || d.getUTCHours() === 22)) return ['aipicks'];
+  // The outlook gets the last slot of every other hour of the day.
+  if (m >= 50) return ['outlook'];
   // Under the radar gets the second slot every other hour.
   if (m >= 10 && m < 20 && d.getUTCHours() % 2 === 0) return ['radar'];
   if (m >= 10) return CRON_JOBS;
@@ -394,6 +404,25 @@ async function handleApi(request, env, ctx, url) {
     const [h, a] = await Promise.all([readHistory(env), readAlert(env)]);
     // Checks made before the history was kept still show the latest one.
     return json(historyView(a && !((h && h.checks) || []).some((c) => c.slot === a.slot) ? addToHistory(h, a) : h));
+  }
+
+  // The outlook page: one row per stock the signal pages are showing.
+  if (path === '/api/outlook' && request.method === 'GET') {
+    const saved = (url.searchParams.get('with') || '').split(',').map(cleanTicker).filter(Boolean);
+    const r = await settle(outlookBoard(env, { waitUntil: (p) => ctx.waitUntil(p), saved }));
+    return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+  // One part of one stock's outlook, each with this request's whole budget.
+  // The outlook page asks for many stocks (?for=page) and needs only the row.
+  const olm = path.match(/^\/api\/outlook\/([^/]+)\/([a-z]+)$/);
+  if (olm && request.method === 'GET') {
+    const t = cleanTicker(decodeURIComponent(olm[1]));
+    if (!t || (olm[2] !== 'row' && !OUTLOOK_PARTS.includes(olm[2]))) return json({ error: 'Enter a stock ticker' }, 400);
+    if (olm[2] === 'row') return json(await outlookRow(env, t));
+    const many = url.searchParams.get('for') === 'page';
+    const r = await settle(outlookPart(env, t, olm[2], { waitUntil: (p) => ctx.waitUntil(p), wait: many, quick: many }));
+    if (!r.ok) return json({ error: r.error }, 502);
+    return json(many ? rowOf(r.value) : r.value);
   }
 
   if (request.method === 'GET' && !url.pathname.startsWith('/api/admin')) ctx.waitUntil(runDueJobs(env, ['ingest', 'daily']));
@@ -764,9 +793,12 @@ export const BROWSER_CACHE = [
   [/^\/api\/(events|earnings\/month|earnings\/day)$/, 900],
   [/^\/api\/cryptolong\/[^/]+$/, 3600],
   [/^\/api\/search$/, 3600],
+  [/^\/api\/outlook\/[^/]+\/(likely|analysts|people|crowd|bets)$/, 600],
 ];
 export function browserMaxAge(path, body = null) {
   if (body && (body.pending || body.error)) return 0;
+  // An older outlook is shown while a new one builds, so ask again next time.
+  if (body && body.stale && path.startsWith('/api/outlook')) return 0;
   const hit = BROWSER_CACHE.find(([re]) => re.test(path));
   return hit ? hit[1] : 0;
 }

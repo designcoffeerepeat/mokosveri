@@ -2,19 +2,31 @@
 // Free from EDGAR. Filed up to 45 days after quarter end, so it always lags.
 import { getJSON, getText, num, clamp, daysBetween } from '../util.js';
 import { secHeaders } from './sec.js';
+import { issuerKey } from '../outlook/names.js';
 
 // Notable managers. CIKs are SEC identifiers; names are who people know them by.
 export const INVESTORS = [
   { id: 'burry', person: 'Michael Burry', fund: 'Scion Asset Management', cik: '0001649339', style: 'Deep value, contrarian' },
   { id: 'buffett', person: 'Warren Buffett', fund: 'Berkshire Hathaway', cik: '0001067983', style: 'Long term value' },
-  { id: 'ackman', person: 'Bill Ackman', fund: 'Pershing Square Capital', cik: '0001336528', style: 'Concentrated activist' },
+  // Pershing Square reports under this number since August 2025. The old filer
+  // (0001336528) sent its last one in May 2026.
+  { id: 'ackman', person: 'Bill Ackman', fund: 'Pershing Square', cik: '0002026053', style: 'Concentrated activist' },
   { id: 'druckenmiller', person: 'Stanley Druckenmiller', fund: 'Duquesne Family Office', cik: '0001536411', style: 'Global macro' },
   { id: 'tepper', person: 'David Tepper', fund: 'Appaloosa', cik: '0001656456', style: 'Distressed and macro' },
   { id: 'dalio', person: 'Ray Dalio (founder)', fund: 'Bridgewater Associates', cik: '0001350694', style: 'Systematic macro' },
   { id: 'soros', person: 'George Soros', fund: 'Soros Fund Management', cik: '0001029160', style: 'Global macro' },
   { id: 'loeb', person: 'Dan Loeb', fund: 'Third Point', cik: '0001040273', style: 'Event driven activist' },
-  { id: 'einhorn', person: 'David Einhorn', fund: 'Greenlight Capital', cik: '0001079114', style: 'Value, long and short' },
+  // Greenlight has filed as DME Capital Management since 2024.
+  { id: 'einhorn', person: 'David Einhorn', fund: 'Greenlight Capital', cik: '0001489933', style: 'Value, long and short' },
   { id: 'klarman', person: 'Seth Klarman', fund: 'Baupost Group', cik: '0001061768', style: 'Deep value' },
+];
+
+// Read for the outlook only, so the market sentiment score keeps its ten funds.
+export const MORE_INVESTORS = [
+  { id: 'wood', person: 'Cathie Wood', fund: 'ARK Investment Management', cik: '0001697748' },
+  { id: 'gerstner', person: 'Brad Gerstner', fund: 'Altimeter Capital', cik: '0001541617' },
+  { id: 'laffont', person: 'Philippe Laffont', fund: 'Coatue Management', cik: '0001135730' },
+  { id: 'aschenbrenner', person: 'Leopold Aschenbrenner', fund: 'Situational Awareness', cik: '0002045724' },
 ];
 
 const ARCHIVE = 'https://www.sec.gov/Archives/edgar/data';
@@ -113,6 +125,28 @@ export function diffHoldings(cur, prev) {
   };
 }
 
+// The whole book in a compact form, so the outlook can say who holds a given
+// stock: [issuer key, l(ong) p(ut) or c(all), dollars, shares, shares a quarter
+// earlier]. Share classes of one company are added together. A position sold
+// out since the last filing stays in with zero shares.
+export function bookOf(cur, prev) {
+  const rows = new Map();
+  const add = (h, now) => {
+    const k = issuerKey(h.name);
+    if (!k) return;
+    const id = `${k}:${h.kind}`;
+    const r = rows.get(id) || [k, h.kind[0], 0, 0, 0];
+    if (now) {
+      r[2] += h.value;
+      r[3] += h.shares;
+    } else r[4] += h.shares;
+    rows.set(id, r);
+  };
+  for (const h of cur) add(h, true);
+  for (const h of prev) add(h, false);
+  return [...rows.values()];
+}
+
 // How much a filing still counts. A quarter end within ~4.5 months is fresh.
 // After that its weight fades to zero at about 13 months.
 export function freshness(period, now = Date.now()) {
@@ -151,6 +185,7 @@ export async function fetchInvestor(env, inv, known = null) {
     prevPeriod: filings[1] ? filings[1].period : null,
     url: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${inv.cik}&type=13F-HR&dateb=&owner=include&count=10`,
     ...d,
+    book: bookOf(cur, prev),
     fetchedAt: Date.now(),
   };
 }
@@ -176,19 +211,47 @@ async function writeStore(env, key, val) {
   } catch {}
 }
 
+// Every tracked fund's positions in one row, looked up by company name.
+export const BOOK_KEY = '13fbook:v1';
+export async function allBooks(env) {
+  return (await readStore(env, BOOK_KEY)) || { funds: {}, rows: {} };
+}
+export function mergeBooks(index, fresh) {
+  const out = { funds: { ...index.funds }, rows: {} };
+  const ids = new Set(fresh.map((f) => f.id));
+  for (const [k, list] of Object.entries(index.rows || {})) {
+    const keep = list.filter((r) => !ids.has(r[0]));
+    if (keep.length) out.rows[k] = keep;
+  }
+  for (const f of fresh) {
+    out.funds[f.id] = { period: f.period, filed: f.filed, url: f.url, long: f.totals ? f.totals.long : null };
+    for (const [k, kind, value, shares, before] of f.book) (out.rows[k] = out.rows[k] || []).push([f.id, kind, Math.round(value), Math.round(shares), Math.round(before)]);
+  }
+  return out;
+}
+
 // All investors. Each request refreshes at most `budget` stale entries so the
 // Worker stays under its per-request fetch limit; the rest serve stored data.
-export async function allInvestors(env, budget = 3) {
+export async function allInvestors(env, budget = 3, list = INVESTORS) {
   const out = [];
+  const books = [];
+  let index = null;
   let left = budget;
-  for (const inv of INVESTORS) {
+  for (const inv of list) {
     const known = await readStore(env, KEY(inv));
     let data = known;
     let error = null;
     if ((!known || Date.now() - (known.fetchedAt || 0) > REFRESH_MS) && left > 0) {
       left--;
       try {
-        data = await fetchInvestor(env, inv, known);
+        // A fund missing from the shared book is read in full once more.
+        index = index || (await allBooks(env));
+        const kept = known && (index.funds[inv.id] || {}).period === known.period;
+        data = await fetchInvestor(env, inv, kept ? known : null);
+        if (Array.isArray(data.book)) {
+          books.push(data);
+          data = { ...data, book: undefined };
+        }
         await writeStore(env, KEY(inv), data);
       } catch (e) {
         error = String(e && e.message ? e.message : e);
@@ -196,5 +259,6 @@ export async function allInvestors(env, budget = 3) {
     }
     out.push({ ...inv, ...(data || {}), pending: !data, error, weight: data ? freshness(data.period) : 0 });
   }
+  if (books.length) await writeStore(env, BOOK_KEY, mergeBooks(await allBooks(env), books));
   return out;
 }

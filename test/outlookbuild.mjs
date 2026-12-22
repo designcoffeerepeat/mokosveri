@@ -1,0 +1,268 @@
+// The outlook's data layer and pages, with every source faked: the five parts
+// of a stock, the stored copies, the board, the hourly run and the addresses.
+// Run: node test/outlookbuild.mjs
+import assert from 'node:assert/strict';
+import * as sqlite from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { bsPrice } from '../src/longopts.js';
+import { bookOf, mergeBooks, INVESTORS, MORE_INVESTORS } from '../src/sources/thirteenf.js';
+
+let NOW = Date.parse('2026-12-22T17:30:00Z');
+const T = '2026-12-22';
+const HOUR = 36e5;
+const DAY = 864e5;
+Date.now = () => NOW;
+
+const { AGES, PARTS, holdingsOf, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
+const { shapeSignals, withSaved } = await import('../src/outlook/signals.js');
+const { default: worker, browserMaxAge } = await import('../src/index.js');
+
+// ---------- D1 and KV stand-ins ----------
+function makeEnv() {
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a.map((x) => (x === undefined ? null : x))),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args), meta: {} }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+  });
+  const kv = new Map();
+  return {
+    kv,
+    stored: (k) => {
+      const r = db.prepare('SELECT v FROM cache WHERE k = ?').get(k);
+      return r ? JSON.parse(r.v) : null;
+    },
+    DB: {
+      prepare: (sql) => stmt(sql),
+      batch: async (list) => {
+        const out = [];
+        for (const s of list) out.push(await s.run());
+        return out;
+      },
+    },
+    CACHE: { get: async (k, t) => (kv.has(k) ? (t === 'json' ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => kv.set(k, v), delete: async (k) => kv.delete(k) },
+  };
+}
+
+// ---------- the sources ----------
+const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const raw = (x) => ({ raw: x, fmt: String(x) });
+const STOCKS = { NVDA: ['NVIDIA Corporation', 135, 3.28e12], SPY: ['State Street SPDR S&P 500 ETF Trust', 684, null], SPX: ['S&P 500', 6858, null] };
+const symbolOf = (s) => (s === '^GSPC' ? 'SPX' : s);
+const friday = (days) => {
+  let e = Math.floor((NOW + days * DAY) / DAY) * 86400;
+  while (new Date(e * 1000).getUTCDay() !== 5) e += 86400;
+  return e;
+};
+const EXPIRIES = [3, 31, 115, 360].map(friday);
+function chainOf(t, date) {
+  const [name, price] = STOCKS[t];
+  const e = Number(date) || EXPIRIES[0];
+  const y = Math.max(1 / 365, (e * 1000 + 21 * HOUR - NOW) / DAY / 365);
+  const side = (type) =>
+    Array.from({ length: 40 }, (_, i) => Math.round(price * (0.5 + i * 0.035))).map((strike) => {
+      const x = bsPrice(type, price, strike, y, 0.04, 0, 0.45);
+      return { strike, bid: Math.max(0, x * 0.98), ask: x * 1.02 + 0.01, lastPrice: x, openInterest: 200, volume: 20, impliedVolatility: 0.45, expiration: e };
+    });
+  return { optionChain: { result: [{ underlyingSymbol: t, expirationDates: EXPIRIES, quote: { regularMarketPrice: price, longName: name }, options: [{ expirationDate: e, calls: side('C'), puts: side('P') }] }] } };
+}
+function chartOf(t, weekly) {
+  const [name, price] = STOCKS[t];
+  const n = weekly ? 520 : 250;
+  const close = Array.from({ length: n }, (_, i) => price * 1.002 ** (i - n + 1) * (1 + 0.03 * Math.sin(i * 2.4) - 0.03 * Math.sin((n - 1) * 2.4)));
+  const timestamp = close.map((_, i) => Math.floor(NOW / 1000) - (n - 1 - i) * (weekly ? 604800 : 126000));
+  return { chart: { result: [{ timestamp, meta: { regularMarketPrice: price, longName: name, instrumentType: t === 'SPY' ? 'ETF' : t === 'SPX' ? 'INDEX' : 'EQUITY', currency: 'USD', firstTradeDate: 9e8 }, indicators: { quote: [{ close, open: close, high: close, low: close, volume: close.map(() => 1e6) }] } }] } };
+}
+const estimate = (period, end, eps, up, down) => ({ period, endDate: end, growth: raw(0.4), earningsEstimate: { avg: raw(eps), growth: raw(0.4), numberOfAnalysts: raw(40) }, revenueEstimate: { avg: raw(6e10), growth: raw(0.5) }, epsTrend: { current: raw(eps), '30daysAgo': raw(eps * 0.97), '90daysAgo': raw(eps * 0.94) }, epsRevisions: { upLast30days: raw(up), downLast30days: raw(down), upLast7days: raw(2), downLast7days: raw(0) } });
+function summaryOf(t) {
+  const [name, price, cap] = STOCKS[t];
+  const kind = t === 'SPY' ? 'ETF' : t === 'SPX' ? 'INDEX' : 'EQUITY';
+  const stock = kind === 'EQUITY' ? {
+    calendarEvents: { earnings: { earningsDate: [raw(friday(64))], isEarningsDateEstimate: false } },
+    financialData: { targetMeanPrice: raw(151), targetHighPrice: raw(220), targetLowPrice: raw(90), recommendationMean: raw(1.6), recommendationKey: 'buy', numberOfAnalystOpinions: raw(52) },
+    recommendationTrend: { trend: [{ period: '0m', strongBuy: 14, buy: 30, hold: 9, sell: 2, strongSell: 1 }] },
+    upgradeDowngradeHistory: { history: [{ epochGradeDate: Math.floor(NOW / 1000) - 8 * 86400, firm: 'UBS', action: 'main', fromGrade: 'Buy', toGrade: 'Buy', priceTargetAction: 'Raises', currentPriceTarget: 160, priorPriceTarget: 150 }] },
+    earningsTrend: { trend: [estimate('0q', '2027-01-31', 1.52, 28, 2), estimate('+1q', '2027-04-30', 1.6, 22, 4), estimate('0y', '2027-01-31', 6, 30, 1), estimate('+1y', '2028-01-31', 8, 31, 3)] },
+    earningsHistory: { history: [] },
+  } : {};
+  return { quoteSummary: { result: [{ price: { regularMarketPrice: raw(price), longName: name, shortName: name, ...(cap ? { marketCap: raw(cap) } : {}) }, quoteType: { quoteType: kind }, summaryDetail: {}, defaultKeyStatistics: {}, ...stock }] } };
+}
+const HEADLINES = [
+  ['Gene Munster names Nvidia his top 2027 pick, sees over 75% revenue growth despite \'whisper numbers\' of 55%-65%', '2026-12-18'],
+  ['Dan Ives raises Nvidia price target to $250 as Jensen Huang heads to Congress', '2026-12-15'],
+  ['Michael Burry says he won\'t buy Nvidia stock \'at any price\' now', '2026-12-12'],
+  ['Dan Niles Dumps Nvidia Stock and Warns of $8.4 Billion in AI Losses', '2026-12-10'],
+  ['Fundstrat\u2019s Tom Lee Says 2027 Could Bring a 20% Gain for the S&P 500', '2026-12-15'],
+  ['Paul Tudor Jones Says He\u2019ll Be Short Stocks All of 2027', '2026-12-09'],
+  ['Micron Stock \u2014 Jim Cramer Says Buy', '2026-12-09'],
+];
+const rss = () => `<?xml version="1.0"?><rss><channel>${HEADLINES.map(([t, d], i) => `<item><title>${t.replace(/&/g, '&amp;')}</title><link>https://www.bing.com/news/apiclick.aspx?url=${encodeURIComponent(`https://news.example.com/${i}?utm_source=x`)}</link><pubDate>${new Date(`${d}T12:00:00Z`).toUTCString()}</pubDate><News:Source>CNBC</News:Source></item>`).join('')}</channel></rss>`;
+const stream = (t) => ({
+  messages: ['200 by the end of 2027', 'going to 180 next year', 'this hits 170 in 2027, adding', 'back to 90 in 2027', '150 EOW', 'nice day'].map((s, i) => ({ id: 9e8 - i, body: `$${t} ${s} <b>&amp;</b>`, created_at: `${T}T15:00:00Z`, user: { username: `trader${i}`, followers: 50 }, likes: { total: i }, entities: { sentiment: null } })),
+});
+const pollMsg = { id: 77, created_at: '2026-12-20T15:00:00Z', symbols: [{ symbol: 'NVDA' }], entities: { discussable: { poll: { question: 'Where does $NVDA go in January?', total_votes: 4410, expires_at: '2026-12-22T15:00:00Z', choices: [{ title: 'Up', percent: 65 }, { title: 'Down', percent: 35 }] } } } };
+const event = { slug: 'nvda-december', title: 'Will NVIDIA (NVDA) close above ___ end of December?', endDate: '2026-12-31T00:00:00Z', active: true, closed: false, markets: [['$130', 0.7], ['$140', 0.3]].map(([groupItemTitle, p]) => ({ groupItemTitle, question: groupItemTitle, outcomePrices: JSON.stringify([String(p), String(1 - p)]), spread: 0.02, closed: false })) };
+
+let calls = [];
+let down = null; // a host that is not answering
+globalThis.fetch = async (url) => {
+  const u = new URL(String(url && url.url ? url.url : url));
+  calls.push(u.host + u.pathname);
+  if (down && down.test(u.host)) return new Response('busy', { status: 503 });
+  const sym = symbolOf(decodeURIComponent(u.pathname.split('/').pop()).toUpperCase());
+  if (/^(?:fc|finance)\.yahoo/.test(u.host)) return new Response('', { headers: { 'set-cookie': 'A1=x; path=/' } });
+  if (u.pathname.includes('getcrumb')) return new Response('crumb');
+  if (/quoteSummary/.test(u.pathname)) return STOCKS[sym] ? J(summaryOf(sym)) : J({}, 404);
+  if (/finance\/options/.test(u.pathname)) return STOCKS[sym] ? J(chainOf(sym, u.searchParams.get('date'))) : J({}, 404);
+  if (/finance\/chart/.test(u.pathname)) return STOCKS[sym] ? J(chartOf(sym, u.searchParams.get('interval') === '1wk')) : J({}, 404);
+  if (u.host === 'www.bing.com') return new Response(rss());
+  if (u.pathname.includes('StocktwitsPolls')) return J({ messages: [pollMsg] });
+  if (u.host === 'api.stocktwits.com') return J(stream(u.pathname.match(/symbol\/(\w+)/)[1]));
+  if (u.host === 'gamma-api.polymarket.com') return J({ events: [event] });
+  if (u.host === 'api.manifold.markets') return J([]);
+  if (/finance\/search/.test(u.pathname)) return J({ news: [], quotes: [] });
+  return J({ error: 'not faked' }, 503);
+};
+
+// ---------- the five parts ----------
+const env = makeEnv();
+const books = mergeBooks({ funds: { tepper: { period: '2026-09-30' } }, rows: { NVIDIA: [['tepper', 'l', 1, 1, 1]] } }, [
+  { id: 'gerstner', period: '2026-09-30', filed: '2026-11-14', url: 'https://www.sec.gov/x', totals: { long: 7e9 }, book: bookOf([{ name: 'NVIDIA CORP', kind: 'long', value: 1.4e9, shares: 1e7 }], [{ name: 'NVIDIA CORPORATION', kind: 'long', value: 2e9, shares: 1.3e7 }]) },
+  { id: 'burry', period: '2025-09-30', filed: '2025-11-03', url: 'https://www.sec.gov/y', totals: { long: 1e9 }, book: bookOf([{ name: 'NVIDIA CORP', kind: 'put', value: 1.8e8, shares: 1e6 }], []) },
+  { id: 'tepper', period: '2026-09-30', filed: '2026-11-14', url: 'https://www.sec.gov/z', totals: { long: 7e9 }, book: bookOf([], [{ name: 'NVIDIA CORP', kind: 'long', value: 2e8, shares: 1.5e6 }]) },
+]);
+await env.DB.prepare('INSERT INTO cache (k, v, exp) VALUES (?, ?, ?)').bind('13fbook:v1', JSON.stringify(books), NOW + 60 * DAY).run();
+
+const got = {};
+for (const p of PARTS) {
+  calls = [];
+  got[p] = await outlookPart(env, 'NVDA', p, { now: NOW });
+  assert.ok(calls.length < 20, `${p} made ${calls.length} fetches`);
+  assert.equal(got[p].stale, undefined);
+  assert.equal(got[p].kept || got[p].posts || got[p].busy, undefined, 'working notes stay on the server');
+}
+const { likely, analysts, people, crowd, bets } = got;
+assert.deepEqual(Object.values(likely.odds).map((o) => o.basis), ['options', 'options', 'options']);
+assert.ok(likely.odds.weeks.lo > 105 && likely.odds.weeks.hi < 165 && likely.odds.long.lo < likely.odds.near.lo && likely.odds.long.hi > likely.odds.near.hi, 'the range widens with time');
+assert.ok(likely.odds.long.history && likely.odds.long.history.n > 0 && likely.since < '2018-01-01');
+assert.ok(likely.dates.near.some((d) => d.label === 'Earnings report' && d.own));
+assert.deepEqual([analysts.weeks, analysts.near.lean, analysts.long.target, analysts.long.lean], [null, 1, 151, 1], 'a 12 month target is never used for a shorter time frame');
+assert.deepEqual(people.votes.long.up.sort(), ['Dan Ives', 'Gene Munster']);
+assert.deepEqual(people.votes.none.down, ['Michael Burry']);
+assert.deepEqual(people.votes.weeks, { up: [], down: [], fence: [], lean: null }, 'nobody named the next few weeks, so it says nobody did');
+assert.ok(people.views.every((v) => v.title && v.pub === 'CNBC' && v.date && v.link === `https://news.example.com/${v.link.split('/').pop()}`), 'every view has its headline, outlet, date and link');
+assert.ok(people.views.some((v) => v.who === 'niles' && v.kind === 'did' && v.dir === null), 'a trade is not a forecast');
+assert.deepEqual(people.holds.map((h) => [h.fund, h.change, h.pct, h.weight]), [['Altimeter Capital', 'trimmed', -23, 20], ['Appaloosa', 'sold', null, 0]], 'a filing over 200 days old is left out');
+assert.deepEqual([crowd.long.up, crowd.long.down, crowd.long.lean, crowd.long.target], [3, 1, 1, 175]);
+assert.deepEqual([crowd.polls.length, crowd.polls[0].h, crowd.polls[0].lean], [1, 'weeks', { up: 65, down: 35 }]);
+assert.deepEqual([bets.bets.length, bets.bets[0].kind, bets.bets[0].h], [1, 'above', 'weeks']);
+
+// Every part also fills its piece of the stock's row.
+const row = await outlookRow(env, 'NVDA', NOW);
+assert.deepEqual([row.t, row.n, row.k, row.p, row.due], ['NVDA', 'NVIDIA Corporation', 'Stock', 135, []]);
+assert.deepEqual(Object.keys(row.at).sort(), [...PARTS].sort());
+assert.deepEqual([row.analysts.long[1], row.people.long[1].length, row.crowd.long[1], row.crowd.poll[1], row.likely.weeks[3]], [151, 2, 3, 65, 'options']);
+assert.deepEqual((await outlookRow(env, 'AMD', NOW)).due, PARTS, 'a stock nobody looked up yet');
+
+// Funds and indexes have no analysts of their own. SPY shows calls on the market.
+assert.equal((await outlookPart(env, 'SPY', 'analysts', { now: NOW })).na, 'Fund');
+assert.equal((await outlookPart(env, 'SPX', 'bets', { now: NOW })).na, 'Index');
+await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind('voices:v1', JSON.stringify({ people: { lee: { at: NOW, items: [[HEADLINES[4][0], 'https://news.example.com/4', 'CNBC', '2026-12-15T12:00:00Z']] } } }), NOW + DAY).run();
+const spy = await outlookPart(env, 'SPY', 'people', { now: NOW });
+assert.deepEqual([spy.market, spy.votes.long.up], [true, ['Tom Lee']]);
+assert.equal((await outlookRow(env, 'SPY', NOW)).analysts, null);
+
+// ---------- stored copies ----------
+calls = [];
+assert.equal((await outlookPart(env, 'NVDA', 'likely', { now: NOW })).at, likely.at);
+assert.equal(calls.length, 0, 'a fresh copy is answered from storage');
+const jobs = [];
+const later = NOW + AGES.likely.fresh + 60e3;
+NOW = later;
+const old = await outlookPart(env, 'NVDA', 'likely', { now: later, waitUntil: (p) => jobs.push(p) });
+assert.deepEqual([old.stale, old.at, jobs.length], [true, likely.at, 1], 'an older copy shows at once while a new one builds');
+await outlookPart(env, 'NVDA', 'likely', { now: later + 1000, waitUntil: (p) => jobs.push(p) });
+assert.equal(jobs.length, 1, 'only one rebuild at a time');
+await Promise.all(jobs);
+assert.equal((await outlookPart(env, 'NVDA', 'likely', { now: later })).at, later);
+// The page that compares many stocks settles for a copy from the same day.
+calls = [];
+await outlookPart(env, 'NVDA', 'analysts', { now: NOW + 5 * HOUR, wait: true });
+assert.equal(calls.length, 0);
+// A source that is down never wipes out what was there.
+down = /stocktwits/;
+NOW += 5 * DAY;
+const kept = await outlookPart(env, 'NVDA', 'crowd', { now: NOW });
+assert.deepEqual([kept.stale, !!kept.problem, kept.long.up], [true, true, 3]);
+await assert.rejects(outlookPart(env, 'SPY', 'crowd', { now: NOW }));
+down = null;
+NOW -= 5 * DAY;
+
+// ---------- the board ----------
+const sig = shapeSignals({ desk: [{ ticker: 'NVDA', name: 'NVIDIA' }, { ticker: 'MU' }], yolo: [{ ticker: 'MU' }, { ticker: 'SPY' }, { ticker: 'QQQ', type: 'ETF' }, { ticker: 'GC=F' }], buzz: [{ ticker: 'NVDA' }, { ticker: 'NVDA' }, { ticker: 'GME' }] });
+assert.deepEqual(sig.map((s) => [s.ticker, s.on]), [['MU', ['desk', 'yolo']], ['NVDA', ['desk', 'buzz']], ['GME', ['buzz']]], 'on the most pages first, stocks only');
+assert.deepEqual(withSaved(sig, ['GME', 'AAPL', 'BTC-USD', '^VIX']).map((s) => [s.ticker, s.on.join()]), [['GME', 'saved,buzz'], ['MU', 'desk,yolo'], ['NVDA', 'desk,buzz'], ['AAPL', 'saved']], 'saved stocks join ahead of others on as many pages, coins and indexes do not');
+env.kv.set('buzz:v1', JSON.stringify({ positive: [{ ticker: 'NVDA', name: 'NVIDIA Corporation' }, { ticker: 'GME', name: 'GameStop' }], negative: [] }));
+const board = await outlookBoard(env, { now: NOW, saved: ['NVDA'] });
+assert.deepEqual(board.stocks.map((s) => s.t).slice(0, 2), ['NVDA', 'GME']);
+assert.ok(board.stocks[0].likely.weeks && board.stocks[0].on.includes('saved') && board.stocks[1].at === undefined);
+assert.equal(board.pages.find((p) => p.id === 'saved').n, 1);
+assert.ok(board.stale.some(([t, parts]) => t === 'GME' && parts.length === PARTS.length) && !board.stale.some(([t]) => t === 'NVDA'));
+assert.ok(board.market.views.some((v) => v.name === 'Tom Lee') && board.market.row.t === 'SPY');
+assert.equal((await outlookBoard(env, { now: NOW + 10 * DAY })).stocks.find((s) => s.t === 'NVDA').likely, undefined, 'a view over nine days old is not shown');
+assert.deepEqual(staleParts(['X'], new Map([['X', { at: Object.fromEntries(PARTS.map((p) => [p, NOW])) }]]), NOW), []);
+
+// ---------- the hourly run ----------
+calls = [];
+const run = await runOutlook(env, { now: NOW });
+assert.ok(calls.length <= 50, `the hourly run made ${calls.length} fetches, and a request may make 50`);
+assert.equal(run.people, 4, 'four people searched');
+assert.ok(run.stocks.SPY || run.stocks.GME, JSON.stringify(run.stocks));
+
+// ---------- the addresses ----------
+const ctx = { waitUntil: (p) => p.catch(() => {}) };
+const get = async (path) => {
+  const r = await worker.fetch(new Request(`https://x${path}`), env, ctx);
+  return [r.status, await r.json(), r.headers.get('cache-control')];
+};
+const [s1, part, cc] = await get('/api/outlook/NVDA/analysts');
+assert.deepEqual([s1, part.part, part.long.target], [200, 'analysts', 151]);
+assert.match(cc || '', /max-age=600/);
+const [s2, small] = await get('/api/outlook/NVDA/crowd?for=page');
+assert.deepEqual([s2, small.t, small.crowd.long[1], small.posts], [200, 'NVDA', 3, undefined], 'the outlook page gets only the row');
+assert.equal((await get('/api/outlook/NVDA/row'))[1].t, 'NVDA');
+assert.equal((await get('/api/outlook/NVDA/bogus'))[0], 400);
+assert.equal((await get('/api/outlook/%3Cb%3E/likely'))[0], 400);
+assert.equal((await get('/api/outlook/ZZZZ/likely'))[0], 502);
+assert.ok((await get('/api/outlook?with=GME,%3Cb%3E,'))[1].stocks.some((s) => s.t === 'GME' && s.on.includes('saved')));
+assert.deepEqual([browserMaxAge('/api/outlook/NVDA/likely', { at: 1 }), browserMaxAge('/api/outlook/NVDA/likely', { stale: true }), browserMaxAge('/api/outlook/NVDA/row', { t: 'NVDA' })], [600, 0, 0]);
+
+// ---------- funds ----------
+assert.equal(new Set([...INVESTORS, ...MORE_INVESTORS].map((i) => i.cik)).size, 14);
+assert.equal(INVESTORS.length, 10, 'the market sentiment score keeps its ten funds');
+assert.deepEqual(bookOf([{ name: 'ALPHABET INC', kind: 'long', value: 10, shares: 1 }, { name: 'ALPHABET INC', kind: 'long', value: 5, shares: 2 }], []), [['ALPHABET', 'l', 15, 3, 0]], 'share classes are added together');
+assert.deepEqual(holdingsOf(books, 'NVIDIA Corporation', '2027-06-01'), [], 'old filings drop out');
+assert.ok(!holdingsOf({ funds: { buffett: { period: '2026-09-30', long: 100 } }, rows: { APPLE: [['buffett', 'l', 20, 5, 5]] } }, 'Apple Inc.', T)[0].by, 'Berkshire is shown as a company, not as one person');
+
+// ---------- what the pages show ----------
+const { viewItem } = await import('../public/outlook.js');
+const { cellHtml, sortRows } = await import('../public/outlookpage.js');
+const cell = cellHtml(row, 'weeks');
+assert.match(cell, /<b>\$1\d\d to \$1\d\d<\/b>/);
+assert.match(cell, /two times out of three/);
+assert.match(cell, /Poll 65% up/);
+assert.equal(cellHtml({ t: 'GME' }, 'weeks'), '');
+const nasty = viewItem({ who: 'cramer', name: 'Jim Cramer', known: 'host', kind: 'said', dir: 1, h: null, title: '<img src=x onerror=alert(1)> "Buy"', pub: 'A & B', link: 'https://example.com/?a="b"', date: T });
+assert.ok(!nasty.includes('<img') && nasty.includes('&lt;img') && nasty.includes('A &amp; B') && !nasty.includes('?a="b"'), 'headlines are shown as text');
+const r = (t, analystLean, upside, crowdUp) => ({ t, p: 10, analysts: { long: [analystLean, 12, upside, 20] }, crowd: { long: [crowdUp, 5, 1, null] } });
+const list = [r('A', 1, 5, -1), r('B', 1, 60, 1), r('C', -1, -8, -1), { t: 'D' }];
+const order = (by) => sortRows(list, by).map((x) => x.t).join('');
+assert.deepEqual([order('pages'), order('up'), order('down')[0], order('clash')[0], order('upside')], ['ABCD', 'BACD', 'C', 'A', 'BACD']);
+
+// No em dash in any file this feature added or touched (house rule).
+const at = (p) => new URL(`../${p}`, import.meta.url);
+const files = [...readdirSync(at('src/outlook')).map((f) => `src/outlook/${f}`), 'public/outlook.js', 'public/outlookchart.js', 'public/outlooklogic.js', 'public/outlookpage.js', 'public/outlook.css', 'src/sources/thirteenf.js', 'src/analyze.js', 'public/deskdetail.js', 'public/yolo.js', 'public/yolo.css', 'test/outlook.mjs', 'test/outlookbuild.mjs'];
+for (const f of files) assert.ok(!readFileSync(at(f), 'utf8').includes(String.fromCharCode(0x2014)), `em dash in ${f}`);
+console.log('outlook build ok');

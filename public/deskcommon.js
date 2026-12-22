@@ -189,6 +189,19 @@ export async function toggleGrid(t) {
 window.addEventListener('auth-change', () => {
   ready = null;
 });
+// Every saved stock, the Pro desk ones first, for pages that only read them.
+// Unlike initStore it never makes a list in the account.
+export async function savedTickers() {
+  const { getMe, req } = await import('/session.js');
+  if (!(await getMe())) return localList();
+  const { lists } = await req('GET', '/api/watchlist/tickers');
+  let id = null;
+  try {
+    id = parseInt(localStorage.getItem(LIST_KEY), 10);
+  } catch {}
+  const desk = lists.find((l) => l.id === id) || lists.find((l) => l.name === DESK_LIST);
+  return [...new Set([...(desk ? desk.tickers : localList()), ...lists.flatMap((l) => l.tickers)])];
+}
 export function prefs() {
   try {
     return { filter: 'all', sort: 'score', range: 30, ...(JSON.parse(localStorage.getItem('desk:prefs:v1')) || {}) };

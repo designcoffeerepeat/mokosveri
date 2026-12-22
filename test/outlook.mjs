@@ -1,0 +1,376 @@
+// The outlook's readers and math: time frames, headlines about well-known
+// investors, posts that look ahead, bets, and the odds in options prices.
+// Headlines are real ones, posts are made up. Run: node test/outlook.mjs
+import assert from 'node:assert/strict';
+import { whenOf, horizonOf } from '../src/outlook/horizons.js';
+import { bareName, issuerKey, nameMatcher, tokenize } from '../src/outlook/names.js';
+import { marketViews, peopleIn, peopleViews, peopleVotes, readHeadline } from '../src/outlook/people.js';
+import { crowdView, lean, mergePosts, partFor, pollLean, pollsFor, readPost } from '../src/outlook/crowd.js';
+import { manifoldBets, pickBets, polyBets } from '../src/outlook/bets.js';
+import { historyStats, impliedOdds, likely, pickExpiries } from '../src/outlook/odds.js';
+import { analystView, revisionLean } from '../src/outlook/analysts.js';
+import * as L from '../public/outlooklogic.js';
+
+const T = '2026-12-22'; // a Tuesday
+const NOW = Date.parse('2026-12-22T17:30:00Z');
+
+// ---------- time frames ----------
+assert.deepEqual([0, 45, 46, 200, 201, 4000].map(horizonOf), ['weeks', 'weeks', 'near', 'near', 'long', 'long']);
+assert.equal(horizonOf(null), null);
+const when = (s, opts) => {
+  const w = whenOf(s, T, opts);
+  return w && [w.h, w.end];
+};
+for (const [s, want] of [
+  ['Why the S&P 500 can reach 8,500 by May', ['near', '2027-05-31']],
+  ['Will soar 1,031% by 2031. Time to buy?', ['long', '2031-12-31']],
+  ['2027 could bring a 20% gain', ['long', '2027-12-31']],
+  ['Could be in play by mid-2027', ['near', '2027-06-30']],
+  ['With just 6 to 9 months to go until stage 2', ['long', '2027-09-22']],
+  ['Positioned for a bull run to finish 2026', ['weeks', '2026-12-31']],
+  ['Owners will be more than rewarded a year from now', ['long', '2027-12-22']],
+  ['A decision within 4 weeks', ['weeks', '2027-01-19']],
+  ['Higher over the next few months', ['near', '2027-03-23']],
+  ['It will double in two weeks', ['weeks', '2027-01-05']],
+  ['Good or bad for the stock long term?', ['long', null]],
+  ['Headwinds by summer', ['near', '2027-06-30']],
+  // Words that look back, or say too little.
+  ['The fund boosted its stake by 14% in two weeks', null],
+  ['Stocks to buy before 2027', null],
+  ['Targets $30 billion of fiscal 2027 cash flow', null],
+  ['Hits a 12-month low', null],
+  ['In October it was over $28', null],
+  ['This may be the best stock to own', null],
+  ['Up 150% by Aug 26 it was the winner', null],
+]) assert.deepEqual(when(s), want, s);
+for (const [s, want] of [
+  ['150 EOW', ['weeks', '2026-12-25']],
+  ['back over 140 tmrw', ['weeks', '2026-12-23']],
+  ['1/16 $140c lets go', ['weeks', '2027-01-16']],
+  ['Jan 2028 200 calls', ['long', '2028-01-31']],
+  ['see you at 160 after earnings', ['near', '2027-02-24']],
+  ['green into eoy', ['weeks', '2026-12-31']],
+  ['Happy Friday everyone', null],
+  ['sold last week', null],
+]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
+// Counted from today, and dropped once the time is up.
+assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
+assert.equal(whenOf('A buy in 2027', '2026-09-01', { today: T }).h, 'long');
+assert.equal(whenOf('A buy for the near term', '2026-06-01', { today: T }).past, true);
+
+// ---------- company names ----------
+assert.equal(bareName('Micron Technology, Inc.'), 'Micron Technology');
+assert.equal(bareName('The Goldman Sachs Group, Inc.'), 'Goldman Sachs');
+assert.equal(bareName('Amazon.com, Inc.'), 'Amazon');
+const tok = (t, n, s) => tokenize(s, nameMatcher(t, n));
+assert.equal(tok('MU', 'Micron Technology, Inc.', 'Micron (MU) stock, $MU and MU Stock Slides; MUTUAL'), '@@ stock, @@ and @@ Stock Slides; MUTUAL');
+assert.equal(tok('ORCL', 'Oracle Corporation', "The 'Oracle of Omaha' on Oracle\u2019s climb"), "The 'Oracle of Omaha' on @@'s climb");
+assert.equal(tok('GS', 'The Goldman Sachs Group, Inc.', 'Goldman Values SpaceX at $3T; Goldman Sachs stock falls'), 'Goldman Values SpaceX at $3T; @@ stock falls');
+assert.equal(tok('TGT', 'Target Corporation', 'Price Target raised; Target stock drops'), 'Price Target raised; @@ stock drops');
+for (const [a, b] of [
+  ['BANK OF AMERICA CORP /DE/', 'BK OF AMERICA CORP'],
+  ['OCCIDENTAL PETROLEUM CORP /DE/', 'OCCIDENTAL PETE CORP'],
+  ['ELI LILLY & Co', 'LILLY ELI & CO'],
+  ['Amazon.com, Inc.', 'AMAZON COM INC'],
+  ["McDonald's Corporation", 'MCDONALDS CORP'],
+  ['Applied Materials Inc', 'APPLIED MATLS INC'],
+]) assert.equal(issuerKey(a), issuerKey(b), a);
+assert.notEqual(issuerKey('CONSTELLATION BRANDS INC'), issuerKey('CONSTELLATION ENERGY CORP'));
+
+// ---------- headlines about well-known investors ----------
+const NAME = { NVDA: 'NVIDIA Corporation', PLTR: 'Palantir Technologies Inc.', MU: 'Micron Technology, Inc.', ORCL: 'Oracle Corporation', TSLA: 'Tesla, Inc.', NKE: 'NIKE, Inc.', HOOD: 'Robinhood Markets, Inc.', AMZN: 'Amazon.com, Inc.', UBER: 'Uber Technologies, Inc.', MSFT: 'Microsoft Corporation', GOOGL: 'Alphabet Inc.', AMD: 'Advanced Micro Devices, Inc.', CRWV: 'CoreWeave, Inc.', IREN: 'IREN Limited', WDC: 'Western Digital Corporation' };
+const head = (h, t, who) => {
+  const others = peopleIn(h).filter((x) => x !== who);
+  const r = peopleIn(h).includes(who) ? readHeadline(h, tok(t, NAME[t], h), who, T, { others }) : null;
+  return r && [r.kind, r.dir, r.act, r.h];
+};
+// [headline, ticker, person, [kind, direction, trade, time frame] or null]
+for (const [h, t, who, want] of [
+  // Trades say what someone did, never where it goes.
+  ['Michael Burry Dumped His Nvidia Calls in Under a Week and Is Shorting Palantir Again', 'NVDA', 'burry', ['did', null, 'sold', null]],
+  ['Michael Burry Dumped His Nvidia Calls in Under a Week and Is Shorting Palantir Again', 'PLTR', 'burry', ['did', null, 'short', null]],
+  ['Bill Ackman Owns 30 Million Uber Shares. Jim Cramer Says Avoid the Stock as Waymo and Tesla Robotaxis Close In', 'UBER', 'ackman', ['did', null, 'owns', null]],
+  ['Stanley Druckenmiller Opened a New Western Digital Stake in the Third Quarter. Today It\u2019s Sliding 5% on Micron\u2019s Demand Warning', 'WDC', 'druckenmiller', ['did', null, 'bought', null]],
+  ['Stanley Druckenmiller Opened a New Western Digital Stake in the Third Quarter. Today It\u2019s Sliding 5% on Micron\u2019s Demand Warning', 'MU', 'druckenmiller', null],
+  ['Philippe Laffont cuts Alphabet 12% and lifts SpaceX 5%', 'GOOGL', 'laffont', ['did', null, 'sold', null]],
+  ['Billionaire David Tepper\u2019s Appaloosa Opened a $172 Million Stake in Oracle', 'ORCL', 'tepper', ['did', null, 'bought', null]],
+  // Views, dated only when the headline gives a time.
+  ['Cathie Wood\u2019s Ark Invest Predicts Tesla Stock Will Soar 1,031% by 2031. Time to Buy?', 'TSLA', 'wood', ['said', 1, null, 'long']],
+  ['Gene Munster names Nvidia his top 2027 pick, sees over 75% revenue growth despite \'whisper numbers\' of 55%-65%', 'NVDA', 'munster', ['said', 1, null, 'long']],
+  ['Dan Ives raises Nvidia price target to $250 as Jensen Huang heads to Congress', 'NVDA', 'ives', ['said', 1, null, 'long']],
+  ['Tesla Stock Price: Gary Black cuts target to $342', 'TSLA', 'black', ['said', -1, null, 'long']],
+  ['Nvidia stock faces \'a lot of headwinds\' heading into 2027, tech investor Dan Niles says', 'NVDA', 'niles', ['said', -1, null, 'long']],
+  ['Michael Burry Says Oracle \'Could Fail.\' Oracle Stock Rises 1.3% Anyway', 'ORCL', 'burry', ['said', -1, null, null]],
+  ['Jim Cramer Has a Warning for Anyone Betting Against Micron Stock. Michael Burry Isn\'t Listening.', 'MU', 'cramer', ['said', 1, null, null]],
+  ['Jim Cramer Is Staying Away From NIKE (NKE) Stock After Losing Money', 'NKE', 'cramer', ['said', -1, null, null]],
+  ['Lightning Round: Robinhood is too high right now, says Jim Cramer', 'HOOD', 'cramer', ['said', -1, null, null]],
+  ['\'Big Short\' investor Steve Eisman warns CoreWeave may go bankrupt. Is IREN the safer AI cloud stock?', 'CRWV', 'eisman', ['said', -1, null, null]],
+  ['\'Big Short\' investor Steve Eisman warns CoreWeave may go bankrupt. Is IREN the safer AI cloud stock?', 'IREN', 'eisman', null],
+  ['Billionaire Bill Ackman Says He\u2019s Still Not Interested in Nvidia After Its Massive Sell-Off. Here\u2019s Why.', 'NVDA', 'ackman', ['said', 0, null, null]],
+  ['Don\'t Bet Against Nvidia, Says Jim Cramer', 'NVDA', 'cramer', ['said', 1, null, null]],
+  ['Jim Cramer Says Don\'t Buy Nvidia Here', 'NVDA', 'cramer', ['said', -1, null, null]],
+  // No clear side: shown as a headline, never counted as up or down.
+  ['Cathie Wood Isn\'t Worried About Tesla\'s Falling Sales', 'TSLA', 'wood', ['said', null, null, null]],
+  ['Brad Gerstner Says Nvidia Is Trading at Under 10 Times Earnings After Its Latest Selloff', 'NVDA', 'gerstner', ['said', null, null, null]],
+  // Not about the person's own view of the stock.
+  ['Billionaire investor Warren Buffett, the \'Oracle of Omaha\', dies at 96', 'ORCL', 'burry', null],
+  ['Palantir CEO Alex Karp slams Michael Burry over short bet', 'PLTR', 'burry', null],
+  ['Billionaire David Tepper is invoking 1929 to warn about AI spending. Should you sell Nvidia and Micron stock?', 'NVDA', 'tepper', null],
+  ['Nvidia Stock Is \u201cNot Coming Back,\u201d Warns Dan Nathan. Gene Munster Sees 80% Growth. Who\u2019s Right?', 'NVDA', 'nathan', ['said', -1, null, null]],
+  ['Nvidia Stock Is \u201cNot Coming Back,\u201d Warns Dan Nathan. Gene Munster Sees 80% Growth. Who\u2019s Right?', 'NVDA', 'munster', null],
+]) assert.deepEqual(head(h, t, who), want, `${t} ${who}: ${h}`);
+
+const story = (title, time, link = `https://example.com/${encodeURIComponent(title.slice(0, 30))}`) => ({ title, link, pub: 'CNBC', time: `${time}T12:00:00Z` });
+const pv = peopleViews('NVDA', NAME.NVDA, [
+  story('Dan Ives raises Nvidia price target to $250 as Jensen Huang heads to Congress', '2026-12-18'),
+  story('Dan Ives raises Nvidia price target to $250 before earnings, report says', '2026-12-10'),
+  story('Michael Burry says he won\'t buy Nvidia stock \'at any price\' now', '2026-12-01'),
+  story('Jim Cramer Says Don\'t Buy Nvidia Here', '2026-08-01'), // an undated call goes stale
+  story('Jim Cramer Says Don\'t Buy Nvidia Here', '2026-12-20', 'javascript:alert(1)'),
+  story('Micron rallies as Jim Cramer says buy Micron', '2026-12-20'),
+], NOW);
+assert.deepEqual(pv.map((v) => [v.name, v.dir, v.h, v.also || 0, v.pub, v.date]), [['Dan Ives', 1, 'long', 1, 'CNBC', '2026-12-18'], ['Michael Burry', -1, null, 0, 'CNBC', '2026-12-01']], 'one entry per call, sourced and dated');
+assert.deepEqual(peopleVotes(pv, 'long'), { up: ['Dan Ives'], down: [], fence: [] });
+assert.deepEqual(peopleVotes(pv, null), { up: [], down: ['Michael Burry'], fence: [] });
+
+// Calls on the whole market, with a stated level read against today's.
+const mv = (title, level = 6900) => marketViews([story(title, '2026-12-20')], { now: NOW, level }).map((v) => [v.name, v.dir, v.h, v.target])[0] || null;
+for (const [h, want] of [
+  ['Fundstrat\u2019s Tom Lee Says 2027 Could Bring a 20% Gain for the S&P 500', ['Tom Lee', 1, 'long', null]],
+  ['Why history suggests the S&P 500 can reach 8,500 by May, according to Tom Lee', ['Tom Lee', 1, 'near', 8500]],
+  ['Paul Tudor Jones Says He\u2019ll Be Short Stocks All of 2027', ['Paul Tudor Jones', -1, 'long', null]],
+  ['Elite investor Jeremy Grantham warns stocks are poised to crash \u2014 and a recession seems inevitable', ['Jeremy Grantham', -1, null, null]],
+  ['Mark Cuban\'s top wealth-building bet isn\'t the stock market', null],
+  ['Michael Burry makes bold call on the stock market in 2027', null],
+]) assert.deepEqual(mv(h), want, h);
+
+// ---------- posts that look ahead ----------
+const post = (body, ticker, price, tag = null) => {
+  const r = readPost(body, { ticker, price, said: T, today: T, earnings: '2027-02-24', tag });
+  return r && [r.dir, r.target, r.h];
+};
+// [post, ticker, price, tag, [direction, price named, time frame] or null]
+for (const [body, t, price, tag, want] of [
+  ['$PLTR short it to 180', 'PLTR', 204, null, [-1, 180, null]],
+  ['$SOFI this could see $20 again in 12 months or so', 'SOFI', 13, 'Bullish', [1, 20, 'long']],
+  ['$SOFI adding. it will be a winner in 2027.', 'SOFI', 13, 'Bullish', [1, null, 'long']],
+  ['$SOFI maybe 17 by April 2027.', 'SOFI', 13, 'Bullish', [1, 17, 'near']],
+  ['$NVDA 150 EOW', 'NVDA', 135, 'Bullish', [1, 150, 'weeks']],
+  ['$NVDA 120 by January. told you', 'NVDA', 135, 'Bearish', [-1, 120, 'weeks']],
+  ['$NVDA Jan 2028 200 calls loaded, long term hold', 'NVDA', 135, 'Bullish', [1, null, 'long']],
+  ['$NVDA not going to 100 lol. 200 by summer', 'NVDA', 135, 'Bullish', [1, 200, 'near']],
+  ['$HOOD $125 target by March 31, 2027', 'HOOD', 74.5, 'Bullish', [1, 125, 'near']],
+  ['$NKE 40 dollars by the end of this year', 'NKE', 32, 'Bullish', [1, 40, 'weeks']],
+  ['$HIMS this is going to rip by early next week', 'HIMS', 13.5, null, [1, null, 'weeks']],
+  ['$MU grabbed March 800 calls. $72 each', 'MU', 770, null, [1, null, 'near']],
+  ['$TSLA heading to 350 for a rest', 'TSLA', 387, 'Bearish', [-1, 350, null]],
+  ['Two stocks that will do really well in 2027: $TSLA $PLTR', 'PLTR', 201, null, [1, null, 'long']],
+  // A tag or a mood alone, day trades, questions, looking back, support levels.
+  ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
+  ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
+  ['$PLTR new highs tomorrow', 'PLTR', 207, 'Bullish', null],
+  ['$PLTR is this going to 140 again?', 'PLTR', 202, null, null],
+  ['$HOOD cut in half. $126 in September, $61 in November', 'HOOD', 74.5, null, null],
+  ['$PLTR 199.83 is the first support, then 194.68', 'PLTR', 202.9, null, null],
+  ['$RKLB my average is $50, stop set to 56.50', 'RKLB', 56.6, null, null],
+  // Feeds, adverts and someone else's target.
+  ['FLOW ALERT $MU $5.74M in the Dec 23 $780 calls', 'MU', 768, null, null],
+  ['$NKE Jefferies kept its Buy rating and $60 price target', 'NKE', 32, null, null],
+  ['$HIMS 2030 forecast https://example.com/hims-forecast', 'HIMS', 13.6, null, null],
+  // A tag that says the opposite means it was sarcasm or misread.
+  ['$SOFI this is going to rip by next week, sure', 'SOFI', 13, 'Bearish', null],
+]) assert.deepEqual(post(body, t, price, tag), want, body);
+assert.equal(partFor('$CHWY looking for a great 2027! Hopefully nothing odd with $GME', 'GME').text, '', 'text belongs to the ticker before it');
+assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: next year');
+
+const msg = (id, body, user, day = T, extra = {}) => ({ id, body, created_at: `${day}T15:00:00Z`, user: { username: user, followers: 10 }, entities: { sentiment: null }, ...extra });
+const kept = mergePosts('SOFI', [
+  msg(9, '$SOFI 20 by the end of 2027', 'ann'),
+  msg(8, '$SOFI 25 by the end of 2027', 'ann'), // the same person's older post
+  msg(7, '$SOFI going to 18 next year', 'bo'),
+  msg(6, '$SOFI in 2027 this runs past $22', 'cy'),
+  msg(5, '$SOFI back to 8 in 2027', 'di'),
+  msg(4, '$SOFI 15 EOW', 'ed', '2026-11-01'), // over three weeks old
+  msg(3, '$SOFI hello', 'flo'),
+], { price: 13, today: T, earnings: null, known: null });
+const cv = crowdView(kept, { price: 13, today: T, horizonOf });
+assert.deepEqual([cv.long.up, cv.long.down, cv.long.lean, cv.long.target, cv.long.low, cv.long.high, cv.long.targets], [3, 1, 1, 19, 8, 22, 4], 'one vote per person and the middle price named');
+assert.equal(cv.weeks.lean, null, 'too few posts to call a side');
+assert.equal(cv.read, 6, 'counts what was read');
+assert.equal(cv.long.posts[0].link.startsWith('https://stocktwits.com/'), true);
+assert.deepEqual([lean(3, 0), lean(4, 0), lean(2, 2), lean(1, 4)], [null, 1, 0, -1]);
+// Reading the same posts again adds nothing.
+assert.equal(mergePosts('SOFI', [msg(9, '$SOFI 20 by the end of 2027', 'ann')], { price: 13, today: T, known: kept }).views.length, kept.views.length);
+
+const polls = [
+  { i: 1, d: '2026-12-19', s: ['SPY'], q: "What do you think the S&P 500's ($SPY) return will be next week?", n: 6120, c: [['Up more than 3%', 21], ['Flat to up 3%', 47], ['Flat to down 3%', 20], ['Down more than 3%', 12]], x: '2026-12-21' },
+  { i: 2, d: '2026-12-07', s: ['TSLA'], q: 'Is this good or bad for Tesla stock long term? $TSLA', n: 17466, c: [['Good', 31], ['Bad', 42], ['No difference', 27]], x: '2026-12-09' },
+  { i: 3, d: '2026-10-01', s: ['TSLA'], q: 'Where will $TSLA go next week?', n: 5000, c: [['Up', 60], ['Down', 40]], x: '2026-10-03' },
+  { i: 4, d: '2026-12-20', s: ['TSLA'], q: 'Will $TSLA rise in January?', n: 40, c: [['Up', 60], ['Down', 40]], x: '2026-12-22' },
+];
+assert.deepEqual(pollsFor(polls, 'TSLA', T).map((p) => [p.h, p.votes]), [['long', 17466]], 'a poll whose time is up, or with few votes, is left out');
+assert.deepEqual(pollsFor(polls, null, T).map((p) => p.h), ['weeks']);
+assert.deepEqual(pollLean(polls[0].c), { up: 68, down: 32 });
+assert.deepEqual(pollLean(polls[1].c), { up: 31, down: 42 });
+
+// ---------- bets ----------
+const mk = (label, p, spread) => ({ groupItemTitle: label, question: label, outcomePrices: JSON.stringify([String(p), String(1 - p)]), spread, closed: false });
+const ev = (slug, title, end, markets) => ({ slug, title, endDate: `${end}T00:00:00Z`, active: true, closed: false, markets });
+const ctx = { ticker: 'NVDA', name: 'NVIDIA Corporation', price: 135, marketCap: 3.28e12, today: T, now: NOW };
+const poly = polyBets({ events: [
+  ev('a', 'Will NVIDIA (NVDA) close above ___ end of December?', '2026-12-31', [mk('$120', 0.94, 0.04), mk('$130', 0.7, 0.04), mk('$140', 0.3, 0.03), mk('$150', 0.08, 0.05)]),
+  ev('b', 'What will NVIDIA (NVDA) hit in December 2026?', '2027-01-01', [mk('\u2191 $160', 0.08, 0.01), mk('\u2191 $152', 0.14, 0.01), mk('\u2193 $112', 0.04, 0.03)]),
+  ev('c', 'Nvidia market cap above $4T end of 2027?', '2028-01-01', [mk('', 0.585, 0.03)]),
+  ev('d', 'NVIDIA above its launch day close ($165.05) by...?', '2027-04-01', [mk('January 29, 2027', 0.2, 0.01), mk('March 31, 2027', 0.4, 0.02)]),
+  ev('e', 'NVIDIA (NVDA) Up or Down on December 24?', '2026-12-24', [mk('', 0.5, 0.01)]),
+  ev('f', 'Will NVIDIA (NVDA) close above ___ on January 8?', '2027-01-08', [mk('$130', 0.7, 0.4), mk('$140', 0.3, 0.5)]),
+  ev('g', 'Will Tesla (TSLA) close above ___ end of December?', '2026-12-31', [mk('$400', 0.5, 0.01), mk('$420', 0.2, 0.01)]),
+] }, ctx);
+assert.deepEqual(poly.map((b) => [b.link.split('/').pop(), b.kind, b.end]), [['a', 'above', '2026-12-31'], ['b', 'touch', '2027-01-01'], ['c', 'yes', '2028-01-01'], ['d', 'touch', '2027-01-29'], ['d', 'touch', '2027-03-31']], 'day bets, wide spreads and other companies are left out');
+assert.deepEqual([poly[0].mid, poly[0].side, poly[0].rows], [135, 0, [[130, 0.7], [140, 0.3]]]);
+assert.deepEqual([poly[1].up, poly[1].down], [[152, 0.14], [112, 0.04]]);
+assert.deepEqual([Math.round(poly[2].level), poly[2].side], [165, 1], 'a market value is read as a price per share');
+const mq = (question, probability, n, close) => ({ question, outcomeType: 'BINARY', probability, uniqueBettorCount: n, closeTime: Date.parse(close), createdTime: Date.parse('2026-02-01'), isResolved: false, url: 'https://manifold.markets/x/y' });
+const mani = manifoldBets([
+  mq('Nvidia stock at $100 or below by 2028', 0.16, 13, '2027-12-31'),
+  mq('Will Tesla overtake NVIDIA in market cap before 2030?', 0.14, 79, '2030-01-01'),
+  mq('Will Jensen Huang be NVIDIA CEO at EOY 2027?', 0.56, 32, '2027-12-31'),
+  mq('Will Nvidia (NVDA) close above $150 in 2027?', 0.6, 3, '2027-12-31'),
+], ctx);
+assert.deepEqual(mani.map((b) => [b.kind, b.level, b.below, b.side, b.people]), [['yes', 100, true, null, 13]], 'only plain price questions with enough forecasters');
+assert.deepEqual(pickBets([...poly, ...mani], T).map((b) => [b.h, b.src, b.kind]), [['weeks', 'Polymarket', 'above'], ['weeks', 'Polymarket', 'touch'], ['near', 'Polymarket', 'touch'], ['long', 'Polymarket', 'yes'], ['long', 'Manifold', 'yes']]);
+
+// ---------- the odds in options prices, against theory ----------
+const erf = (x) => {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x >= 0 ? y : -y;
+};
+const cdf = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+const RATE = 0.04;
+const callAt = (S, K, y, v) => {
+  const s = v * Math.sqrt(y);
+  const d = (Math.log(S / K) + (RATE + (v * v) / 2) * y) / s;
+  return S * cdf(d) - K * Math.exp(-RATE * y) * cdf(d - s);
+};
+// Options priced from a known curve of volatility, with a gap between bid and
+// ask, and what that curve says the true odds are.
+function market(S, v, slope, bend, days, gap = 0.03) {
+  const y = days / 365;
+  const reach = Math.exp(2 * v * Math.sqrt(y)); // strikes run about two standard deviations out
+  const iv = (K) => Math.max(0.1, v + slope * Math.log(K / S) + bend * Math.log(K / S) ** 2);
+  const below = (K) => 1 + (Math.exp(RATE * y) * (callAt(S, K * 1.001, y, iv(K * 1.001)) - callAt(S, K * 0.999, y, iv(K * 0.999)))) / (K * 0.002);
+  const at = (p) => {
+    let [a, b] = [S * 0.01, S * 15];
+    for (let i = 0; i < 60; i++) below((a + b) / 2) < p ? (a = (a + b) / 2) : (b = (a + b) / 2);
+    return (a + b) / 2;
+  };
+  const side = (type) => {
+    const out = [];
+    for (let m = 1 / reach; m <= reach; m += reach / 60) {
+      const K = Math.round(S * m);
+      const call = callAt(S, K, y, iv(K));
+      const x = type === 'C' ? call : call - S + K * Math.exp(-RATE * y);
+      const h = Math.max(0.01, x * gap);
+      out.push({ strike: K, bid: Math.max(0, x - h), ask: x + h, last: x, oi: 120, vol: 14 });
+    }
+    return out;
+  };
+  const chain = { price: S, expiration: Math.round((NOW + days * 864e5) / 1000), calls: side('C'), puts: side('P') };
+  return { chain, lo: at(0.16), mid: at(0.5), hi: at(0.84), up: 1 - below(S) };
+}
+for (const [S, v, slope, bend, days] of [[135, 0.45, 0, 0, 31], [135, 0.45, -0.18, 0.15, 115], [135, 0.45, -0.18, 0.15, 360], [390, 0.7, -0.2, 0.1, 360], [684, 0.16, -0.25, 0.3, 115]]) {
+  const m = market(S, v, slope, bend, days);
+  const o = impliedOdds(m.chain, NOW, { step: 0.1 });
+  const note = `S ${S}, volatility ${v}, ${days} days`;
+  assert.ok(Math.abs(o.lo / m.lo - 1) < 0.02, `low end, ${note}: ${o.lo} against ${m.lo}`);
+  assert.ok(Math.abs(o.mid / m.mid - 1) < 0.02, `middle, ${note}: ${o.mid} against ${m.mid}`);
+  assert.ok(Math.abs(o.hi / m.hi - 1) < 0.02, `high end, ${note}: ${o.hi} against ${m.hi}`);
+  assert.ok(Math.abs(o.up - m.up) < 0.02, `chance up, ${note}: ${o.up} against ${m.up}`);
+  assert.ok(o.upBig < o.up && o.downBig < 1 - o.up, note);
+}
+// Too few contracts gives nothing rather than a guess.
+assert.equal(impliedOdds({ price: 45, expiration: Math.round(NOW / 1000 + 100 * 86400), calls: [{ strike: 50, bid: 0, ask: 5, last: null, oi: 0, vol: 0 }], puts: [] }, NOW), null);
+
+const exp = (days) => Math.floor((NOW + days * 864e5) / 1000 / 86400) * 86400;
+const picks = pickExpiries([3, 10, 31, 52, 115, 178, 360, 757].map(exp), NOW);
+assert.deepEqual([picks.weeks, picks.near, picks.long], [exp(31), exp(115), exp(360)]);
+const few = pickExpiries([24, 59, 177].map(exp), NOW);
+assert.deepEqual([few.long, few.stretch], [null, exp(177)], 'the longest one stands in when nothing runs a year');
+
+// Weekly prices that rise 0.3% a week with a steady wobble.
+const bars = Array.from({ length: 520 }, (_, i) => ({ t: 1.48e9 + i * 604800, c: 50 * 1.003 ** i * (1 + 0.04 * Math.sin(i * 2.4)) }));
+const hist = historyStats(bars);
+assert.equal(hist.long.up, 1);
+assert.ok(hist.weeks.up > 0.5 && hist.weeks.up < 0.8 && hist.vol > 0.2);
+assert.equal(historyStats(bars.slice(0, 40)), null);
+const near = market(135, 0.5, -0.1, 0.05, 115).chain;
+const mixed = likely({ price: 135, chains: new Map([[1, near]]), picks: { weeks: null, near: 1, long: null, stretch: 1 }, hist, now: NOW });
+assert.deepEqual([mixed.weeks.basis, mixed.near.basis, mixed.long.basis], ['swings', 'options', 'stretched'], 'each range says what it rests on');
+assert.ok(mixed.weeks.end && mixed.long.end && mixed.long.from);
+assert.deepEqual(likely({ price: 135, chains: new Map(), picks: {}, hist: null, now: NOW }), { weeks: null, near: null, long: null });
+
+// ---------- analysts ----------
+assert.deepEqual([revisionLean({ up30: 28, down30: 2 }), revisionLean({ up30: 1, down30: 9 }), revisionLean({ up30: 5, down30: 5, change30: 0.4 }), revisionLean({}), revisionLean(null)], [1, -1, 0, null, null]);
+const av = analystView({
+  analyst: { targetMean: 151, targetHigh: 220, targetLow: 90, recMean: 1.6, numAnalysts: 52, trend: { strongBuy: 10, buy: 30, hold: 9, sell: 2, strongSell: 1 }, actions: [{ date: '2026-12-10', firm: 'UBS', action: 'main', target: 160, priorTarget: 150 }, { date: '2026-12-02', firm: 'Mizuho', action: 'main', target: 140, priorTarget: 155 }] },
+  trend: [{ period: 'This quarter', eps: 1.52, epsGrowth: 43, up30: 28, down30: 2 }, { period: 'Next quarter', eps: 1.6, epsGrowth: 38, up30: 2, down30: 22 }, { period: 'Next year', epsGrowth: 41, revGrowth: 39 }],
+  facts: { earningsDate: '2027-01-28', earningsEstimate: false },
+  price: 135,
+  today: T,
+});
+assert.deepEqual([av.weeks.lean, av.weeks.reports[0].date, av.near.lean, av.near.reports[0].date, av.near.reports[0].estimate], [1, '2027-01-28', -1, '2027-04-29', true], 'each report sits in the time frame of its own date');
+assert.deepEqual([av.long.lean, Math.round(av.long.upside), av.long.raised, av.long.cut, av.long.buy], [1, 12, 1, 1, 40]);
+assert.deepEqual(analystView({ analyst: { targetMean: null, numAnalysts: 0 }, trend: null, facts: null, price: 135, today: T }), { weeks: null, near: null, long: null });
+
+// ---------- putting the groups side by side ----------
+const agree = (analysts, people, crowd) => L.agree({ analysts, people, crowd });
+assert.deepEqual([agree(1, 1, 1).head, agree(1, 1, null).head, agree(1, 1, 0).head, agree(1, -1, null).head, agree(null, null, 1).head, agree(null, null, null).head, agree(0, 0, null).head], ['All three point up', 'Both point up', 'Mostly up', 'They disagree', 'Up, social only', 'No dated views yet', 'No clear side']);
+assert.equal(agree(1, -1, null).text, 'Analysts point up. Famous investors point down.');
+assert.equal(agree(1, -1, null).tone, 'split');
+assert.equal(L.crowdLean(null, { up: 65, down: 35 }), 1);
+assert.equal(L.crowdLean(-1, { up: 65, down: 35 }), -1, 'posts come before a poll');
+assert.equal(L.crowdLean(null, null), null);
+assert.deepEqual([L.money(1135.2), L.money(13.4), L.money(0.85), L.span(83.4, 199), L.span(8.6, 14.3), L.pct(-0.2), L.pct(12.4), L.pct(-3)], ['$1,135', '$13.40', '$0.85', '$83 to $199', '$8.60 to $14.30', '0%', '+12%', '-3%']);
+assert.equal(L.few(['Ann', 'Bo', 'Cy', 'Di', 'Ed'], 3), 'Ann, Bo, Cy and 2 more');
+assert.equal(L.day('2027-01-22', T), 'Jan 22');
+assert.equal(L.day('2027-12-17', T), 'Dec 17, 2027');
+
+const odds = { weeks: { lo: 118.2, mid: 135, hi: 154, days: 31, end: '2027-01-22', basis: 'options' }, near: { lo: 103, mid: 136, hi: 171, days: 115, end: '2027-04-16', basis: 'options' }, long: { lo: 83.4, mid: 133, hi: 199, days: 360, end: '2027-12-17', basis: 'options' } };
+const text = L.gist({ ticker: 'NVDA', likely: { odds }, analysts: av, people: { views: pv }, crowd: cv }, T);
+assert.match(text, /^Options prices give NVDA about a 2 in 3 chance of being between \$118 and \$154 on Jan 22, and between \$83 and \$199 on Dec 17, 2027\./);
+assert.match(text, /Analysts' average target is \$151 in about a year, 12% above today\./);
+assert.match(text, /Of the famous investors in the news, Dan Ives points up while Michael Burry points down\./);
+assert.match(text, /On social, 3 posts that look ahead expect a rise and 1 a fall\./);
+assert.match(L.gist({ ticker: 'X', likely: { odds: { weeks: { ...odds.weeks, basis: 'swings' } } } }, T), /^Going by how much it usually moves/);
+assert.equal(L.gist({ ticker: 'X' }, T), '');
+
+// The chart's range starts at today's price and passes through each date.
+const cone = Object.values(odds);
+assert.deepEqual(L.coneAt(135, cone, 0), { lo: 135, mid: 135, hi: 135 });
+assert.deepEqual(Object.values(L.coneAt(135, cone, 31)).map((x) => Math.round(x * 10) / 10), [118.2, 135, 154]);
+const half = L.coneAt(135, cone, 70);
+assert.ok(half.lo < 118.2 && half.lo > 103 && half.hi > 154 && half.hi < 171);
+assert.equal(L.coneAt(135, cone, 361), null, 'never drawn past the last date');
+assert.deepEqual(L.ticks(83, 199, 5), [100, 125, 150, 175]);
+const ys = L.spread([10, 12, 13, 90], 14, 0, 100);
+assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1] >= 14 - 1e-9) && ys[3] <= 100);
+
+// One stock's row on the outlook page.
+const row = {
+  t: 'NVDA', p: 135,
+  likely: { weeks: [118, 154, 0.5, 'options', '2027-01-22'] },
+  analysts: { weeks: [1, '2027-01-28', 43, 1.52], near: null, long: [1, 151, 12, 52] },
+  people: { weeks: null, near: null, long: [-1, [], ['Dan Niles'], []], none: [1, ['Dan Ives'], [], []] },
+  crowd: { weeks: null, near: null, long: [1, 12, 3, 180], none: null, poll: ['weeks', 65, 35, 4410] },
+  bets: { weeks: null, near: null, long: [1, 'Polymarket'] },
+};
+assert.deepEqual(L.marksOf(row, 'weeks', T).map((m) => [m.v, m.text]), [[1, 'Profit estimates rising'], [1, 'Poll 65% up']]);
+assert.deepEqual(L.marksOf(row, 'long', T).map((m) => [m.v, m.text]), [[1, '$151 target, +12%'], [-1, 'Dan Niles'], [1, 'Social 12 to 3'], [1, 'Real money bets']]);
+assert.deepEqual(L.marksOf(row, 'near', T), []);
+const score = L.rowScore(row);
+assert.deepEqual([score.up, score.clash, score.views, score.upside], [3.5, 1, 5.5, 12]);
+assert.deepEqual(L.mergeRow({ t: 'NVDA', n: 'NVIDIA', on: ['desk'], at: { likely: 1 } }, { t: 'NVDA', n: 'NVIDIA Corporation', at: { crowd: 2 }, crowd: null }), { t: 'NVDA', n: 'NVIDIA', on: ['desk'], at: { likely: 1, crowd: 2 }, crowd: null });
+assert.equal(L.betText(poly[1], T), 'By Jan 1, 14% chance it touches $152 and 4% chance it drops to $112.');
+assert.ok(L.hasOutlook('Stock', 'NVDA') && L.hasOutlook('ETF', 'SPY') && !L.hasOutlook('Stock', 'BTC-USD') && !L.hasOutlook('Index', 'SPX'));
+console.log('outlook ok');
