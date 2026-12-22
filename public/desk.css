@@ -151,7 +151,12 @@ body.desk-mode .disclaimer-strip { background: #0f131b; color: #6f7888; border-c
 .dk-panel { background: var(--dk-card); border: 1px solid var(--dk-line); border-radius: 8px; padding: 14px; min-width: 0; }
 .dk-panel[data-tab='smart'], .dk-panel[data-tab='fund'] { grid-column: 1; }
 .dk-panel[data-tab='social'] { grid-column: 2; grid-row: span 2; }
-.dk-panel[data-tab='why'] { grid-column: 2; grid-row: 1; position: sticky; top: 130px; }
+.dk-panel[data-tab='why'] { grid-column: 2; position: sticky; top: 130px; }
+/* What could happen next (outlook.css) runs across the top. */
+.dk-panel[data-tab='next'] { grid-column: 1 / -1; padding: 0; border: 0; background: none; }
+.dk-panel[data-tab='next']:empty { display: none; }
+.desk .ow-strip { --up-soft: rgba(16, 185, 129, 0.16); --down-soft: rgba(244, 63, 94, 0.16); border-radius: 8px; }
+.desk .ow-sh a { color: var(--dk-blue); }
 .dk-panel > .dk-box + .dk-box { margin-top: 12px; }
 .dk-box { background: var(--dk-bg); border: 1px solid var(--dk-line); border-radius: 6px; padding: 12px; min-width: 0; }
 .dk-sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
@@ -291,6 +296,7 @@ body.desk-mode .disclaimer-strip { background: #0f131b; color: #6f7888; border-c
   .dk-panels { display: block; }
   .dk-panel { display: none; }
   .dk-panels[data-active='chart'] .dk-panel[data-tab='chart'],
+  .dk-panels[data-active='next'] .dk-panel[data-tab='next'],
   .dk-panels[data-active='smart'] .dk-panel[data-tab='smart'],
   .dk-panels[data-active='social'] .dk-panel[data-tab='social'],
   .dk-panels[data-active='fund'] .dk-panel[data-tab='fund'],

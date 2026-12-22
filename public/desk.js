@@ -23,7 +23,7 @@ async function renderGrid(app, api) {
     <div class="dk-head">
       <div>
         <h1>Pro desk <small>Saved stocks</small></h1>
-        <p class="dk-sub">Composite Signal Score from technicals, smart money, fundamentals and sentiment. Click a card for the full analysis.</p>
+        <p class="dk-sub">Composite Signal Score from technicals, smart money, fundamentals and sentiment. Click a card for the full analysis. <a href="#/outlook?src=saved">See what could happen next to your saved stocks</a></p>
       </div>
       <div class="dk-add">
         <input id="dkAdd" type="text" placeholder="Search or add a ticker, e.g. AMZN" autocomplete="off" spellcheck="false" aria-label="Add ticker" />
@@ -53,7 +53,7 @@ async function renderGrid(app, api) {
     <div class="dk-grid" id="dkGrid"></div>
     <section class="dk-board" id="dkBoard">
       <div class="dk-head sm">
-        <div><h2>Green right now <small>Mid and large caps, $2B+</small></h2><p class="dk-sub" id="dkBoardSub">Loading the scan</p></div>
+        <div><h2>Green right now <small>Mid and large caps, $2B+</small></h2><p class="dk-sub" id="dkBoardSub">Loading the scan</p><p class="dk-sub"><a href="#/outlook?src=desk">See what could happen next to the green ones</a></p></div>
         <div class="dk-seg sm" id="dkCap">${[['all', 'All'], ['Large', 'Large $10B+'], ['Mid', 'Mid $2B to $10B']].map(([k, l]) => `<button data-cap="${k}" class="${(p.cap || 'all') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       </div>
       <div class="dk-grid" id="dkBoardGrid"></div>

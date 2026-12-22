@@ -9,6 +9,7 @@ import { fundHoldings } from './sources/fundholdings.js';
 import { apeWisdom, stocktwitsTrending, stocktwitsSentiment } from './sources/social.js';
 import { congressForTicker } from './sources/congress.js';
 import { computeTechnicals, basicQuote } from './analysis/technicals.js';
+import { analystOf } from './outlook/analysts.js';
 import { scoreInsider, scoreTechnical, scoreAnalyst, scorePositioning, scoreCongress, scoreSocial, scoreNews, composite, movePotential } from './analysis/score.js';
 
 export async function analyzeTicker(env, ticker, opts = {}) {
@@ -106,34 +107,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
   if (isIdx) insider = { available: false, reason: 'Indices do not have insiders.' };
 
   // Analysts
-  const fd = q.financialData || {};
-  const udh = (q.upgradeDowngradeHistory && q.upgradeDowngradeHistory.history) || [];
-  const actions = udh
-    .map((h) => ({
-      date: new Date(h.epochGradeDate * 1000).toISOString().slice(0, 10),
-      firm: h.firm,
-      action: h.action,
-      fromGrade: h.fromGrade,
-      toGrade: h.toGrade,
-      ptAction: h.priceTargetAction || '',
-      target: h.currentPriceTarget || null,
-      priorTarget: h.priorPriceTarget || null,
-    }))
-    .filter((a) => daysBetween(a.date) <= 90)
-    .slice(0, 25);
-  const rt = (q.recommendationTrend && q.recommendationTrend.trend && q.recommendationTrend.trend[0]) || null;
-  const analyst = qs.ok && !isETF && !isIdx
-    ? {
-        targetMean: raw(fd.targetMeanPrice),
-        targetHigh: raw(fd.targetHighPrice),
-        targetLow: raw(fd.targetLowPrice),
-        recMean: raw(fd.recommendationMean),
-        recKey: fd.recommendationKey,
-        numAnalysts: raw(fd.numberOfAnalystOpinions),
-        trend: rt ? { strongBuy: rt.strongBuy, buy: rt.buy, hold: rt.hold, sell: rt.sell, strongSell: rt.strongSell } : null,
-        actions,
-      }
-    : null;
+  const analyst = qs.ok && !isETF && !isIdx ? analystOf(q) : null;
 
   // Positioning
   const ks = q.defaultKeyStatistics || {};

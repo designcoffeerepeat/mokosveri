@@ -186,7 +186,7 @@ async function renderHome() {
   import('/homelists.js').then((m) => m.mountHomeLists(listsEl));
   document.title = 'Moko Research';
   app.innerHTML = `<section class="hero"><h1>What the market is buzzing about</h1>
-    <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p></section>${loading('Gathering buzz, insider filings and price data…')}`;
+    <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a></section>${loading('Gathering buzz, insider filings and price data…')}`;
   placeLists();
   let b;
   try {
@@ -227,7 +227,7 @@ async function renderHome() {
   const talked = (b.mostTalked || []).map(buzzRow).join('');
   app.innerHTML = `
     <section class="hero"><h1>What the market is buzzing about</h1>
-      <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p>
+      <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a>
       <div class="meta-line">Updated ${ago(b.updated)} · ${b.all.length} tickers scored · insider window: last ${b.insiderDays} days</div>
     </section>
 
@@ -404,6 +404,8 @@ function paintShell(h) {
       ${skel(4)}
       ${skel(3)}
     </div>
+    ${chainOk(h) ? '<div id="olWrap"><h2 class="section">What could happen next <small class="muted">in weeks, the near term and the long term</small></h2><div id="olBox"></div></div>' : ''}
+    <div id="tkNews"></div>
 
     <h2 class="section">Price chart</h2>
     <div class="card chart-box pc" id="chartBox"></div>
@@ -417,6 +419,8 @@ function paintShell(h) {
   showExtended(h.ticker);
   // The chart loads its own data and is never redrawn when the analysis lands.
   import('/chart.js').then((c) => c.mountChart($('#chartBox'), h.ticker, api));
+  // The outlook looks ahead with its own data, so it is never redrawn either.
+  if (chainOk(h)) import('/outlook.js').then((o) => $('#olBox') && o.mountOutlook($('#olBox'), h.ticker, api));
   // Lenses only fetch when a tile is tapped, so mounting them costs nothing.
   if (lensOk(h)) import('/lenses.js').then((l) => $('#lensBox') && l.mountLenses($('#lensBox'), h.ticker, api));
   // The chain waits until it scrolls near the screen before fetching anything.
@@ -568,6 +572,7 @@ function fillAnalysis(a) {
   // The quick snapshot can mistake a fund for a stock; lenses are for stocks.
   if (!lensOk(a) && $('#lensWrap')) $('#lensWrap').remove();
   if (!chainOk(a) && $('#chainWrap')) $('#chainWrap').remove();
+  if (!chainOk(a) && $('#olWrap')) $('#olWrap').remove();
   $('#tkName').textContent = a.name;
   $('#tkSub').innerHTML = subLine(a);
   $('#tkTop').innerHTML = `
@@ -591,6 +596,8 @@ function fillAnalysis(a) {
       </div>
     </div>
 
+  `;
+  $('#tkNews').innerHTML = `
     <h2 class="section">Latest news <small class="muted">${a.newsMeta ? `${a.news.length} stories, last 10 days${a.newsMeta.method === 'ai' ? ' · tone rated by AI' : ''}` : ''}</small></h2>
     <div class="card news">${newsHtml}</div>
   `;
@@ -671,6 +678,7 @@ function route() {
   else if (/^#\/winners\b/.test(location.hash)) import('/winners.js').then((o) => o.renderWinners(app, api));
   else if (/^#\/breakout-watchlist\b/.test(location.hash)) import('/paper.js').then((o) => o.renderPaper(app));
   else if (/^#\/ai-picks\b/.test(location.hash)) import('/aipicks.js').then((o) => o.renderAiPicks(app, api));
+  else if (/^#\/outlook\b/.test(location.hash)) import('/outlookpage.js').then((o) => o.renderOutlook(app, api));
   else if (/^#\/radar\b/.test(location.hash)) import('/radar.js').then((o) => o.renderRadar(app, api));
   else if (/^#\/dividends\b/.test(location.hash)) import('/dividends.js').then((o) => o.renderDividends(app, api));
   else if (/^#\/events\b/.test(location.hash)) import('/events.js').then((o) => o.renderEvents(app, api));

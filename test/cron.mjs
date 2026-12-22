@@ -17,6 +17,8 @@ assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:20:00Z')), ['ingest', 'buz
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T21:30:00Z')), ['aipicks'], 'AI strategies after the close');
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T22:50:00Z')), ['aipicks']);
 assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T21:20:00Z')), ['ingest', 'buzz', 'daily']);
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:50:00Z')), ['outlook'], 'the outlook has its own slot, so its fetches never share a budget');
+assert.deepEqual(cronJobsAt(Date.parse('2026-11-23T16:40:00Z')), ['ingest', 'buzz', 'daily']);
 assert.ok(crons.includes(EVENTS_CRON), 'events cron is listed in wrangler.toml');
 assert.ok(crons.length <= 5, 'Workers Free allows 5 crons per account');
 assert.ok(crons.includes(CBOARD_CRON), 'scorecard cron is listed in wrangler.toml');
