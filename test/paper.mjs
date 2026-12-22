@@ -42,6 +42,8 @@ assert.equal(s.state.value, START_CASH);
 assert.match(s.r.trades[0].reason, /when the portfolio started/);
 const s1 = s;
 
+for (const b of [null, { ...build(T1, ['AAA']), feeds: undefined }, build(T1 - 5 * HOUR, ['AAA'])]) assert.ok(step(EMPTY, { build: b, quotes: quotes(T1, { AAA: 50 }), now: T1 }).r.skipped, 'does not start without a current list');
+
 // --- nothing trades at a price nobody could get
 assert.ok(step(EMPTY, { build: build(T1, ['AAA']), quotes: quotes(T1, { AAA: 50 }, { marketState: 'CLOSED' }), now: T1 }).r.skipped, 'does not start on a closed market');
 assert.ok(step(s1, { build: build(T1, ['CCC']), quotes: quotes(T1 - 86400e3, { AAA: 50, BBB: 8, CCC: 5 }), now: T1 }).r.skipped, 'holiday: every quote is from an earlier day');
