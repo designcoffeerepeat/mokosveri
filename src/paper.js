@@ -107,6 +107,8 @@ export function planRun({ state, positions, build, quotes, splits = new Map(), n
   }
 
   const usable = open && build && build.feeds && Array.isArray(build.picks) && now - Date.parse(build.updated) < MAX_BUILD_AGE && !(state && state.build && build.updated < state.build);
+  // The first run buys the current list, so it waits for one it can act on.
+  if (!state && !usable) return { skipped: 'waiting for a current list to start' };
   const closed = [];
   if (usable) {
     const listed = new Map(build.picks.map((p) => [p.ticker, p]));
