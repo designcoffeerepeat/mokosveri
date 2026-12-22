@@ -26,6 +26,7 @@ import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
+import { runPaper, paperPage } from './paper.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
@@ -152,8 +153,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
   // After the close, the day's green YOLO lights are logged for the back test.
@@ -183,6 +184,19 @@ async function runUnusual(env) {
   // No logJob here: it writes KV (1,000 free writes a day) and this runs up
   // to 270 times a day. Errors are kept in the scan's own D1 row instead.
   return scanUnusual(env);
+}
+// Breakout watchlist (src/paper.js): trades the pretend $10,000 on what
+// Breakout watch added or dropped. It takes one of the 30 options scan runs an
+// hour, 13 minutes after the hourly list rebuild, so it needs no new cron.
+export const PAPER_MINUTE = 13;
+export function alertJobsAt(ms) {
+  const jobs = cronAlertJobs(ms);
+  return new Date(ms).getUTCMinutes() === PAPER_MINUTE ? ['paper', ...jobs.filter((j) => j !== 'unusual')] : jobs;
+}
+async function runPaperJob(env) {
+  const r = await runPaper(env, { build: await env.CACHE.get(BREAKOUT_KEY, 'json').catch(() => null) });
+  await logJob(env, 'paper', r);
+  return r;
 }
 async function runCboard(env) {
   const r = await runCongressBoard(env);
@@ -278,6 +292,12 @@ async function handleApi(request, env, ctx, url) {
       b = await runBreakout(env);
     } else ctx.waitUntil(runDueJobs(env, ['breakout']));
     return json(b);
+  }
+  // Breakout watchlist, the same for every visitor. /live is the polling
+  // version: holdings and totals only.
+  if ((path === '/api/paper' || path === '/api/paper/live') && request.method === 'GET') {
+    const b = await env.CACHE.get(BREAKOUT_KEY, 'json').catch(() => null);
+    return json(await paperPage(env, b, path === '/api/paper'));
   }
   // Breakout watch track record, in its own request so a scoring run gets a
   // fresh fetch allowance.
@@ -687,7 +707,7 @@ async function handleApi(request, env, ctx, url) {
   }
 
   if (path === '/api/status') {
-    const names = ['buzz', 'breakout', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
+    const names = ['buzz', 'breakout', 'paper', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
     const counts = await statusCounts(env);
@@ -815,7 +835,7 @@ export default {
       return;
     }
     if (event.cron === UNUSUAL_CRON) {
-      ctx.waitUntil(runDueJobs(env, cronAlertJobs(event.scheduledTime ?? Date.now())));
+      ctx.waitUntil(runDueJobs(env, alertJobsAt(event.scheduledTime ?? Date.now())));
       return;
     }
     if (event.cron === CBOARD_CRON) {
