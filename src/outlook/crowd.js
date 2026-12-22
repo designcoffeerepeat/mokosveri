@@ -160,73 +160,106 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
 }
 
 // ---------- a ticker's stream ----------
+// What is kept per stock, so the sample builds up over days:
+//   spans  which posts were read, as [lowest, highest] post numbers, newest first
+//   days   how many of them were written on each day
+//   end    nothing older is worth reading
+//   views  the ones that look ahead
 const KEEP_DAYS = 21;
 const MAX_KEEP = 90;
-
-// Pulls the newest posts (and the most liked ones) and reads them. `known` is
-// what earlier visits kept, so the sample builds up over days. When hardly any
-// of them look ahead, `extra` more pages are read.
-const ENOUGH = 6;
-export async function fetchPosts(ticker, { price, today, earnings, known = null, pages = 3, extra = 0 } = {}) {
-  const url = (q) => `${API}/symbol/${encodeURIComponent(ticker.replace('-', '.'))}.json${q}`;
-  const since = known ? known.last || 0 : 0;
-  let max = null;
-  let error = null;
-  let done = false;
-  const pull = async (n) => {
-    const raw = [];
-    for (let i = 0; i < n && !done; i++) {
-      try {
-        const msgs = (await getJSON(url(max ? `?max=${max}` : ''), { headers }, 9000)).messages || [];
-        raw.push(...msgs);
-        if (msgs.length) max = msgs[msgs.length - 1].id;
-        done = msgs.length < 20 || max <= since;
-      } catch (e) {
-        error = e;
-        done = true;
-      }
-    }
-    return raw;
-  };
-  const raw = await pull(pages);
-  if (!raw.length && error) throw error;
-  try {
-    raw.push(...((await getJSON(url('?filter=top'), { headers }, 9000)).messages || []));
-  } catch {}
-  const opts = { price, today, earnings };
-  const out = mergePosts(ticker, raw, { ...opts, known });
-  if (!extra || done || out.views.length >= ENOUGH) return out;
-  const older = mergePosts(ticker, await pull(extra), { ...opts, known: { ...out, last: since } });
-  return { ...older, last: out.last };
+const inside = (spans, id) => spans.find(([lo, hi]) => id >= lo && id <= hi);
+function addSpan(spans, lo, hi) {
+  const apart = spans.filter((s) => s[1] < lo || s[0] > hi);
+  const met = spans.filter((s) => !apart.includes(s));
+  return [...apart, [Math.min(lo, ...met.map((s) => s[0])), Math.max(hi, ...met.map((s) => s[1]))]].sort((a, b) => b[1] - a[1]).slice(0, 8);
 }
 
-export function mergePosts(ticker, raw, { price, today, earnings, known }) {
-  const seen = new Set((known ? known.views : []).map((v) => v.i));
-  const views = (known ? known.views : []).filter((v) => daysUntil(today, v.d) <= KEEP_DAYS);
-  const last = known ? known.last || 0 : 0;
-  let read = 0;
-  let top = last;
-  let from = known && known.from ? known.from : null;
+// Only about one post in thirty looks ahead. Until a stock has a fair number
+// of them, or a lot has been read, it is worth going further back.
+const WANT = 16;
+const MOST = 450;
+const readSoFar = (s) => Object.values(s.days).reduce((n, x) => n + x, 0);
+export const canDig = (s) => !!(s && s.spans.length && (!s.end || s.spans.length > 1) && s.views.length < WANT && readSoFar(s) < MOST);
+
+// Reads the newest `pages` and the most liked posts, then up to `extra` pages
+// further back than any visit before. `pages: 0` only goes further back.
+export async function fetchPosts(ticker, { price, today, earnings, known = null, pages = 3, extra = 0 } = {}) {
+  const get = async (q) => (await getJSON(`${API}/symbol/${encodeURIComponent(ticker.replace('-', '.'))}.json${q}`, { headers }, 9000)).messages || [];
+  const opts = { price, today, earnings };
+  // Reads back from post `from`. What was read before is jumped over, or with
+  // `jump` off ends the reading.
+  const pull = async (n, from, { spans, end }, jump) => {
+    const got = { raw: [], span: null, end: false, error: null };
+    let lo = from;
+    let hi = from;
+    for (let i = 0; i < n; i++) {
+      const old = lo && inside(spans, lo);
+      if (old && !jump) break;
+      if (old) lo = old[0];
+      if (old && end && old === spans[spans.length - 1]) break;
+      try {
+        const msgs = await get(lo ? `?max=${lo}` : '');
+        got.raw.push(...msgs);
+        const last = msgs[msgs.length - 1];
+        if (last) {
+          hi = hi || msgs[0].id;
+          lo = Math.min(lo || last.id, last.id);
+        }
+        got.end = msgs.length < 20 || daysUntil(today, String(last.created_at).slice(0, 10)) > KEEP_DAYS;
+      } catch (e) {
+        got.error = e;
+      }
+      if (got.end || got.error) break;
+    }
+    got.span = hi ? [lo, hi] : null;
+    return got;
+  };
+  const none = { spans: [], end: false };
+  let store = known;
+  if (pages) {
+    const got = await pull(pages, null, known || none, false);
+    if (got.error && !got.raw.length) throw got.error;
+    const liked = await get('?filter=top').catch(() => []);
+    store = mergePosts(ticker, got.raw, { ...opts, ...got, known, liked });
+    if (got.error) return store;
+  }
+  if (!extra || !canDig(store)) return store;
+  const got = await pull(extra, store.spans[0][0], store, true);
+  if (got.error && !got.raw.length && !pages) throw got.error;
+  return mergePosts(ticker, got.raw, { ...opts, ...got, known: store });
+}
+
+export function mergePosts(ticker, raw, { price, today, earnings, known, liked = [], span = null, end = false }) {
+  const old = known || { spans: [], days: {}, end: false, views: [] };
+  const recent = (d) => daysUntil(today, d) <= KEEP_DAYS;
+  const seen = new Set(old.views.map((v) => v.i));
+  const views = old.views.filter((v) => recent(v.d));
+  const days = Object.fromEntries(Object.entries(old.days).filter(([d]) => recent(d)));
   const once = new Set();
-  for (const m of raw) {
-    if (!m || !m.id || once.has(m.id)) continue;
+  const look = (m, count) => {
+    if (!m || !m.id || once.has(m.id)) return;
     once.add(m.id);
     const said = String(m.created_at || '').slice(0, 10);
-    if (!said || daysUntil(today, said) > KEEP_DAYS) continue;
-    if (m.id > last) read++;
-    top = Math.max(top, m.id);
-    if (!from || said < from) from = said;
-    if (seen.has(m.id)) continue;
+    if (!said || !recent(said)) return;
+    if (count && !inside(old.spans, m.id)) days[said] = (days[said] || 0) + 1;
+    if (seen.has(m.id)) return;
     const user = m.user || {};
-    if (user.official || (user.classification || []).includes('official')) continue;
+    if (user.official || (user.classification || []).includes('official')) return;
     const at = Number(((m.prices || []).find((p) => p.symbol === ticker) || {}).price) || price;
     const tag = m.entities && m.entities.sentiment ? m.entities.sentiment.basic : null;
     const r = readPost(m.body, { ticker, price: at, said, today, earnings, tag });
-    if (!r) continue;
+    if (!r) return;
     views.push({ i: m.id, u: user.username, f: user.followers || 0, l: m.likes ? m.likes.total || 0 : 0, d: said, p: at || null, x: r.dir, g: r.target, h: r.h, e: r.end, w: r.words, b: cleanCopy(decode(m.body)).replace(/\s+/g, ' ').trim().slice(0, 240) });
-  }
+  };
+  raw.forEach((m) => look(m, true));
+  liked.forEach((m) => look(m, false));
   views.sort((a, b) => b.i - a.i);
-  return { last: top, read: (known ? known.read || 0 : 0) + read, from, views: views.slice(0, MAX_KEEP) };
+  const ids = raw.map((m) => m.id);
+  const [lo, hi] = span || [Math.min(...ids), Math.max(...ids)];
+  let spans = raw.length || span ? addSpan(old.spans, lo, hi) : old.spans;
+  // Past the end there is only what is too old to count.
+  if (end) spans = spans.filter((s) => s[1] >= lo);
+  return { spans, days, end: end || old.end, views: views.slice(0, MAX_KEEP) };
 }
 
 const median = (a) => {
@@ -250,7 +283,7 @@ const FOUL = /\b(?:fuc?k\w*|f[u*]+ck\w*|sh[i*]t\w*|bullsh\w*|bitch\w*|cunt\w*|di
 
 // Kept posts, counted by time frame. One vote per person, their newest.
 export function crowdView(store, { price, today, horizonOf }) {
-  const out = { read: store.read || 0, from: store.from || null };
+  const out = { read: readSoFar(store), from: Object.keys(store.days).sort()[0] || null };
   const live = (store.views || [])
     .filter((v) => !v.e || v.e >= today)
     .map((v) => ({ ...v, h: v.e ? horizonOf(daysUntil(v.e, today)) : v.h }));

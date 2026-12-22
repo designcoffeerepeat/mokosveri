@@ -298,12 +298,26 @@ assert.deepEqual(poly.map((b) => [b.link.split('/').pop(), b.kind, b.end]), [['a
 assert.deepEqual([poly[0].mid, poly[0].side, poly[0].rows], [135, 0, [[130, 0.7], [140, 0.3]]]);
 assert.deepEqual([poly[1].up, poly[1].down], [[152, 0.14], [112, 0.04]]);
 assert.deepEqual([Math.round(poly[2].level), poly[2].side], [165, 1], 'a market value is read as a price per share');
+// One answer left: its own question fills in the blank. Songs, scoreboards and
+// bets that are all but settled are left out.
+const lone = (slug, title, q, p) => ev(slug, title, '2027-02-24', [{ ...mk('', p, 0.02), question: q }]);
+assert.deepEqual(polyBets({ events: [
+  lone('h', 'Will NVIDIA (NVDA) Q4 Data Center revenue be above __?', 'Will NVIDIA (NVDA) Q4 Data Center revenue be above $60B?', 0.75),
+  lone('i', 'Will Nvidia (NVDA) beat quarterly earnings?', 'Will Nvidia (NVDA) beat quarterly earnings?', 0.77),
+  lone('j', 'Another critical NVIDIA incident by...?', 'Another critical NVIDIA incident by...?', 0.13),
+  lone('k', "Will NVIDIA's top song be a Christmas one?", '', 0.4),
+  lone('l', 'Will an NVIDIA model reach the top Arena score?', '', 0.4),
+  lone('m', 'Will NVIDIA acquire Intel?', '', 0.01),
+  lone('n', 'Nvidia vs Apple, higher valuation on December 31?', '', 0.4),
+] }, ctx).map((b) => [b.title, b.kind, b.p]), [['Will NVIDIA (NVDA) Q4 Data Center revenue be above $60B?', 'event', 0.75], ['Will Nvidia (NVDA) beat quarterly earnings?', 'event', 0.77]]);
 const mq = (question, probability, n, close) => ({ question, outcomeType: 'BINARY', probability, uniqueBettorCount: n, closeTime: Date.parse(close), createdTime: Date.parse('2026-02-01'), isResolved: false, url: 'https://manifold.markets/x/y' });
 const mani = manifoldBets([
   mq('Nvidia stock at $100 or below by 2028', 0.16, 13, '2027-12-31'),
   mq('Will Tesla overtake NVIDIA in market cap before 2030?', 0.14, 79, '2030-01-01'),
   mq('Will Jensen Huang be NVIDIA CEO at EOY 2027?', 0.56, 32, '2027-12-31'),
   mq('Will Nvidia (NVDA) close above $150 in 2027?', 0.6, 3, '2027-12-31'),
+  mq('Will Nvidia (NVDA) close above $900 in 2027?', 0.02, 50, '2027-12-31'),
+  mq('Will Nvidia outperform the S&P 500 after the scandal?', 0.6, 50, '2027-12-31'),
 ], ctx);
 assert.deepEqual(mani.map((b) => [b.kind, b.level, b.below, b.side, b.people]), [['yes', 100, true, null, 13]], 'only plain price questions with enough forecasters');
 assert.deepEqual(pickBets([...poly, ...mani], T).map((b) => [b.h, b.src, b.kind]), [['weeks', 'Polymarket', 'above'], ['weeks', 'Polymarket', 'touch'], ['near', 'Polymarket', 'touch'], ['long', 'Polymarket', 'yes'], ['long', 'Manifold', 'yes']]);
@@ -480,6 +494,7 @@ const row = {
 assert.deepEqual(L.marksOf(row, 'weeks', T).map((m) => [m.v, m.text]), [[1, 'Profit estimates rising'], [1, 'Poll 65% up']]);
 assert.deepEqual(L.marksOf(row, 'long', T).map((m) => [m.v, m.text]), [[1, '$151 target, +12%'], [-1, 'Dan Niles'], [1, 'Social 12 to 3'], [1, 'Real money bets']]);
 assert.deepEqual(L.marksOf(row, 'near', T), []);
+assert.deepEqual([[1, 0], [0, 2], [3, 0], [2, 1]].map(([up, down]) => L.marksOf({ crowd: { weeks: [null, up, down, null] } }, 'weeks', T)[0].text), ['Only 1 social post, up', 'Only 2 social posts, both down', 'Only 3 social posts, all up', 'Only 3 social posts, 2 up, 1 down']);
 const score = L.rowScore(row);
 assert.deepEqual([score.up, score.clash, score.views, score.upside], [3.5, 1, 5.5, 12]);
 assert.deepEqual(L.mergeRow({ t: 'NVDA', n: 'NVIDIA', on: ['desk'], at: { likely: 1 } }, { t: 'NVDA', n: 'NVIDIA Corporation', at: { crowd: 2 }, crowd: null }), { t: 'NVDA', n: 'NVIDIA', on: ['desk'], at: { likely: 1, crowd: 2 }, crowd: null });

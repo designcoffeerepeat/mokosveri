@@ -322,14 +322,17 @@ export function mountOutlook(box, ticker, api) {
   // An older copy shows at once while the server builds a new one, so ask
   // again a little later.
   const WAITS = [4000, 9000, 25000];
-  async function load(part, tries = 0) {
+  let digs = 0;
+  async function load(part, tries = 0, older = false) {
     try {
-      const d = await api(`/api/outlook/${encodeURIComponent(ticker)}/${part}`);
+      const d = await api(`/api/outlook/${encodeURIComponent(ticker)}/${part}${older ? '?more=1' : ''}`);
       if (!live()) return;
-      const same = st[part] && st[part].d && st[part].d.at === d.at && !!st[part].d.stale === !!d.stale;
+      const same = !older && st[part] && st[part].d && st[part].d.at === d.at && !!st[part].d.stale === !!d.stale;
       st[part] = { d };
       if (!same) paint(part);
       if (d.stale && tries < WAITS.length) setTimeout(() => live() && load(part, tries + 1), WAITS[tries]);
+      // Few posts look ahead, so a thin sample is taken further back.
+      else if (d.more && digs++ < 2) load(part, tries, true);
     } catch (e) {
       if (!live() || data(part)) return;
       st[part] = { error: e.message };

@@ -235,7 +235,8 @@ export function spread(ys, gap, min, max) {
 //               share, trend], long [side, target, upside, analysts]
 //   people[h]   [side, up names, down names, on the fence]
 //   crowd[h]    [side, posts up, posts down, middle price], side null when there
-//               are too few; poll [h, up, down, votes]
+//               are too few; poll [h, up, down, votes]; more: older posts are
+//               worth reading
 //   bets[h]     [side, market]
 // where h is a time frame or "none" for views without one.
 export function rowLeans(r) {
@@ -247,6 +248,9 @@ export function rowLeans(r) {
   }
   return out;
 }
+
+// "2 up, 1 down", or "both up" when they agree.
+const split = (up, down) => (up && down ? `${up} up, ${down} down` : `${up + down === 1 ? '' : up + down === 2 ? 'both ' : 'all '}${up ? 'up' : 'down'}`);
 
 // What the row says about one time frame, as short marks with a side.
 export function marksOf(r, h, today) {
@@ -266,7 +270,7 @@ export function marksOf(r, h, today) {
   else if (poll && poll[0] === h) {
     const v = crowdLean(null, { up: poll[1], down: poll[2] });
     out.push({ g: 'crowd', v, text: v === -1 ? `Poll ${poll[2]}% down` : `Poll ${poll[1]}% up`, title: `StockTwits poll, ${count(poll[3], 'vote')}: ${poll[1]}% up, ${poll[2]}% down` });
-  } else if (c) out.push({ g: 'crowd', v: null, text: `Only ${count(c[1] + c[2], 'social post')}`, title: `Too few StockTwits posts look ahead to call it: ${c[1]} up, ${c[2]} down` });
+  } else if (c) out.push({ g: 'crowd', v: null, text: `Only ${count(c[1] + c[2], 'social post')}, ${split(c[1], c[2])}`, title: 'Too few StockTwits posts look ahead to call it either way' });
   const b = r.bets && r.bets[h];
   if (b && b[0]) out.push({ g: 'bets', v: b[0], text: b[1] === 'Polymarket' ? 'Real money bets' : 'Play money bets', title: `What people are betting on at ${b[1]}` });
   return out;

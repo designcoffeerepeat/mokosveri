@@ -30,7 +30,7 @@ import { cleanCopy } from '../analysis/summary.js';
 import { H_IDS, addDays, daysUntil, horizonOf } from './horizons.js';
 import { issuerKey, bareName } from './names.js';
 import { PEOPLE, VIEW_MAX_DAYS, peopleIn, peopleViews, peopleVotes, marketViews, relevant } from './people.js';
-import { fetchPosts, crowdView, fetchPolls, pollsFor, pollLean } from './crowd.js';
+import { canDig, fetchPosts, crowdView, fetchPolls, pollsFor, pollLean } from './crowd.js';
 import { fetchBets } from './bets.js';
 import { analystOf, analystView } from './analysts.js';
 import { historyStats, likely, pickExpiries } from './odds.js';
@@ -53,8 +53,8 @@ const ROW_MS = 12 * DAY;
 export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 
 // ---------- storage ----------
-const partKey = (part, t) => `ol:v2:${part}:${t}`;
-const rowKey = (t) => `olrow:v2:${t}`;
+const partKey = (part, t) => `ol:v3:${part}:${t}`;
+const rowKey = (t) => `olrow:v3:${t}`;
 
 async function load(env, k) {
   if (!env.DB) return null;
@@ -330,13 +330,14 @@ export async function pollList(env, now = Date.now()) {
   return items;
 }
 
-async function buildCrowd(env, ctx, old, { quick }) {
+async function buildCrowd(env, ctx, old, { quick, dig }) {
   if (ctx.kind === 'Index') return { na: ctx.kind };
-  const [posts, polls] = await Promise.all([settle(fetchPosts(ctx.ticker, { price: ctx.price, today: ctx.today, earnings: ctx.facts ? ctx.facts.earningsDate : null, known: old ? old.posts : null, pages: quick ? 2 : 3, extra: quick ? 0 : 2 })), settle(pollList(env, ctx.now))]);
+  const reach = dig ? { pages: 0, extra: 4 } : quick ? { pages: 2 } : { pages: 3, extra: 3 };
+  const [posts, polls] = await Promise.all([settle(fetchPosts(ctx.ticker, { price: ctx.price, today: ctx.today, earnings: ctx.facts ? ctx.facts.earningsDate : null, known: old ? old.posts : null, ...reach })), settle(pollList(env, ctx.now))]);
   if (!posts.ok) throw new Error(posts.error); // the older copy stays up, with its own date
   const kept = posts.value;
   const mine = polls.ok ? pollsFor(polls.value, S_AND_P.has(ctx.ticker) ? null : ctx.ticker, ctx.today).slice(0, 6) : [];
-  return { ...crowdView(kept, { price: ctx.price, today: ctx.today, horizonOf }), polls: mine.map((p) => ({ ...p, lean: pollLean(p.choices) })), posts: kept };
+  return { ...crowdView(kept, { price: ctx.price, today: ctx.today, horizonOf }), polls: mine.map((p) => ({ ...p, lean: pollLean(p.choices) })), posts: kept, more: canDig(kept) };
 }
 
 // ---------- bets ----------
@@ -364,6 +365,7 @@ const ROW = {
     ...Object.fromEntries(VOTE_H.map((h) => [h, d[h] && d[h].up + d[h].down ? [d[h].lean, d[h].up, d[h].down, d[h].target ? r2(d[h].target) : null] : null])),
     // One that names a time first, then one that does not.
     poll: (d.polls || []).filter((p) => p.lean).sort((a, b) => !!b.h - !!a.h).map((p) => [p.h || 'none', Math.round(p.lean.up), Math.round(p.lean.down), p.votes])[0] || null,
+    ...(d.more ? { more: 1 } : {}),
   }),
   bets: (d) => {
     const out = {};
@@ -385,20 +387,24 @@ const shown = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => !HIDE.
 async function rebuild(env, ticker, part, old, now, opts) {
   const ctx = await contextOf(env, ticker, now);
   const body = await BUILD[part](env, ctx, old, opts);
-  const d = { part, ticker, name: ctx.name, kind: ctx.kind, price: r2(ctx.price), at: now, ...body };
+  // Going further back does not make the newest posts any newer.
+  const d = { part, ticker, name: ctx.name, kind: ctx.kind, price: r2(ctx.price), at: opts.dig ? old.at : now, ...body };
   await store(env, [putStmt(env, partKey(part, ticker), d, AGES[part].keep + 2 * DAY, now), patchStmt(env, rowKey(ticker), rowOf(d), ROW_MS, now)]);
   return d;
 }
 
 // `wait` skips the older copy and answers only once the part is new enough for
 // the outlook page. `quick` reads fewer pages, for when many stocks are read.
-export async function outlookPart(env, ticker, part, { waitUntil = null, now = Date.now(), wait = false, quick = false } = {}) {
+// `more` goes further back in the posts than any visit before, while a stock
+// has too few that look ahead.
+export async function outlookPart(env, ticker, part, { waitUntil = null, now = Date.now(), wait = false, quick = false, more = false } = {}) {
   const age = AGES[part];
   const hit = await load(env, partKey(part, ticker));
   const old = hit ? now - hit.at : Infinity;
-  if (old < (wait ? age.scan : age.fresh)) return shown(hit);
-  const go = () => rebuild(env, ticker, part, hit, now, { quick });
-  if (old < age.keep && !wait && waitUntil) {
+  const dig = more && old < age.keep && canDig(hit.posts);
+  if (old < (wait ? age.scan : age.fresh) && !dig) return shown(hit);
+  const go = () => rebuild(env, ticker, part, hit, now, { quick, dig });
+  if (old < age.keep && !wait && !dig && waitUntil) {
     if (await claim(env, partKey(part, ticker), now)) waitUntil(go().catch(() => {}));
     return { ...shown(hit), stale: true };
   }
@@ -421,18 +427,20 @@ async function marketRow(env, now = Date.now(), voices = null) {
 }
 
 async function allRows(env) {
-  const r = await env.DB.prepare("SELECT v FROM cache WHERE k >= 'olrow:v2:' AND k < 'olrow:v2;'").all();
+  const r = await env.DB.prepare("SELECT v FROM cache WHERE k >= 'olrow:v3:' AND k < 'olrow:v3;'").all();
   return new Map((r.results || []).map((x) => JSON.parse(x.v)).map((x) => [x.t, x]));
 }
 
 // Which parts of which stocks are too old for the outlook page, the ones on
-// the most signal pages first.
-export function staleParts(list, rows, now = Date.now()) {
+// the most signal pages first. Bets are left to the hourly run and the stock's
+// own page: few stocks have any that point one way.
+const SCAN = PARTS.filter((p) => p !== 'bets');
+export function staleParts(list, rows, now = Date.now(), parts = SCAN) {
   const out = [];
   for (const t of list) {
     const at = (rows.get(t) || {}).at || {};
-    const parts = PARTS.filter((p) => now - (at[p] || 0) > AGES[p].scan);
-    if (parts.length) out.push([t, parts]);
+    const due = parts.filter((p) => now - (at[p] || 0) > AGES[p].scan);
+    if (due.length) out.push([t, due]);
   }
   return out;
 }
@@ -476,7 +484,7 @@ export async function runOutlook(env, { now = Date.now(), stocks = 2 } = {}) {
   const f = await settle(refreshBooks(env, 1, now));
   const out = { people: v.ok ? v.value.searched : v.error, market: m.ok ? m.value.views.length : m.error, funds: f.ok ? f.value.read : f.error, stocks: {} };
   const [signals, rows] = await Promise.all([signalStocks(env), allRows(env)]);
-  const due = staleParts(['SPY', ...signals.map((s) => s.ticker)], rows, now)
+  const due = staleParts(['SPY', ...signals.map((s) => s.ticker)], rows, now, PARTS)
     .map(([t, parts]) => [t, parts, Math.min(...PARTS.map((p) => ((rows.get(t) || {}).at || {})[p] || 0))])
     .sort((a, b) => a[2] - b[2])
     .slice(0, stocks);

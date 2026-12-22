@@ -44,6 +44,13 @@ function sideOf(level, p, price, below = false) {
 
 const mentions = (matcher, ticker, title) => title.includes(`(${ticker})`) || namedIn(title, matcher);
 
+// Songs, shows and model scoreboards say nothing about a share price, and
+// gossip about a real person has no place here.
+const OFF_TOPIC = /\b(?:songs?|albums?|artists?|movies?|films?|shows?|episodes?|seasons?|box office|arena|scores?|leaderboard|app store|says?|mentions?|tweets?|hot ?dogs?|encryption|affairs?|scandals?|divorce\w*|arrest\w*|jail|prison|dies?|dead|death|vs)\b/i;
+// A bet that is all but settled tells nobody anything.
+const settled = (p) => p <= 0.05 || p >= 0.95;
+const BLANK = /_{2,}|\.{3}|\u2026/;
+
 export function polyBets(json, ctx) {
   const { ticker, name, price, today } = ctx;
   const matcher = nameMatcher(ticker, name);
@@ -51,7 +58,7 @@ export function polyBets(json, ctx) {
   for (const e of (json && json.events) || []) {
     if (!e || e.closed || e.ended || e.active === false || !e.slug) continue;
     const title = cleanCopy(e.title || '').replace(/\s+/g, ' ').trim();
-    if (/\bup or down\b/i.test(title) || !mentions(matcher, ticker, title)) continue;
+    if (/\bup or down\b/i.test(title) || OFF_TOPIC.test(title) || !mentions(matcher, ticker, title)) continue;
     const end = String(e.endDate || '').slice(0, 10);
     if (!end || daysUntil(end, today) < 2) continue;
     const link = `https://polymarket.com/event/${e.slug}`;
@@ -80,7 +87,11 @@ export function polyBets(json, ctx) {
       }
       for (const b of Object.values(byH)) out.push({ ...base, kind: 'touch', end: b.end, [level > price ? 'up' : 'down']: [r2(level), b.p], side: b.p >= 0.5 ? (level > price ? 1 : -1) : null });
     } else if (rows.length === 1) {
-      const p = rows[0].p;
+      const { p, q } = rows[0];
+      if (settled(p)) continue;
+      // With one answer left, its own question fills in the "above ___".
+      if (BLANK.test(title)) base.title = q;
+      if (!base.title || BLANK.test(base.title)) continue;
       const level = /\b(?:above|below|over|under|reach|market cap|close|hit)\b/i.test(title) ? levelOf(title, ctx) : null;
       const below = /\b(?:below|under)\b/i.test(title);
       if (level && price && level > price * 0.1 && level < price * 12) out.push({ ...base, kind: 'yes', p, level: r2(level), below, side: sideOf(level, p, price, below) });
@@ -132,11 +143,12 @@ export function manifoldBets(list, ctx) {
     if (m.createdTime && now - m.createdTime > 730 * 864e5) continue;
     const title = cleanCopy(m.question || '').replace(/\s+/g, ' ').trim();
     // Races between two companies ("overtake Nvidia") are not about one price.
-    if (!mentions(matcher, ticker, title) || /\b(?:overtake|exceeds? (?:[A-Z]{3,5}|Apple|Nvidia|Tesla) stock|merge|merger|purchase|acquire|before dropping)\b/i.test(title) || /\b(?:or|OR|and|vs\.?|than|before) (?:Apple|Microsoft|Nvidia|NVIDIA|Tesla|Google|Amazon|Meta|[A-Z]{3,5}\b)/.test(title)) continue;
+    if (OFF_TOPIC.test(title) || !mentions(matcher, ticker, title) || /\b(?:overtake|exceeds? (?:[A-Z]{3,5}|Apple|Nvidia|Tesla) stock|merge|merger|purchase|acquire|before dropping)\b/i.test(title) || /\b(?:or|OR|and|vs\.?|than|before) (?:Apple|Microsoft|Nvidia|NVIDIA|Tesla|Google|Amazon|Meta|[A-Z]{3,5}\b)/.test(title)) continue;
     const end = new Date(Math.min(m.closeTime, 4e12)).toISOString().slice(0, 10);
     const days = daysUntil(end, today);
     if (days < 7 || days > 365 * 12) continue;
     const p = m.probability;
+    if (settled(p)) continue;
     const base = { src: 'Manifold', title, link: /^https:\/\/manifold\.markets\//.test(m.url || '') ? m.url : `https://manifold.markets/${m.creatorUsername}/${m.slug}`, end, people: m.uniqueBettorCount, p: r2(p) };
     if (/\boutperform\b.*\bs&p\b/i.test(title)) {
       out.push({ ...base, kind: 'event', side: p >= 0.55 ? 1 : p <= 0.45 ? -1 : 0 });

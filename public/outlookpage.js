@@ -70,10 +70,9 @@ function marketHtml(m, open) {
 }
 
 // ---------- reading what is out of date ----------
-// Bets are left to the hourly job: most stocks have none.
 const GIVE_UP = 4;
-export async function readAhead(due, { api, live, onRow, onStep = () => {} }) {
-  const jobs = due.flatMap(([t, parts]) => parts.filter((p) => p !== 'bets').map((p) => [t, p]));
+export async function readAhead(due, { api, live, onRow, onStep = () => {}, more = false }) {
+  const jobs = due.flatMap(([t, parts]) => parts.map((p) => [t, p]));
   const missed = {}; // misses in a row for each part
   let next = 0;
   let done = 0;
@@ -84,7 +83,7 @@ export async function readAhead(due, { api, live, onRow, onStep = () => {} }) {
       if ((missed[part] || 0) < GIVE_UP) {
         while (document.hidden && live()) await new Promise((r) => setTimeout(r, 1500));
         try {
-          const row = await api(`/api/outlook/${encodeURIComponent(t)}/${part}?for=page`);
+          const row = await api(`/api/outlook/${encodeURIComponent(t)}/${part}?for=page${more ? '&more=1' : ''}`);
           missed[part] = 0;
           if (live()) onRow(t, row);
         } catch {
@@ -168,24 +167,24 @@ export async function renderOutlook(app, api) {
   let running = false;
   async function read() {
     if (running) return;
+    running = true;
+    $('#owMore').hidden = true;
+    const onRow = (t, row) => {
+      if (t === 'SPY') {
+        d.market.row = mergeRow(d.market.row, row);
+        paintMarket();
+      } else if (rows.has(t)) rows.set(t, mergeRow(rows.get(t), row));
+    };
     const order = new Map(shown().map((r, i) => [r.t, i]));
     const batch = [...due].sort((a, b) => (order.get(a[0]) ?? (a[0] === 'SPY' ? -1 : 999)) - (order.get(b[0]) ?? (b[0] === 'SPY' ? -1 : 999))).slice(0, PER_VISIT);
-    if (!batch.length) return;
-    running = true;
     due = due.filter((x) => !batch.includes(x));
-    $('#owMore').hidden = true;
-    const left = new Map(batch.map(([t, parts]) => [t, parts.filter((p) => p !== 'bets').length]));
+    const left = new Map(batch.map(([t, parts]) => [t, parts.length]));
     for (const [t] of batch) busy.add(t);
-    paintList();
+    if (batch.length) paintList();
     await readAhead(batch, {
       api,
       live,
-      onRow(t, row) {
-        if (t === 'SPY') {
-          d.market.row = mergeRow(d.market.row, row);
-          paintMarket();
-        } else if (rows.has(t)) rows.set(t, mergeRow(rows.get(t), row));
-      },
+      onRow,
       onStep(done, n, t) {
         left.set(t, left.get(t) - 1);
         if (left.get(t) <= 0) busy.delete(t);
@@ -193,12 +192,26 @@ export async function renderOutlook(app, api) {
         $('#owStep').textContent = done < n ? `Reading the latest, ${done} of ${n}` : '';
       },
     });
-    running = false;
     if (!live()) return;
     busy.clear();
+    for (const [t] of batch) if (rows.has(t)) paintRow(t);
+    // Few posts look ahead. Once every row is in, older ones are read for the
+    // stocks that have too few to say much.
+    const thin = due.length ? [] : [{ ...(d.market.row || {}), t: 'SPY' }, ...shown()].filter((r) => r.crowd && r.crowd.more).slice(0, PER_VISIT);
+    await readAhead(thin.map((r) => [r.t, ['crowd']]), {
+      api,
+      live,
+      more: true,
+      onRow,
+      onStep(done, n, t) {
+        paintRow(t);
+        $('#owStep').textContent = done < n ? `Reading more social posts, ${done} of ${n}` : '';
+      },
+    });
+    running = false;
+    if (!live()) return;
     $('#owStep').textContent = '';
     if (sort !== 'pages') paintList();
-    else for (const [t] of batch) if (rows.has(t)) paintRow(t);
     const wait = due.length;
     $('#owMore').hidden = !wait;
     $('#owMore').textContent = `Read the latest for ${Math.min(PER_VISIT, wait)} more`;
@@ -253,7 +266,7 @@ export async function mountStrip(box, ticker, api, { base = '' } = {}) {
     return;
   }
   if (!live()) return;
-  const due = (r.due || []).filter((p) => p !== 'bets');
+  const due = r.due || [];
   frame(r, due.length > 0);
   if (!due.length) return;
   await readAhead([[ticker, due]], {

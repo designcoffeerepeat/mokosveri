@@ -413,13 +413,15 @@ async function handleApi(request, env, ctx, url) {
   }
   // One part of one stock's outlook, each with this request's whole budget.
   // The outlook page asks for many stocks (?for=page) and needs only the row.
+  // ?more=1 reads older social posts than any visit before.
   const olm = path.match(/^\/api\/outlook\/([^/]+)\/([a-z]+)$/);
   if (olm && request.method === 'GET') {
     const t = cleanTicker(decodeURIComponent(olm[1]));
     if (!t || (olm[2] !== 'row' && !OUTLOOK_PARTS.includes(olm[2]))) return json({ error: 'Enter a stock ticker' }, 400);
     if (olm[2] === 'row') return json(await outlookRow(env, t));
     const many = url.searchParams.get('for') === 'page';
-    const r = await settle(outlookPart(env, t, olm[2], { waitUntil: (p) => ctx.waitUntil(p), wait: many, quick: many }));
+    const more = olm[2] === 'crowd' && url.searchParams.get('more') === '1';
+    const r = await settle(outlookPart(env, t, olm[2], { waitUntil: (p) => ctx.waitUntil(p), wait: many, quick: many, more }));
     if (!r.ok) return json({ error: r.error }, 502);
     return json(many ? rowOf(r.value) : r.value);
   }
@@ -796,8 +798,9 @@ export const BROWSER_CACHE = [
 ];
 export function browserMaxAge(path, body = null) {
   if (body && (body.pending || body.error)) return 0;
-  // An older outlook is shown while a new one builds, so ask again next time.
-  if (body && body.stale && path.startsWith('/api/outlook')) return 0;
+  // An older outlook is shown while a new one builds, and some have more posts
+  // to read, so ask again next time.
+  if (body && (body.stale || body.more || (body.crowd && body.crowd.more)) && path.startsWith('/api/outlook')) return 0;
   const hit = BROWSER_CACHE.find(([re]) => re.test(path));
   return hit ? hit[1] : 0;
 }

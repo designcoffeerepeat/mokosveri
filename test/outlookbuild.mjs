@@ -14,6 +14,7 @@ const DAY = 864e5;
 Date.now = () => NOW;
 
 const { AGES, PARTS, holdingsOf, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
+const { canDig, fetchPosts } = await import('../src/outlook/crowd.js');
 const { shapeSignals, withSaved } = await import('../src/outlook/signals.js');
 const { savePicks, AIPICKS_KEY, HELD_KEY } = await import('../src/aipicks.js');
 const { default: worker, browserMaxAge } = await import('../src/index.js');
@@ -104,6 +105,15 @@ const stream = (t) => ({
   messages: ['200 by the end of 2027', 'going to 180 next year', 'this hits 170 in 2027, adding', 'back to 90 in 2027', '150 EOW', 'nice day'].map((s, i) => ({ id: 9e8 - i, body: `$${t} ${s} <b>&amp;</b>`, created_at: `${T}T15:00:00Z`, user: { username: `trader${i}`, followers: 50 }, likes: { total: i }, entities: { sentiment: null } })),
 });
 const pollMsg = { id: 77, created_at: '2026-12-20T15:00:00Z', symbols: [{ symbol: 'NVDA' }], entities: { discussable: { poll: { question: 'Where does $NVDA go in January?', total_votes: 4410, expires_at: '2026-12-22T15:00:00Z', choices: [{ title: 'Up', percent: 65 }, { title: 'Down', percent: 35 }] } } } };
+// A busy stock's stream: numbered posts, newest first, 30 to a page. One in 25
+// looks ahead.
+let tape = null;
+const post = (id, daysAgo) => ({ id, body: id % 25 ? '$TSLA what a day' : '$TSLA 500 by the end of 2027', created_at: new Date(NOW - daysAgo * DAY).toISOString(), user: { username: `trader${id}` }, entities: { sentiment: null } });
+const tapePage = (u) => {
+  if (u.searchParams.get('filter')) return J({ messages: [] });
+  const max = Number(u.searchParams.get('max')) || Infinity;
+  return J({ messages: tape.filter((m) => m.id <= max).slice(0, 30) });
+};
 const event = { slug: 'nvda-december', title: 'Will NVIDIA (NVDA) close above ___ end of December?', endDate: '2026-12-31T00:00:00Z', active: true, closed: false, markets: [['$130', 0.7], ['$140', 0.3]].map(([groupItemTitle, p]) => ({ groupItemTitle, question: groupItemTitle, outcomePrices: JSON.stringify([String(p), String(1 - p)]), spread: 0.02, closed: false })) };
 
 // Two filings per fund: the newest holds Nvidia and Apple, the one before only Nvidia.
@@ -129,6 +139,7 @@ globalThis.fetch = async (url) => {
   if (/finance\/chart/.test(u.pathname)) return STOCKS[sym] ? J(chartOf(sym, u.searchParams.get('interval') === '1wk')) : J({}, 404);
   if (u.host === 'www.bing.com') return new Response(rss());
   if (u.pathname.includes('StocktwitsPolls')) return J({ messages: [pollMsg] });
+  if (u.host === 'api.stocktwits.com' && tape) return tapePage(u);
   if (u.host === 'api.stocktwits.com') return J(stream(u.pathname.match(/symbol\/(\w+)/)[1]));
   if (u.host === 'gamma-api.polymarket.com') return J({ events: [event] });
   if (u.host === 'api.manifold.markets') return J([]);
@@ -177,7 +188,7 @@ assert.deepEqual([row.t, row.n, row.k, row.p, row.due], ['NVDA', 'NVIDIA Corpora
 assert.deepEqual(Object.keys(row.at).sort(), [...PARTS].sort());
 assert.deepEqual([row.analysts.near[0], row.analysts.near[4]], [1, 'rising']);
 assert.deepEqual([row.analysts.long[1], row.people.long[1].length, row.crowd.long[1], row.crowd.poll[1], row.likely.weeks[3]], [151, 2, 3, 65, 'options']);
-assert.deepEqual((await outlookRow(env, 'AMD', NOW)).due, PARTS, 'a stock nobody looked up yet');
+assert.deepEqual((await outlookRow(env, 'AMD', NOW)).due, PARTS.filter((p) => p !== 'bets'), 'a stock nobody looked up yet');
 
 // Funds and indexes have no analysts of their own. SPY shows calls on the market.
 assert.equal((await outlookPart(env, 'SPY', 'analysts', { now: NOW })).na, 'Fund');
@@ -213,6 +224,47 @@ await assert.rejects(outlookPart(env, 'SPY', 'crowd', { now: NOW }));
 down = null;
 NOW -= 5 * DAY;
 
+// ---------- reading further back ----------
+tape = Array.from({ length: 1000 }, (_, i) => post(1000 - i, i < 700 ? 0 : i < 900 ? 9 : 30));
+const from = { price: 400, today: T, earnings: null };
+const total = (s) => Object.values(s.days).reduce((n, x) => n + x, 0);
+const visit = async (known, how) => {
+  calls = [];
+  const s = await fetchPosts('TSLA', { ...from, known, ...how });
+  return [s, s.spans, total(s), s.views.length, calls.length];
+};
+let [sofar, ...seen] = await visit(null, { pages: 2 });
+assert.deepEqual(seen, [[[942, 1000]], 59, 3, 3], 'two pages and the most liked');
+[sofar, ...seen] = await visit(sofar, { pages: 0, extra: 4 });
+assert.deepEqual(seen, [[[826, 1000]], 175, 7, 4], 'then further back, never the same post twice');
+tape.unshift(...Array.from({ length: 200 }, (_, i) => post(1200 - i, 0)));
+[sofar, ...seen] = await visit(sofar, { pages: 2 });
+assert.deepEqual(seen, [[[1142, 1200], [826, 1000]], 234, 10, 3], 'a busy day leaves a gap');
+[sofar, ...seen] = await visit(sofar, { pages: 0, extra: 6 });
+assert.deepEqual([seen[0], seen[1]], [[[797, 1200]], 404], 'which is filled first, jumping over what was read');
+assert.deepEqual([sofar.views.length, canDig(sofar)], [17, false], 'enough of them look ahead now');
+assert.deepEqual((await visit(sofar, { pages: 0, extra: 4 }))[4], 0);
+// A quiet stock: the reading ends where posts get too old to count.
+tape = Array.from({ length: 70 }, (_, i) => post(2000 - i * 7 - 1, i < 50 ? 2 : 40));
+[sofar, ...seen] = await visit(null, { pages: 3, extra: 3 });
+assert.deepEqual([total(sofar), sofar.end, canDig(sofar), seen[3]], [50, true, false, 3]);
+tape = null;
+// The same through a stock's page: only when there is more to read.
+const more = { ...env.stored('ol:v3:crowd:NVDA') };
+assert.equal(more.more, false);
+calls = [];
+await outlookPart(env, 'NVDA', 'crowd', { now: NOW, more: true });
+assert.equal(calls.length, 0, 'nothing older to read, so nothing is asked');
+tape = Array.from({ length: 300 }, (_, i) => ({ ...post(5000 - i, 0), body: (5000 - i) % 25 ? '$NVDA hm' : '$NVDA 200 by the end of 2027' }));
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v3:crowd:NVDA').run();
+const thin = await outlookPart(env, 'NVDA', 'crowd', { now: NOW, wait: true, quick: true });
+assert.deepEqual([thin.read, thin.long.up, thin.more, (await outlookRow(env, 'NVDA', NOW)).crowd.more], [59, 3, true, 1]);
+const deeper = await outlookPart(env, 'NVDA', 'crowd', { now: NOW + 60e3, wait: true, quick: true, more: true });
+assert.deepEqual([deeper.read, deeper.long.up, deeper.at], [175, 7, thin.at], 'the newest posts are no newer for it');
+tape = null;
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v3:crowd:NVDA').run();
+await outlookPart(env, 'NVDA', 'crowd', { now: NOW });
+
 // ---------- the board ----------
 const sig = shapeSignals({ desk: [{ ticker: 'NVDA', name: 'NVIDIA' }, { ticker: 'MU' }], yolo: [{ ticker: 'MU' }, { ticker: 'SPY' }, { ticker: 'QQQ', type: 'ETF' }, { ticker: 'GC=F' }], buzz: [{ ticker: 'NVDA' }, { ticker: 'NVDA' }, { ticker: 'GME' }] });
 assert.deepEqual(sig.map((s) => [s.ticker, s.on]), [['MU', ['desk', 'yolo']], ['NVDA', ['desk', 'buzz']], ['GME', ['buzz']]], 'on the most pages first, stocks only');
@@ -228,10 +280,11 @@ assert.deepEqual([board.stocks[0].t, board.stocks.some((s) => s.t === 'GME')], [
 assert.deepEqual([board.stocks.find((s) => s.t === 'LMT').on, board.stocks.some((s) => s.t === 'SGOV')], [['strategies'], false], 'stocks the strategies hold, without their cash fund');
 assert.ok(board.stocks[0].likely.weeks && board.stocks[0].on.includes('saved') && board.stocks.find((s) => s.t === 'GME').at === undefined);
 assert.equal(board.pages.find((p) => p.id === 'saved').n, 1);
-assert.ok(board.stale.some(([t, parts]) => t === 'GME' && parts.length === PARTS.length) && !board.stale.some(([t]) => t === 'NVDA'));
+assert.ok(board.stale.some(([t, parts]) => t === 'GME' && !parts.includes('bets') && parts.length === 4) && !board.stale.some(([t]) => t === 'NVDA'));
 assert.ok(board.market.views.some((v) => v.name === 'Tom Lee') && board.market.row.t === 'SPY');
 assert.equal((await outlookBoard(env, { now: NOW + 10 * DAY })).stocks.find((s) => s.t === 'NVDA').likely, undefined, 'a view over nine days old is not shown');
 assert.deepEqual(staleParts(['X'], new Map([['X', { at: Object.fromEntries(PARTS.map((p) => [p, NOW])) }]]), NOW), []);
+assert.deepEqual([staleParts(['X'], new Map([['X', { at: { likely: NOW, analysts: NOW, people: NOW, crowd: NOW } }]]), NOW), staleParts(['X'], new Map([['X', { at: { likely: NOW, analysts: NOW, people: NOW, crowd: NOW } }]]), NOW, PARTS)], [[], [['X', ['bets']]]], 'a stock that only lacks bets is not waiting on the page');
 
 // ---------- what the funds hold ----------
 const fundEnv = makeEnv();
@@ -273,7 +326,9 @@ const get = async (path) => {
 const [s1, part, cc] = await get('/api/outlook/NVDA/analysts');
 assert.deepEqual([s1, part.part, part.long.target], [200, 'analysts', 151]);
 assert.match(cc || '', /max-age=600/);
-const [s2, small] = await get('/api/outlook/NVDA/crowd?for=page');
+const [s2, small, cc2] = await get('/api/outlook/NVDA/crowd?for=page&more=1');
+assert.match(cc2 || '', /max-age=600/);
+assert.deepEqual([browserMaxAge('/api/outlook/NVDA/crowd', { more: true }), browserMaxAge('/api/outlook/NVDA/crowd', { crowd: { more: 1 } })], [0, 0], 'asked again next time while there is more to read');
 assert.deepEqual([s2, small.t, small.crowd.long[1], small.posts], [200, 'NVDA', 3, undefined], 'the outlook page gets only the row');
 assert.equal((await get('/api/outlook/NVDA/row'))[1].t, 'NVDA');
 assert.equal((await get('/api/outlook/NVDA/bogus'))[0], 400);
@@ -319,11 +374,14 @@ const steps = await readAhead(jobsDue, {
   onRow: () => rowsRead++,
 });
 const misses = asked.filter((x) => x.includes('/crowd')).length;
-assert.deepEqual([steps, rowsRead, asked.some((x) => x.includes('/bets'))], [16, 8, false]);
+assert.deepEqual([steps, rowsRead, asked.filter((x) => x.includes('/bets')).length], [24, 16, 8]);
 assert.ok(misses >= 4 && misses <= 6, `asked the failing source ${misses} times`);
+asked.length = 0;
+await readAhead([['A', ['crowd']]], { live: () => true, more: true, onRow: () => {}, api: async (path) => asked.push(path) });
+assert.deepEqual(asked, ['/api/outlook/A/crowd?for=page&more=1']);
 // Too few posts to call, and a poll without a date.
 const small2 = { t: 'X', p: 10, crowd: { weeks: [null, 1, 0, null], none: null, poll: ['none', 70, 30, 900] }, likely: { long: [0.4, 14, 0.4, 'options', '2027-12-17'] } };
-assert.match(cellHtml(small2, 'weeks'), /Only 1 social post</);
+assert.match(cellHtml(small2, 'weeks'), /Only 1 social post, up</);
 assert.match(cellHtml(small2, 'none'), /Poll 70% up/);
 assert.match(cellHtml(small2, 'long'), /Near \$0 to \$14\.00.*-90% or worse to \+40%/);
 
