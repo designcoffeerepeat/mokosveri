@@ -58,6 +58,14 @@ async function googleNews(ticker, name) {
     });
 }
 
+// Yahoo's two feeds alone, for callers that cannot wait on Google News, which
+// often stalls or refuses requests from a cloud server.
+export async function yahooNews(ticker) {
+  const res = await Promise.all([settle(yahooSearch(ticker)), settle(yahooRss(ticker))]);
+  if (!res.some((r) => r.ok)) throw new Error('Yahoo news is not answering right now');
+  return res.flatMap((r) => (r.ok ? r.value : [])).filter((n) => n.title && n.time);
+}
+
 const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
 
 export async function latestNews(env, ticker, name = '') {

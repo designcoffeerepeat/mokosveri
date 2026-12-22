@@ -78,19 +78,51 @@ const HYPOTHETICAL = /\b(might have said|would have said|would say|might say|wou
 // Someone else talking about the person.
 const TARGET_OF = (name) => new RegExp(`\\b(?:slams?|slammed|blasts?|blasted|mocks?|mocked|criticizes?|criticized|disagrees? with|responds? to|(?:hits?|fires?|claps?|pushes?) back (?:at|on|against)|takes? aim at|rips?|dismisses?)\\b(?: \\S+){0,4}? ${name}`, 'i');
 
+// A closing credit is a name with at most a title around it: "Ed Yardeni",
+// "says CNBC's Josh Brown". "Michael Burry Isn't Listening" is not one.
+const TITLES = /\b(?:says?|said|warns?|per|by|according to|via|billionaire|investor|analyst|strategist|economist)\b|\b\S+'s(?=\s)/gi;
+const isCredit = (s) => s.split(' ').length <= 5 && peopleIn(s).length > 0 && !/[a-z]/i.test(s.replace(ANYONE, '').replace(TITLES, ''));
+
 // Splits a headline into sentences without breaking "U.S.", "vs." and the like.
 // A closing credit ("..., Ed Yardeni") stays with the sentence it belongs to.
 export function sentences(text) {
   const out = [];
   for (const raw of plain(text)
-    .replace(/\b(U\.S|U\.K|vs|St|Inc|Corp|Co|Mr|Ms|Dr|Jr|Sr|No|W\.R|J\.P)\./g, '$1\u0001')
-    .split(/(?<=[.!?]["']?)\s+|\s+[\u2014\u2013]\s+|\s+--\s+|\s*;\s+/)) {
+    .replace(/\b(U\.S|U\.K|vs|St|Inc|Corp|Co|Bros|Ltd|Mr|Ms|Dr|Jr|Sr|No|W\.R|J\.P)\./g, '$1\u0001')
+    .split(/(?<=[.!?]["']?)\s+|\s*\u2014\s*|\s+\u2013\s+|\s+--\s+|\s*;\s+/)) {
     const s = raw.replace(/\u0001/g, '.').trim();
     if (!s) continue;
-    if (out.length && s.split(' ').length <= 4 && NAME_RE.some(([, re]) => re.test(s))) out[out.length - 1] += `, says ${s}`;
+    if (out.length && isCredit(s)) out[out.length - 1] += `, says ${s}`;
     else out.push(s);
   }
   return out;
+}
+// Lists of companies share one verb: "sold Nvidia, Broadcom and @@". Their commas
+// and "and" become a plus, so the clauses below keep them together. A word that
+// starts something new (a verb, a pronoun, a person) ends the list.
+const OPENS = /^(?:he|she|it|they|his|her|its|their|this|that|these|those|here's|why|how|what|who|which|where|when|but|so|then|now|not|no|don't|as|is|are|was|were|be|has|have|had|will|would|could|should|may|might|can|must|does|do|did|re-?shorts?|\w+(?:ing|ed)|(?:sell|buy|short|dump|exit|trim|cut|add|open|boost|raise|lift|hike|increase|load|say|see|warn|call|like|love|prefer|pick|keep|hold|own|renew|return|predict|expect|bet|take|double|unload|urge|tell|name|get|lose|drop|fall|slide|rise|soar|surge|jump|tumble|face|recommend|think|defend|double|slash|ditch|offload|invest|snap|scoop|pile|build|grow|make|want|need|go|come|give|send|put|look|turn|stay|remain|sour|avoid|doubt|reveal|explain|issue|sound|weigh|post|gain|sink|plunge|crash|rally|climb|hit|top|beat|miss|report|stop|start|begin|let|mean|bring|push|pull|move|help|hurt)(?:s|es)?|sold|bought|built|rose|fell|sank|lost|won|held|kept|took|gave|made|went|came|said|saw|told|got|put|grew|rallies|goes|does|says)\b/i;
+const startsWithPerson = (s) => s.search(ANYONE) === 0;
+const CONN = /(,? (?:and|&|or) |, )/;
+export function joinList(s) {
+  const p = s.split(CONN); // text at even places, the connectors at odd ones
+  const at = p.findIndex((x, i) => i % 2 === 0 && x.includes('@@'));
+  if (at < 0 || p.length < 3) return s;
+  const opens = (x) => OPENS.test(x) || startsWithPerson(x);
+  const item = (x) => x.split(' ').length <= 3 && !opens(x);
+  const after = (p[at].match(/^@@(?:'s)?(?: (?:stocks?|shares|stakes?)\b)?,?\s*(.*)$/i) || [])[1];
+  if (after != null && !opens(after)) {
+    for (let i = at - 1; i > 0; i -= 2) {
+      p[i] = ' + ';
+      if (!item(p[i - 1])) break;
+    }
+  }
+  if (/@@(?:'s)?(?: (?:stocks?|shares))?$/i.test(p[at])) {
+    for (let i = at + 1; i < p.length && !opens(p[i + 1]); i += 2) {
+      p[i] = ' + ';
+      if (!item(p[i + 1])) break;
+    }
+  }
+  return p.join('');
 }
 // Clauses, so a verb about one company is not read onto the next one.
 const clauses = (s) => s.split(/,\s+(?=\S)|\s+(?:and|but|as|while|after|before|despite|even as|amid|because|since|when|with|than)\s+/i);
@@ -109,23 +141,55 @@ const NEARBY = '(?:\\s(?!@@)[^\\s,;:]+){0,5}?\\s+@@';
 const BEYOND = "(?:'s)?(?:\\s[^\\s,;:]+){0,8}?\\s+";
 const rx = (s) => new RegExp(s, 'i');
 
+// "May trim", "weighed selling", "tells investors to sell": not done, or not
+// their own trade.
+const NOT_DONE = /\b(?:may|might|could|would|should|will|can|must|to|if|whether|almost|nearly|rather|says?|said|(?:consider|weigh|mull|debat|ey|regret|avoid)(?:e?s|ed|ing)?)\s+(?:(?:\S+ly|just|also|soon|even|not|have|be|start|stop|it's)\s+)?$/i;
+const DONE_ANYWAY = /\b(?:continu\w*|start\w*|beg[aiu]n\w*) to\s+$/i;
+// "On buying Anthropic debt" is a topic, and "sold it earlier in the boom" is old news.
+const TOPIC = /\b(?<!\b(?:keeps?|kept) )(?:on|about|of|against|from|for|without|over)\s+$/i;
+const LONG_DONE = /\b(?:earlier (?:in|this)|years? ago|last year|previously|back in (?:19|20)\d\d)\b/i;
+const traded = (re, c) => {
+  const m = c.match(re);
+  if (!m || NEGATED.test(lead(c, m)) || LONG_DONE.test(c)) return false;
+  const before = c.slice(0, m.index);
+  if (TOPIC.test(before) && /^\w+ing\b/i.test(m[0])) return false;
+  return !NOT_DONE.test(before) || DONE_ANYWAY.test(before);
+};
+
 // Trades and holdings: something already done, as of the article's date.
+// "left" is for headlines that only say they got out, which can also mean the
+// end of a bet against it.
 const TRADES = [
   ['short', rx(`\\b(?:short(?:s|ing|ed)?|re-?short(?:s|ing|ed)?|(?:betting|bets?) against|puts (?:on|against)|bearish bets? (?:on|against))\\b${NEARBY}`)],
-  ['sold', rx(`\\b(?:sold|sells?(?! off| out)|selling|unload(?:s|ed|ing)|dump(?:s|ed|ing)(?! on)|exit(?:s|ed|ing)?|trim(?:s|med|ming)|slash(?:es|ed) (?:his|her|its|their)|ditch(?:es|ed|ing)?|offload(?:s|ed|ing)|liquidat(?:es|ed|ing)|bail(?:s|ed) on|(?:reduc|cut)\\S* (?:his|her|its|their|the)?\\s?(?:stake|position|holding)s? in)\\b${NEARBY}`)],
-  ['sold', rx(`\\b(?:sells|cuts?|trims?|reduces?|slashes) @@ (?:stock|shares|stake|position|holdings?|\\d+%)|@@(?: stock| shares| stake)? exit\\b`)],
-  ['bought', rx(`\\b(?:bought|buys|buying(?! opportunity)|purchased|add(?:s|ed|ing)(?: to)?|opened|opens|built|builds|boost(?:s|ed) (?:(?:his|her|its|their) )?|increas(?:es|ed) (?:(?:his|her|its|their) )?|pil(?:es|ed|ing) into|load(?:s|ed|ing) up on|snap(?:s|ped) up|scoop(?:s|ed) up|(?:doubles|doubled) down on|takes?(?: a)?(?: new)? (?:stake|position) in|went long|goes long|returns to|buys into|invests in|invested in|(?:betting|bets?) on)\\b${NEARBY}`)],
+  ['sold', rx(`\\b(?:sold|sells?(?! off| out)|selling|unload(?:s|ed|ing)|dump(?:s|ed|ing)(?! on)|trim(?:s|med|ming)|slash(?:es|ed) (?:his|her|its|their)|ditch(?:es|ed|ing)?|offload(?:s|ed|ing)|liquidat(?:es|ed|ing)|bail(?:s|ed) on|(?:reduc|cut)\\S* (?:his|her|its|their|the)?\\s?(?:stake|position|holding)s? in)\\b${NEARBY}`)],
+  ['sold', rx(`\\b(?:sells|cuts?|trims?|trimmed|reduces?|reduced|slashes|slashed) (?:(?!@@)\\S+ ){0,3}?@@(?:'s)? (?:stock|shares|stake|position|holdings?|\\d+%)|@@(?: \\S+){0,5}?: (?:\\S+ ){1,4}?sells (?:\\S+ ){0,4}?these\\b`)],
+  ['left', rx(`\\bexit(?:s|ed|ing)?\\b${NEARBY}|@@(?: stock| shares| stake)? exit\\b`)],
+  ['bought', rx(`\\b(?:bought|buys|buying(?! opportunity)|purchased|add(?:s|ed|ing)(?: to)?|opened|opens|built|builds|boost(?:s|ed) (?:(?:his|her|its|their) )?|increas(?:es|ed) (?:(?:his|her|its|their) )?|pil(?:es|ed|ing) into|load(?:s|ed|ing) up on|snap(?:s|ped) up|scoop(?:s|ed) up|(?:doubles|doubled) down on|takes?(?: a)?(?: new)? (?:stake|position) in|(?:went|goes|going|turns?|turned|flips? to|flipped to|switch(?:es|ed) to) long|returns to|buys into|invests in|invested in|(?:betting|bets?) on)\\b${NEARBY}`)],
   ['bought', rx(`\\b(?:lifts?|boosts?|boosted|raises?|raised|grew|grows|hikes?) (?:(?:his|her|its|their) )?@@(?:'s)? (?:stake|position|holdings?|bet|\\d+%)`)],
-  ['owns', rx(`\\b(?:owns?|holds?|held|still owns|still holds|keeps|kept|(?:biggest|largest|top) (?:holding|bet|position)s?(?: \\S+){0,2}? (?:is|was|in|on))\\b${NEARBY}|@@[:,]?(?: \\S+){0,3}? among(?: \\S+){0,4}? (?:picks|holdings|bets)\\b`)],
+  ['owns', rx(`\\bmakes? @@ (?:his|her|its|their)(?: \\S+){0,2}? (?:biggest|largest|top)\\b|\\b(?:owns|(?:I|we|still) own|holds?|held|keeps|kept|(?:biggest|largest|top) (?:holding|bet|position)s?(?: \\S+){0,2}? (?:is|was|in|on))\\b${NEARBY}|@@[:,]?(?: \\S+){0,3}? among(?: \\S+){0,4}? (?:picks|holdings|bets)\\b`)],
+];
+
+// Trades told across a whole sentence. "Trade Tracker" is CNBC's note on what
+// its regulars bought and sold.
+const WHOLE_TRADES = [
+  ['short', rx('@@.*\\b(?:bets? against|betting against|shorts|shorting|shorted) it\\b')],
+  ['owns', rx('\\b(?:has|holds|keeps|with|put) (?:\\S+ )?\\d+(?:\\.\\d+)?% of (?:(?!@@)\\S+ ){1,8}?in (?:(?!@@)\\S+ ){0,6}?@@')],
+  ['bought', rx('trade tracker:(?: [^\\s,;:]+){1,9}? (?:buy|add)s?\\b(?: \\S+){0,5}? @@')],
+  ['sold', rx('trade tracker:(?: [^\\s,;:]+){1,9}? (?:sell|trim|exit)s?\\b(?: \\S+){0,5}? @@')],
 ];
 
 // A view that it goes up, or down. Written for how headlines word them.
 const UP = [
-  rx(`\\b(?:bullish(?: call)? on|upbeat on|optimistic (?:on|about)|likes|loves|favou?rs|recommends|too (?:negative|bearish|pessimistic) on|(?:more |big |huge )?upside (?:in|for|ahead for)|buying opportunity (?:in|for)|(?:says?|just said|calls?|would|to|:) (?:to )?buy|start buying|stick(?:s|ing)? with|defends|case for)\\b${NEARBY}`),
+  rx(`\\b(?:bullish(?: call)? on|upbeat on|optimistic (?:on|about)|likes|loves|favou?rs|recommends|too (?:negative|bearish|pessimistic) on|(?:more |big |huge )?upside (?:in|for|ahead for)|buying opportunity (?:in|for)|(?:sees?|spots?|finds?)(?: \\S+){0,2}? opportunit(?:y|ies) (?:in|for|with)|(?:says?|just said|calls?|would|to|:) (?:to )?buy|start buying|(?:wants? to|would|he'd|she'd|I'd) (?:\\S+ )?own|(?:I|we|he|she)(?: \\S+)? (?:like|love)s?|stick(?:s|ing)? with|defends|case for|warm(?:s|ed|ing)? (?:up )?to(?: the idea of)?|(?:level|place|time|price|spot|entry) to (?:buy|start|own|add|get into|scoop up|pick up|snap up|load up on))\\b${NEARBY}`),
+  rx(`\\bprefers(?:\\s(?!@@|over\\b|than\\b|to\\b)[^\\s,;:]+){0,4}?\\s+@@`),
+  rx(`@@${BEYOND}due for a(?: \\S+){0,2}? (?:breakout|rally|bounce|rebound|comeback|recovery|run|pop|surge)\\b`),
+  rx(`@@${BEYOND}(?:could|will|may|might|can)(?: \\S+)? be worth(?: \\S+){0,3}? \\$\\d[\\d.,]* trillion\\b`),
+  rx(`\\brat(?:es|ed|ing)(?: \\S+){0,2}? @@(?: stock| shares)?(?: as| at)?(?: an?)? (?:outperform|buy|strong buy|overweight)\\b`),
+  rx(`@@(?: \\S+){0,3}? (?:gets?|got|wins?)(?: \\S+){0,2}? (?:backing|endorsement|nod|blessing|thumbs up|vote of confidence) from\\b`),
   rx(`(?:rais|hik|lift|boost|upp)(?:e?s|ed|ing) (?:\\S+ ){0,3}?@@(?:'s)?(?: stock| shares)?(?: price)? target`),
   rx(`@@(?:'s)?(?: stock| shares)?(?: price)? target (?:raised|hiked|lifted|boosted|increased|to rise)`),
   rx(`@@${BEYOND}(?:will|could|can|may|might|to|set to|likely|poised to|expected to|ready to)(?: \\S+){0,3}? (?:soar|surge|rally|outperform|double|triple|climb|rise|jump|rebound|recover|break out|skyrocket|gain|beat|win|bounce)\\b`),
-  rx(`@@${BEYOND}(?:a buy|a strong buy|a bargain|a steal|cheap|undervalued|too cheap|oversold|the best there is|a winner|too low|start buying|start a position|decent level|buy the dip|buying opportunity|more upside|biggest potential|huge upside|undervalued|underappreciated|opportunity of|much higher|come back stronger)\\b`),
+  rx(`@@${BEYOND}(?:a buy|a strong buy|a bargain|a steal|cheap|undervalued|too cheap|oversold|the best there is|a winner|too low|start buying|start a position|decent level|buy the dip|buying opportunity|more upside|biggest potential|huge upside|underappreciated|worth buying|granny shot|opportunity of|much higher|come back stronger)\\b`),
   rx(`@@(?: \\S+){0,4}? (?:top|best|favou?rite|no\\. 1|number one)(?: \\S+){0,3}? (?:pick|idea|stock|bet)`),
   rx(`(?:top|best|favou?rite)(?: \\S+){0,3}? (?:pick|idea|stock|bet)s?(?: \\S+){0,3}? @@`),
   rx(`(?:sees?|predicts?|forecasts?|expects?)(?: \\S+){0,4}? (?:\\d+% (?:upside|gain|rally|growth|jump)|rally ahead|(?:bull|strong|robust) (?:run|rally|market))(?: \\S+){0,4}? @@`),
@@ -133,28 +197,78 @@ const UP = [
   rx(`@@(?: \\S+){0,6}? sees(?: \\S+){0,3}? \\d+% (?:upside|growth|gains?)`),
 ];
 const DOWN = [
-  rx(`\\b(?:bearish(?: call)? on|sours? on|(?:warns?|warned|warning) (?:about|on|against|for|investors (?:about|on))|sounds? the alarm (?:on|about)|new risks? (?:for|to)|trouble (?:for|ahead for)|avoid(?:s|ing)?|stay(?:s|ing)? away from|(?:says?|just said|to|:) sell|get out of|too (?:bullish|optimistic|positive) on|doubts|skeptical (?:of|on|about)|concerned about|worried about|worries about|case against)\\b${NEARBY}`),
+  rx(`\\b(?:bearish(?: call)? on|sours? on|(?:warns?|warned|warning) (?:about|on|against|for|investors (?:about|on))|sounds? the alarm (?:on|about)|new risks? (?:for|to)|trouble (?:for|ahead for)|avoid(?:s|ing)?|stay(?:s|ing)? away from|(?:says?(?: to| it's time to)?|just said|(?:tell|urge|advise|warn)s?(?: \\S+){0,2}? to|time to|:) (?:sell|dump)|get out of|too (?:bullish|optimistic|positive) on|doubts|skeptical (?:of|on|about)|concerned about|worried about|worries about|case against)\\b${NEARBY}`),
   rx(`(?:cut|lower|slash|trim|reduc)(?:e?s|ed|ing|ting)? (?:\\S+ ){0,3}?@@(?:'s)?(?: stock| shares)?(?: price)? target`),
   rx(`@@(?:'s)?(?: stock| shares)?(?: price)? target (?:cut|lowered|slashed|trimmed|reduced)`),
   rx(`@@${BEYOND}(?:will|could|can|may|might|to|set to|poised to|expected to)(?: \\S+){0,3}? (?:fall|drop|crash|plunge|collapse|sink|fail|go bankrupt|go to zero|decline|tumble|slide|halve|be cut in half|shrink|disappoint)\\b`),
-  rx(`@@${BEYOND}(?:a sell|overvalued|too high|too expensive|a bubble(?: stock)?|bubble stock|priced for perfection|uninvestable|broken|dead money|in trouble|in for a fall|a long way to go|a value trap|headwinds|brutal year|bankrupt(?:cy)?|sounds the alarm|laughable(?: valuation)?|(?:\\S+ )?retest)\\b`),
+  rx(`@@${BEYOND}(?:a sell|overvalued|too high|too expensive|a bubble(?: stock)?|bubble stock|priced for perfection|uninvestable|worth selling|(?:hard|tough|difficult|impossible) to own|broken|dead money|in trouble|in for a fall|a long way to go|a value trap|headwinds|brutal year|bankrupt(?:cy)?|sounds the alarm|laughable(?: valuation)?|(?:\\S+ )?retest)\\b`),
   rx(`\\bretest(?: \\S+){0,2}? @@`),
+  rx(`\\b(?:close to|considering|thinking (?:about|of)|wants? to|plans? to|ready to|looking to) short(?:ing)?\\b${NEARBY}`),
+  rx(`\\brat(?:es|ed|ing)(?: \\S+){0,2}? @@(?: stock| shares)?(?: as| at)?(?: an?)? (?:underperform|sell|underweight)\\b`),
+  rx(`@@${BEYOND}due for a(?: \\S+){0,2}? (?:pullback|correction|drop|fall|crash|reset|reckoning|breather)\\b`),
   rx(`(?:sees?|predicts?|forecasts?|expects?|warns of)(?: \\S+){0,4}? (?:\\d+% (?:drop|decline|downside|fall)|(?:bear|brutal|tough) (?:market|year))(?: \\S+){0,4}? @@`),
 ];
 // Phrases that hold across a whole sentence, past a comma or an "as".
-const UP_WHOLE = rx(`(?:buying opportunity (?:as|in|for|after|with)(?: \\S+){0,3}? @@|@@(?: \\S+){0,8}? biggest potential|best (?:stocks|ideas|picks)(?: \\S+){0,3}?:(?: \\S+){0,8}? @@)`);
+const UP_WHOLE = rx(`(?:(?:buying opportunity|sees?(?: \\S+){0,3}? opportunity) (?:as|in|for|after|with)(?: (?!as\\b|after\\b|while\\b|versus\\b|vs\\b)\\S+){0,3}? @@|\\b(?:such|still|is|clear|strong) a (?:strong )?buy(?: \\S+){0,2}?,? says (?:\\S+ ){1,3}of @@|@@(?: \\S+){0,8}? (?:biggest potential|room to (?:climb|run|grow|rise|rally))\\b|best (?:stocks|ideas|picks)(?: \\S+){0,3}?:(?: \\S+){0,8}? @@)`);
 const FENCE = [
   rx(`\\b(?:not interested in|on the sidelines (?:on|with)|neutral on|cautious on|be patient (?:on|with)|wait(?:ing)? on)\\b${NEARBY}`),
   rx(`@@(?: \\S+){0,14}? (?:on the sidelines|not interested|hold rating|be patient|wait and see)\\b`),
 ];
 
-// "raises Nvidia price target to $250" and "cuts target to $342".
-const TARGET_NUM = /\btarget (?:to|of|at|is) (?:about |around )?\$?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\b/i;
+// The person's own sentences about the company: the ones that name them, and
+// the ones right after with "he" or "she". Other sentences are recaps or
+// someone else's numbers. When the sentence before was about this company
+// alone, "it's too high" is about the company as well.
+const HE = /\b(?:he|she|he's|she's|he'd|she'd|he'll|she'll|his|her|i|i'm|i'd|i've)\b/i;
+const LONG_AGO = /\bonce (?:said|called|told|recommended|loved|liked|warned|predicted|bet)\b/i;
+function ownSentences(parts, personId, nameRe) {
+  const out = [];
+  let speaker = null;
+  let about = false;
+  for (const s of parts) {
+    const named = peopleIn(s);
+    const own = nameRe.test(s) || (!named.length && speaker === personId && HE.test(s));
+    if (named.length) speaker = named.length === 1 ? named[0] : null;
+    if (own && !/\?["']?$/.test(s) && !LONG_AGO.test(s)) {
+      const two = /\bvs\.? /i.test(s);
+      if (s.includes('@@')) out.push(two ? s.replace(/\bboth\b/i, '@@') : s);
+      else if (about) {
+        const t = s
+          .replace(/\bit(?:'s| is)\b/i, '@@ is')
+          .replace(/\bit\b(?!')/i, '@@')
+          .replace(/\b((?:still|remains?|stays?|turns?|turned) (?:bullish|bearish))\b(?! (?:on|about)\b)/i, '$1 on @@')
+          .replace(/\b((?:kept|keeps|still|is) (?:buying|selling|adding))\b(?=[.,;!]|$| (?:and|but|as|while)\b)/i, '$1 @@');
+        if (t.includes('@@')) out.push(t);
+      }
+    }
+    about = s.includes('@@') && !s.includes(' + ') && !/\bvs\.? /i.test(s);
+  }
+  return out;
+}
+
+// A price they name: "raises Nvidia price target to $250", "cuts target to
+// $342", and "is going to $1,000", which only says up or down next to today's
+// price.
+const MONEY = '\\$(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)(?![\\d,]*(?:\\.\\d+)?\\s?(?:k|m|b|t|bn|million|billion|trillion)\\b)';
+const TARGET_NUM = rx(`\\btarget (?:to|of|at|is) (?:about |around )?${MONEY.replace('\\$', '\\$?')}\\b`);
+const STATED = [
+  rx(`@@(?:'s)?(?: [^\\s,;:]+){0,4}? (?:going|headed|heading|will|could|can|may|might|to)(?: [^\\s,;:]+){0,4}? (?:to|hit|hits|reach|top|touch) ${MONEY}`),
+  rx(`\\b(?:sees?|predicts?|expects?|forecasts?|values?)(?: [^\\s,;:]+){0,2}? @@(?:'s)?(?: stock| shares)? (?:at|hitting|reaching|topping|going to|climbing to|falling to|dropping to) ${MONEY}`),
+];
+const amount = (m) => (m ? Number(m[1].replace(/,/g, '')) : null);
+// "Has a $400 price target on Apple", but not "after Citi's $105 target".
+const TARGET_AFTER = rx(`${MONEY} (?:stock )?(?:price )?target\\b`);
+function goalIn(s, nameRe) {
+  const m = s.match(TARGET_AFTER);
+  const whose = m && (s.slice(0, m.index).match(/(\S+(?: \S+)?)'s (?:new |latest )?$/) || [])[1];
+  return amount(s.match(TARGET_NUM)) || (m && (!whose || whose.includes('@@') || nameRe.test(whose)) ? amount(m) : null);
+}
 
 // Reads one headline for one person and one company (already tokenized to @@).
-// `said` is the day it ran, and `today` the day the time frame counts from.
+// `said` is the day it ran, `today` the day the time frame counts from, and
+// `price` what the stock costs now.
 // Returns null when the headline does not tie the two together.
-export function readHeadline(raw, token, personId, said, { others = [], today = said } = {}) {
+export function readHeadline(raw, token, personId, said, { today = said, price = null } = {}) {
   const p = byId.get(personId);
   // Quote marks are dropped for reading (the page shows the headline as is),
   // and two phrases that would read as a short bet are set right.
@@ -164,18 +278,17 @@ export function readHeadline(raw, token, personId, said, { others = [], today = 
     .replace(/\b(?:the )?big short(?:'s)?\b/gi, 'BigShort')
     .replace(/\bwarn(?:s|ing) (?:for |to |against )?(?:\S+ )?(?:who (?:is|are) )?(?:betting against|shorting|selling)\b/gi, 'bullish on')
     .replace(/\b(?:don't|do not|never|stop|not|nobody should|no one should)(?: \S+)? (?:bet(?:ting)? against|short(?:ing)?|sell(?:ing)?)\b/gi, 'bullish on')
+    .replace(/\b(?:not|isn't|hasn't|won't|doesn't|wouldn't) (?:buy(?:ing)?|bought|own(?:ing)?)\b([^.;:!?]*? yet)\b/gi, 'on the sidelines on$1')
     .replace(/\b(?:don't|do not|never|won't|will not|wouldn't|would not|not|isn't|stop) buy(?:ing)?\b/gi, 'avoid')
-    .replace(/\b(?:is |are )?not coming back\b/gi, 'is in for a fall');
+    .replace(/\blikes? (?:only )?(?:part|parts|some|aspects|one thing|something) (?:of|about)\b/gi, 'mentions')
+    .replace(/\b(?:is |are )?not coming back\b/gi, 'is in for a fall')
+    // "Picks Micron over SK Hynix" says nothing about the second one.
+    .replace(/\b((?:picks?|prefers?|likes?|favou?rs?|chooses?|rather own)\b[^,;:.]*?) over /gi, '$1 than ');
   if (!p || !text.includes('@@') || HYPOTHETICAL.test(text)) return null;
   const nameRe = NAME_RE.find(([id]) => id === personId)[1];
   const nameSrc = [p.name, ...(LAST[personId] ? [LAST[personId]] : [])].map(esc).join('|');
   if (TARGET_OF(`(?:${nameSrc})`).test(text)) return null;
-  const parts = sentences(text);
-  const alone = !others.length;
-  // The person's own sentences about the company. A sentence that does not
-  // name them counts only when nobody else is quoted and it is not a market
-  // recap or another analyst's number.
-  const mine = parts.filter((s) => s.includes('@@') && !/\?["']?$/.test(s) && (nameRe.test(s) || (alone && !/\b(analysts?|strategists?|goldman|jpmorgan|wall street|bank of america|citi|ubs|ceo|report|omdia|raymond james|motley fool)\b/i.test(s))));
+  const mine = ownSentences(sentences(text).map(joinList), personId, nameRe);
   if (!mine.length) return null;
 
   let act = null;
@@ -188,25 +301,35 @@ export function readHeadline(raw, token, personId, said, { others = [], today = 
     // is not read onto the next.
     for (const c of clauses(s)) {
       if (!c.includes('@@')) continue;
-      if (!act && !isTarget) act = (TRADES.find(([, re]) => says([re], c)) || [null])[0];
+      if (!act && !isTarget) act = (TRADES.find(([, re]) => traded(re, c)) || [null])[0];
       up = up || says(UP, c);
       down = down || says(DOWN, c);
     }
     up = up || UP_WHOLE.test(s);
     fence = fence || FENCE.some((re) => re.test(s));
+    act = act || (WHOLE_TRADES.find(([, re]) => re.test(s)) || [null])[0];
     // "cuts target to $342" after the company was named as the subject.
-    if (isTarget && !up && !down) {
+    if (isTarget && !up && !down && nameRe.test(s)) {
       if (/\b(?:rais|hik|lift|boost)(?:e?s|ed|ing) (?:\S+ ){0,2}?(?:price )?target\b/i.test(s)) up = true;
       else if (/\b(?:cut|lower|slash|trim)(?:s|ed|ing|ting)? (?:\S+ ){0,2}?(?:price )?target\b|\btarget cut\b/i.test(s)) down = true;
     }
   }
   // Named in a different sentence and nothing said about the stock: skip it.
   if (!act && !up && !down && !fence && !mine.some((s) => nameRe.test(s))) return null;
-  const dir = up && !down ? 1 : down && !up ? -1 : fence && !up && !down ? 0 : null;
-  const target = dir ? mine.map((s) => s.match(TARGET_NUM)).filter(Boolean).map((m) => Number(m[1].replace(/,/g, '')))[0] || null : null;
+  let dir = up && !down ? 1 : down && !up ? -1 : fence && !up && !down ? 0 : null;
+  const goal = mine.map((s) => goalIn(s, nameRe)).find(Boolean) || null;
+  const level = goal || mine.flatMap((s) => clauses(s).map((c) => STATED.map((re) => amount(c.match(re))).find(Boolean))).find(Boolean) || null;
+  // A target is up or down next to today's price, whichever way it was moved.
+  // A price the stock has reached since is no longer a call.
+  if (level && price > 0 && !(up && down)) {
+    const side = level > price * 1.02 ? 1 : level < price * 0.98 ? -1 : 0;
+    if (goal || dir == null) dir = side;
+    else if (dir && side !== dir) return null;
+  }
+  const target = dir ? level : goal;
   // A trade is a past action. Only a stated view gets a time frame.
-  const when = act && dir == null ? null : whenOf(mine.filter((s) => s.includes('@@')).join('. ').replace(/@@/g, 'it'), said, { today }) || (target && dir ? { h: 'long', end: null, words: 'price target' } : null);
-  return { who: personId, kind: dir != null ? 'said' : act ? 'did' : 'said', dir, act, target, mixed: up && down, h: when ? when.h : null, end: when ? when.end : null, words: when ? when.words : null, ...(when && when.past ? { past: true } : {}) };
+  const when = act && dir == null ? null : whenOf(mine.filter((s) => s.includes('@@')).join('. ').replace(/@@/g, 'it'), said, { today }) || (goal && dir != null ? { h: 'long', end: null, words: 'price target' } : null);
+  return { who: personId, kind: dir != null ? 'said' : act ? 'did' : 'said', dir, act, target, h: when ? when.h : null, end: when ? when.end : null, words: when ? when.words : null, ...(when && when.past ? { past: true } : {}) };
 }
 
 const DAY = 864e5;
@@ -218,9 +341,9 @@ const TRADE_DAYS = 90;
 const current = (r, ageDays) => !r.past && (r.kind === 'did' ? ageDays <= TRADE_DAYS : r.h ? true : ageDays <= UNDATED_DAYS);
 
 // Every usable headline about one company. `items` are {title, link, pub, time}.
-export function peopleViews(ticker, name, items, now = Date.now()) {
+export function peopleViews(ticker, name, items, now = Date.now(), { price = null } = {}) {
   const today = new Date(now).toISOString().slice(0, 10);
-  return collect(relevant(ticker, name, items, now), nameMatcher(ticker, name), today, now);
+  return collect(relevant(ticker, name, items, now), nameMatcher(ticker, name), { today, now, price });
 }
 
 // The headlines that name both a followed person and this company, newest
@@ -242,7 +365,7 @@ export function relevant(ticker, name, items, now = Date.now()) {
   return out.sort((a, b) => String(b.time).localeCompare(String(a.time)));
 }
 
-function collect(items, matcher, today, now) {
+function collect(items, matcher, { today, now, price }) {
   const out = [];
   for (const it of items) {
     const age = now - Date.parse(it.time);
@@ -251,7 +374,7 @@ function collect(items, matcher, today, now) {
     const who = peopleIn(it.title);
     const said = it.time.slice(0, 10) > today ? today : it.time.slice(0, 10);
     for (const id of who) {
-      const r = readHeadline(it.title, token, id, said, { others: who.filter((x) => x !== id), today });
+      const r = readHeadline(it.title, token, id, said, { today, price });
       if (r && current(r, age / DAY)) out.push({ ...r, name: byId.get(id).name, known: byId.get(id).known, title: cleanCopy(it.title), pub: cleanCopy(it.pub || ''), link: it.link, date: it.time.slice(0, 10) });
     }
   }
@@ -260,10 +383,11 @@ function collect(items, matcher, today, now) {
 
 // Outlets repeat one story for days: the same person with the same call is
 // kept once, newest first, with a count of the other reports.
+const deed = (r) => (r.act === 'left' ? 'sold' : r.act);
 function fold(list) {
   const out = [];
   for (const r of list) {
-    const same = out.find((o) => o.who === r.who && o.dir === r.dir && o.act === r.act && o.h === r.h && o.kind === r.kind && Math.abs(Date.parse(o.date) - Date.parse(r.date)) <= 21 * DAY);
+    const same = out.find((o) => o.who === r.who && o.dir === r.dir && deed(o) === deed(r) && o.h === r.h && o.kind === r.kind && Math.abs(Date.parse(o.date) - Date.parse(r.date)) <= 21 * DAY);
     if (same) same.also = (same.also || 0) + 1;
     else out.push({ ...r });
   }

@@ -21,16 +21,26 @@ export function cdf(x) {
 
 // ---------- expirations ----------
 // The expiration nearest each time frame's target that still falls inside it.
+// The regular monthly ones (third Fridays) come first: smaller companies' weekly
+// options hardly trade, and their prices say little.
 const WINDOWS = { weeks: [12, 50], near: [55, 215], long: [240, 850] };
+const OFF_MONTH = 12; // days a weekly may be closer and still lose to a monthly
 export function pickExpiries(expirations, now) {
+  const all = new Set(expirations || []);
+  const monthly = (e) => {
+    const d = new Date(e * 1000);
+    const [day, n] = [d.getUTCDay(), d.getUTCDate()];
+    // When that Friday is a holiday they expire on the Thursday.
+    return day === 5 ? n >= 15 && n <= 21 : day === 4 && n >= 14 && n <= 20 && !all.has(e + 86400);
+  };
   const out = {};
   for (const h of HORIZONS) {
     const [lo, hi] = WINDOWS[h.id];
+    const off = (e) => Math.abs(daysTo(e, now) - h.target) + (monthly(e) ? 0 : OFF_MONTH);
     let best = null;
-    for (const e of expirations || []) {
+    for (const e of all) {
       const d = daysTo(e, now);
-      if (d < lo || d > hi) continue;
-      if (best == null || Math.abs(d - h.target) < Math.abs(daysTo(best, now) - h.target)) best = e;
+      if (d >= lo && d <= hi && (best == null || off(e) < off(best))) best = e;
     }
     out[h.id] = best;
   }
@@ -118,8 +128,22 @@ const PCTS = { lo: 0.16, mid: 0.5, hi: 0.84 };
 const EASE = 2;
 const PER_SIDE = 22;
 
+// Whether these contracts are priced well enough to say anything. Buyers and
+// sellers have to be reasonably close on both calls and puts. While the market
+// is closed Yahoo often shows no quotes at all; then contracts that really
+// traded count instead.
+const both = (list) => list.some((c) => c.type === 'P') && list.some((c) => c.type === 'C');
+export function priced(pts) {
+  const near = pts.filter((p) => Math.abs(p.x) <= 2);
+  const fair = near.filter((p) => p.two && p.gap <= 0.8);
+  if (fair.length >= 3 && both(fair)) return true;
+  if (near.filter((p) => p.two).length > near.length / 4) return false;
+  const traded = near.filter((p) => p.vol >= 5);
+  return traded.length >= 4 && both(traded) && traded.reduce((n, p) => n + p.vol, 0) >= 100;
+}
+
 // One expiration in, the market's odds out. Null when too few contracts have a
-// usable price.
+// fair price.
 export function impliedOdds(ch, now, { step = 0.1 } = {}) {
   const S = ch && ch.price;
   const days = ch && ch.expiration ? daysTo(ch.expiration, now) : 0;
@@ -135,7 +159,7 @@ export function impliedOdds(ch, now, { step = 0.1 } = {}) {
         const two = c.bid > 0 && c.ask >= c.bid;
         const m = midOf(c);
         if (m == null || m < 0.02 || (!two && !(c.vol > 0 || c.oi > 0))) return null;
-        return { type, k: c.strike, m, gap: two ? (c.ask - c.bid) / m : 1, size: (c.oi || 0) + (c.vol || 0) };
+        return { type, k: c.strike, m, two, gap: two ? (c.ask - c.bid) / m : 1, vol: c.vol || 0, size: (c.oi || 0) + (c.vol || 0) };
       })
       .filter((c) => c && c.gap <= 1.2)
       .sort((a, b) => Math.abs(a.k - F) - Math.abs(b.k - F));
@@ -156,9 +180,9 @@ export function impliedOdds(ch, now, { step = 0.1 } = {}) {
     .filter((p) => p.iv)
     .map((p) => ({ ...p, x: Math.log(p.k / F) / sd }))
     .map((p) => ({ ...p, w: ((0.25 + Math.min(1, p.size / 100)) * Math.exp((-p.x * p.x) / 5)) / (0.05 + p.gap) }));
-  if (pts.length < 2) return null;
-  const both = pts.filter((p) => p.x < 0).length >= 2 && pts.filter((p) => p.x > 0).length >= 2;
-  const curved = both && pts.length >= 6;
+  if (!priced(pts)) return null;
+  const twoSided = pts.filter((p) => p.x < 0).length >= 2 && pts.filter((p) => p.x > 0).length >= 2;
+  const curved = twoSided && pts.length >= 6;
   const c = curved ? fitSmile(pts) : [pts.reduce((s, p) => s + p.iv * p.w, 0) / pts.reduce((s, p) => s + p.w, 0), 0, 0];
   if (!c.every(ok) || !(c[0] > 0.02)) return null;
   // The curve is trusted as far as the quotes reach. Past them it levels off
@@ -273,12 +297,11 @@ export function likely({ price, chains, picks, hist, now }) {
   for (const h of HORIZONS) {
     const ch = picks[h.id] ? chains.get(picks[h.id]) : null;
     let o = ch ? impliedOdds(ch, now, { step: STEP[h.id] }) : null;
-    if (!o && h.id === 'long' && picks.stretch && chains.get(picks.stretch)) {
-      const near = impliedOdds(chains.get(picks.stretch), now, { step: STEP.long });
-      if (near) {
-        o = lognormalOdds(price, near.iv, h.target, { basis: 'stretched', step: STEP.long, end: dayIn(now, h.target) });
-        if (o) Object.assign(o, { from: near.end, contracts: near.contracts });
-      }
+    if (!o && h.id === 'long') {
+      // Nothing usable a year out: the longest one with fair prices stands in.
+      const far = picks.stretch && picks.stretch !== picks.near && chains.get(picks.stretch);
+      const from = (far && impliedOdds(far, now, { step: STEP.long })) || (out.near && out.near.basis === 'options' && out.near.days >= 75 ? out.near : null);
+      if (from) o = { ...lognormalOdds(price, from.iv, h.target, { basis: 'stretched', step: STEP.long, end: dayIn(now, h.target) }), from: from.end, contracts: from.contracts };
     }
     if (!o && hist && hist.vol) o = lognormalOdds(price, hist.vol, h.target, { basis: 'swings', step: STEP[h.id], end: dayIn(now, h.target) });
     out[h.id] = o ? { ...o, history: hist ? hist[h.id] : null } : hist && hist[h.id] ? { basis: null, history: hist[h.id] } : null;

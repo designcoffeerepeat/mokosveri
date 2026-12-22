@@ -3,7 +3,7 @@
 // stored: no fetches.
 import { boardPage } from '../desk/board.js';
 import { yoloList, FUNDS } from '../yololist.js';
-import { AIPICKS_KEY, INDEX, TBILLS, SECTOR_FUNDS } from '../aipicks.js';
+import { AIPICKS_KEY, HELD_KEY, INDEX, TBILLS, SECTOR_FUNDS } from '../aipicks.js';
 import { RADAR_KEY } from '../radar.js';
 import { cached } from '../util.js';
 
@@ -59,28 +59,29 @@ export function withSaved(signals, saved = []) {
 }
 
 export async function signalStocks(env) {
-  return cached(env, 'olsig:v1', 1200, async () => {
+  return cached(env, 'olsig:v2', 1200, async () => {
     const kv = (k) => env.CACHE.get(k, 'json').catch(() => null);
-    const radar = async () => {
-      const r = await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(RADAR_KEY).first();
+    const db = async (k) => {
+      const r = await env.DB.prepare('SELECT v FROM cache WHERE k = ?').bind(k).first().catch(() => null);
       return r ? JSON.parse(r.v) : null;
     };
-    const [desk, yolo, buzz, ai, breakout, rd] = await Promise.all([
+    const [desk, yolo, buzz, ai, held, breakout, radar] = await Promise.all([
       boardPage(env).catch(() => null),
       yoloList(env).catch(() => null),
       kv('buzz:v1'),
       kv(AIPICKS_KEY),
+      db(HELD_KEY),
       kv('breakout:v1'),
-      radar().catch(() => null),
+      db(RADAR_KEY),
     ]);
     const b = buzz || {};
     return shapeSignals({
       desk: desk && desk.green,
       yolo: yolo && yolo.items,
       buzz: [...(b.positive || []), ...(b.negative || []), ...(b.mostTalked || [])],
-      strategies: ai && (ai.strategies || []).flatMap((s) => s.holdings || []),
+      strategies: ai ? (ai.strategies || []).flatMap((s) => s.holdings || []) : held,
       breakout: breakout && breakout.picks,
-      radar: rd && rd.picks,
+      radar: radar && radar.picks,
     });
   });
 }

@@ -38,18 +38,29 @@ export function analystOf(q, { days = 90, max = 25 } = {}) {
 
 const ok = (v) => typeof v === 'number' && isFinite(v);
 
-// Which way estimates for a quarter have been moving over the last 30 days.
-export function revisionLean(t) {
-  if (!t) return null;
-  const n = (t.up30 || 0) + (t.down30 || 0);
-  if (n >= 2) {
-    const share = (t.up30 || 0) / n;
-    if (share >= 0.65) return 1;
-    if (share <= 0.35) return -1;
-  }
-  if (ok(t.change30)) return t.change30 >= 2 ? 1 : t.change30 <= -2 ? -1 : 0;
-  return n ? 0 : null;
+// Which way the estimate for a report has been moving over the last 30 days: how
+// many analysts raised or cut theirs, and where the average went. When those two
+// point opposite ways, one big change is hiding many small ones, so the answer
+// is mixed and not a direction.
+const MOVED = 0.02; // the average has to move this share of its size to count
+export function revisions(t) {
+  if (!t) return { lean: null, word: null };
+  const [up, down] = [t.up30 || 0, t.down30 || 0];
+  const share = up + down >= 2 ? up / (up + down) : 0.5;
+  const voices = share >= 0.65 ? 1 : share <= 0.35 ? -1 : 0;
+  const gone = ok(t.eps) && ok(t.eps30) ? (t.eps - t.eps30) / Math.max(Math.abs(t.eps30), 0.05) : null;
+  const average = gone == null ? 0 : gone >= MOVED ? 1 : gone <= -MOVED ? -1 : 0;
+  if (voices && average && voices !== average) return { lean: 0, word: 'mixed' };
+  const lean = voices || average;
+  if (lean) return { lean, word: lean > 0 ? 'rising' : 'falling' };
+  if (!up && !down && gone == null) return { lean: null, word: null };
+  return { lean: 0, word: up && down ? 'mixed' : 'steady' };
 }
+
+// Growth against a loss or a few cents comes out as nonsense like +1,900%, so
+// then the page shows the two numbers instead.
+const MAX_GROWTH = 300;
+const growth = (g, now, before) => (ok(g) && Math.abs(g) <= MAX_GROWTH && !(ok(now) && now <= 0) && !(ok(before) && before <= 0) ? g : null);
 
 // `facts` is stockKeyFacts (next report date), `trend` the EPS estimates.
 export function analystView({ analyst, trend, facts, price, today }) {
@@ -65,8 +76,8 @@ export function analystView({ analyst, trend, facts, price, today }) {
   for (const r of reports) {
     const h = horizonOf(daysUntil(r.date, today));
     if (h === 'long' || !ok(r.eps)) continue;
-    const item = { date: r.date, estimate: r.estimate, session: r.session, eps: r.eps, epsGrowth: r.epsGrowth, revGrowth: r.revGrowth, up30: r.up30, down30: r.down30, change30: r.change30, lean: revisionLean(r) };
-    if (!out[h]) out[h] = { reports: [item], lean: item.lean };
+    const item = { date: r.date, estimate: r.estimate, session: r.session, eps: r.eps, epsBefore: r.epsBefore ?? null, epsGrowth: growth(r.epsGrowth, r.eps, r.epsBefore), revGrowth: growth(r.revGrowth), up30: r.up30, down30: r.down30, eps30: r.eps30 ?? null, ...revisions(r) };
+    if (!out[h]) out[h] = { reports: [item], lean: item.lean, word: item.word };
     else out[h].reports.push(item);
   }
 
@@ -79,7 +90,7 @@ export function analystView({ analyst, trend, facts, price, today }) {
     const t = a.trend || {};
     const buy = (t.strongBuy || 0) + (t.buy || 0);
     const sell = (t.sell || 0) + (t.strongSell || 0);
-    const next = by['Next year'];
+    const [year, next] = [by['This year'] || {}, by['Next year']];
     out.long = {
       target: a.targetMean,
       high: a.targetHigh,
@@ -93,7 +104,7 @@ export function analystView({ analyst, trend, facts, price, today }) {
       raised,
       cut,
       calls: calls.slice(0, 8).map((x) => ({ date: x.date, firm: x.firm, grade: x.toGrade || null, action: x.action || null, from: x.fromGrade || null, target: x.target, prior: x.priorTarget })),
-      nextYear: next && (ok(next.epsGrowth) || ok(next.revGrowth)) ? { end: next.end, epsGrowth: next.epsGrowth, revGrowth: next.revGrowth, change30: next.change30 } : null,
+      nextYear: next && ok(next.eps) ? { end: next.end, eps: next.eps, epsBefore: year.eps ?? null, epsGrowth: growth(next.epsGrowth, next.eps, year.eps), revGrowth: growth(next.revGrowth) } : null,
       lean: a.numAnalysts < 2 ? null : upside >= 10 && (!ok(a.recMean) || a.recMean <= 2.6) ? 1 : upside <= 0 || (ok(a.recMean) && a.recMean >= 3.5) ? -1 : 0,
     };
   }

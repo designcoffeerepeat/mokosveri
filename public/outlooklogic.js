@@ -39,6 +39,11 @@ export const pct = (v, d = 0) => {
   return `${Number(s.replace(/,/g, '')) > 0 ? '+' : ''}${s}%`;
 };
 export const share = (v) => (isNum(v) ? `${Math.round(v * 100)}%` : 'n/a');
+// A likely range that reaches below a tenth of today's price runs to "near $0".
+// That far down the exact figure means nothing.
+export const nearZero = (v, price) => v < price * 0.1;
+export const rangeText = (lo, hi, price, by = 'to') => (nearZero(lo, price) ? `${by === 'and' ? 'almost nothing' : 'Near $0'} ${by} ${money(hi)}` : span(lo, hi, by));
+export const moveText = (lo, hi, price) => `${nearZero(lo, price) ? '-90% or worse' : pct((lo / price - 1) * 100)} to ${pct((hi / price - 1) * 100)}`;
 export const count = (n, one, many = `${one}s`) => `${Number(n).toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 const noon = (d) => new Date(`${d}T12:00:00Z`);
@@ -54,10 +59,27 @@ export const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join('
 export const few = (a, n = 3) => (a.length <= n ? list(a) : `${a.slice(0, n).join(', ')} and ${a.length - n} more`);
 
 export const arrow = (v) => (v === 1 ? '\u25b2' : v === -1 ? '\u25bc' : v === 0 ? '\u25c6' : '');
-export const word = (v) => (v === 1 ? 'up' : v === -1 ? 'down' : v === 0 ? 'split' : '');
+export const word = (v) => (v === 1 ? 'up' : v === -1 ? 'down' : v === 0 ? 'neither way' : '');
 export const tone = (v) => (v === 1 ? 'up' : v === -1 ? 'down' : v === 0 ? 'flat' : 'none');
 
-// How the groups line up in one time frame. `leans` has 1 (up), 0 (split),
+// Profit forecasts: "profit of $1.52 a share, +71% from a year earlier", or the
+// two numbers when a percentage would mean nothing, and where it stood a month ago.
+export const perShare = (v) => (v < 0 ? `a loss of ${money(-v)} a share` : `profit of ${money(v)} a share`);
+const plainEps = (v) => (v < 0 ? `a loss of ${money(-v)}` : money(v));
+export const versus = (r, than) => (isNum(r.epsGrowth) ? `, ${pct(r.epsGrowth)} from ${than}` : isNum(r.epsBefore) ? `, against ${plainEps(r.epsBefore)} ${than}` : '');
+export const monthAgo = (r) => (!isNum(r.eps30) || !isNum(r.eps) ? '' : Math.abs(r.eps - r.eps30) < 0.005 ? 'The estimate has not moved in a month.' : `A month ago the estimate was ${plainEps(r.eps30)}.`);
+const ESTIMATES = { rising: 'Profit estimates rising', falling: 'Profit estimates falling', mixed: 'Profit estimates mixed', steady: 'Profit estimates steady' };
+export const estimates = (w) => ESTIMATES[w] || 'Earnings report due';
+// How many raised and cut, and why that can still be "mixed".
+export function revised(r) {
+  const [up, down] = [r.up30 || 0, r.down30 || 0];
+  if (!up && !down) return '';
+  const gone = isNum(r.eps30) && isNum(r.eps) ? r.eps - r.eps30 : 0;
+  const but = Math.abs(gone) >= 0.005 && up !== down && gone > 0 !== up > down ? `, though the average went ${gone > 0 ? 'up' : 'down'}` : '';
+  return `${count(up, 'estimate')} raised and ${down} cut in 30 days${but}.`;
+}
+
+// How the groups line up in one time frame. `leans` has 1 (up), 0 (neither way),
 // -1 (down) or null (no view) for each group. `about` renames a group inside
 // the sentence, for analysts whose short term view is on profits.
 export function agree(leans, about = {}) {
@@ -72,7 +94,7 @@ export function agree(leans, about = {}) {
   const said = [];
   if (up.length) said.push(`${names(up)} ${one(up) ? 'points' : 'point'} up`);
   if (down.length) said.push(`${names(down)} ${one(down) ? 'points' : 'point'} down`);
-  if (split.length) said.push(`${names(split)} ${one(split) ? 'is' : 'are'} split`);
+  if (split.length) said.push(`${names(split)} ${one(split) ? 'points' : 'point'} neither way`);
   const only = (a) => a[0].label.toLowerCase();
   const side = (a, w) => (a.length === 3 ? `All three point ${w}` : a.length === 2 ? (split.length ? `Mostly ${w}` : `Both point ${w}`) : split.length ? `Leaning ${w}` : `${cap(w)}, ${only(a)} only`);
   let t = 'none';
@@ -80,7 +102,7 @@ export function agree(leans, about = {}) {
   if (up.length && down.length) [t, head] = ['split', 'They disagree'];
   else if (up.length) [t, head] = ['up', side(up, 'up')];
   else if (down.length) [t, head] = ['down', side(down, 'down')];
-  else if (split.length) [t, head] = ['split', split.length > 1 ? 'No clear side' : `Split, ${only(split)} only`];
+  else if (split.length) [t, head] = ['split', split.length > 1 ? 'No clear side' : `No clear side, ${only(split)} only`];
   // `score` is for sorting: how many more groups point up than down.
   return { tone: t, head, text: said.length ? `${said.join('. ')}.` : '', n: 3 - none.length, score: up.length - down.length };
 }
@@ -125,9 +147,10 @@ export function gist({ ticker, likely, analysts, people, crowd }, today) {
   const odds = Object.values((likely && likely.odds) || {}).filter((o) => o && isNum(o.lo) && o.end);
   if (odds.length) {
     const [a, z] = [odds[0], odds[odds.length - 1]];
-    const within = (o) => `between ${span(o.lo, o.hi, 'and')} on ${day(o.end, today)}`;
+    const within = (o) => `between ${rangeText(o.lo, o.hi, likely.price, 'and')} on ${day(o.end, today)}`;
     const both = `${within(a)}${z !== a ? `, and ${within(z)}` : ''}`;
-    s.push(a.basis === 'swings' ? `Going by how much it usually moves, ${ticker} has about a 2 in 3 chance of being ${both}.` : `Options prices give ${ticker} about a 2 in 3 chance of being ${both}.`);
+    const usual = [a, z].filter((o) => o.basis === 'swings').length;
+    s.push(usual === 2 ? `Going by how much it usually moves, ${ticker} has about a 2 in 3 chance of being ${both}.` : `Options prices${usual ? ' and its usual swings' : ''} give ${ticker} about a 2 in 3 chance of being ${both}.`);
   }
   const t = analysts && analysts.long;
   if (t && isNum(t.target)) {
@@ -209,9 +232,10 @@ export function spread(ys, gap, min, max) {
 // The outlook page and the strips work from a small row per stock:
 //   likely[h]   [low, high, chance up, basis, end date]
 //   analysts    weeks and near [side, report date, profit growth, profit a
-//               share], long [side, target, upside, analysts]
+//               share, trend], long [side, target, upside, analysts]
 //   people[h]   [side, up names, down names, on the fence]
-//   crowd[h]    [side, posts up, posts down, middle price], poll [h, up, down, votes]
+//   crowd[h]    [side, posts up, posts down, middle price], side null when there
+//               are too few; poll [h, up, down, votes]
 //   bets[h]     [side, market]
 // where h is a time frame or "none" for views without one.
 export function rowLeans(r) {
@@ -229,7 +253,7 @@ export function marksOf(r, h, today) {
   const out = [];
   const a = r.analysts && r.analysts[h];
   if (a && h === 'long') out.push({ g: 'analysts', v: a[0], text: `${money(a[1])} target, ${pct(a[2])}`, title: `The average 12 month target of ${count(a[3], 'analyst')}` });
-  else if (a) out.push({ g: 'analysts', v: a[0], text: a[0] === 1 ? 'Profit estimates rising' : a[0] === -1 ? 'Profit estimates falling' : a[0] === 0 ? 'Profit estimates steady' : 'Earnings report due', title: `For the report around ${day(a[1], today)}${isNum(a[2]) ? `, ${pct(a[2])} from a year earlier` : ''}` });
+  else if (a) out.push({ g: 'analysts', v: a[0], text: estimates(a[4]), title: `For the report around ${day(a[1], today)}${isNum(a[2]) ? `, ${pct(a[2])} from a year earlier` : ''}` });
   const p = r.people && r.people[h];
   if (p) {
     if (p[1].length) out.push({ g: 'people', v: 1, text: few(p[1], 2), title: `Famous investors pointing up: ${list(p[1])}` });
@@ -242,7 +266,7 @@ export function marksOf(r, h, today) {
   else if (poll && poll[0] === h) {
     const v = crowdLean(null, { up: poll[1], down: poll[2] });
     out.push({ g: 'crowd', v, text: v === -1 ? `Poll ${poll[2]}% down` : `Poll ${poll[1]}% up`, title: `StockTwits poll, ${count(poll[3], 'vote')}: ${poll[1]}% up, ${poll[2]}% down` });
-  }
+  } else if (c) out.push({ g: 'crowd', v: null, text: `Only ${count(c[1] + c[2], 'social post')}`, title: `Too few StockTwits posts look ahead to call it: ${c[1]} up, ${c[2]} down` });
   const b = r.bets && r.bets[h];
   if (b && b[0]) out.push({ g: 'bets', v: b[0], text: b[1] === 'Polymarket' ? 'Real money bets' : 'Play money bets', title: `What people are betting on at ${b[1]}` });
   return out;
@@ -261,8 +285,10 @@ export function rowScore(r) {
     views += a.n;
     if (a.head === 'They disagree') clash++;
   }
+  const poll = r.crowd && r.crowd.poll && r.crowd.poll[0] === 'none' ? { up: r.crowd.poll[1], down: r.crowd.poll[2] } : null;
   for (const g of ['people', 'crowd']) {
-    const v = r[g] && r[g].none ? r[g].none[0] : null;
+    const own = r[g] && r[g].none ? r[g].none[0] : null;
+    const v = g === 'crowd' ? crowdLean(own, poll) : own;
     if (v != null) {
       up += v / 2;
       views += 0.5;

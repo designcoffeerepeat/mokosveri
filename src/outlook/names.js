@@ -5,26 +5,29 @@
 // Everyday names the legal name does not give away. A leading "~" marks a name
 // that is also a plain word ("Target", "Snap") or a bank that is quoted about
 // other stocks ("Goldman Sachs"), so it only counts right before "stock",
-// "shares" or "earnings".
+// "shares" or "earnings", or right after a verb like "bought".
 const NAMES = {
   AAL: ['American Airlines'], AAPL: ['Apple'], ABNB: ['Airbnb'], AFRM: ['~Affirm'], AMAT: ['Applied Materials'], AMD: ['Advanced Micro Devices', 'Advanced Micro'],
   AMZN: ['Amazon'], ANET: ['Arista'], ANF: ['Abercrombie'], ANT: ['Anthropic'], APP: ['AppLovin'], ARM: ['Arm Holdings', '~Arm'], ASTS: ['AST SpaceMobile'], AVGO: ['Broadcom'], AXP: ['American Express', '~Amex'],
   BA: ['Boeing'], BAC: ['~Bank of America', '~BofA'], BE: ['Bloom Energy'], BLK: ['~BlackRock'], BMY: ['Bristol Myers', 'Bristol-Myers'], 'BRK.B': ['Berkshire Hathaway', 'Berkshire'], 'BRK.A': ['Berkshire Hathaway', 'Berkshire'],
-  C: ['Citigroup', '~Citi'], CAT: ['Caterpillar'], CEG: ['Constellation Energy'], CMCSA: ['Comcast'], CMG: ['Chipotle'], COIN: ['Coinbase'], COP: ['ConocoPhillips'], COST: ['Costco'], CRM: ['Salesforce'], CRWV: ['CoreWeave'], CRWD: ['CrowdStrike'], CSCO: ['Cisco'], CVX: ['Chevron'],
-  DAL: ['Delta Air Lines', 'Delta Airlines', '~Delta'], DE: ['Deere'], DELL: ['Dell'], DIS: ['Disney'], DJT: ['Trump Media'],
+  BCS: ['~Barclays'], C: ['~Citigroup', '~Citi'], CAT: ['Caterpillar'], CEG: ['Constellation Energy'], CMCSA: ['Comcast'], CMG: ['Chipotle'], COIN: ['Coinbase'], COP: ['ConocoPhillips'], COST: ['Costco'], CRM: ['Salesforce'], CRWV: ['CoreWeave'], CRWD: ['CrowdStrike'], CSCO: ['Cisco'], CVX: ['Chevron'],
+  DAL: ['Delta Air Lines', 'Delta Airlines', '~Delta'], DB: ['~Deutsche Bank'], DE: ['Deere'], DELL: ['Dell'], DIS: ['Disney'], DJT: ['Trump Media'], EBAY: ['eBay'], EVR: ['~Evercore'],
   F: ['Ford Motor', '~Ford'], FDX: ['FedEx'], GAP: ['~Gap', 'Gap Inc'], GE: ['GE Aerospace'], GM: ['General Motors'], GME: ['GameStop'], GOOG: ['Alphabet', 'Google'], GOOGL: ['Alphabet', 'Google'], GS: ['~Goldman Sachs', '~Goldman'],
-  HD: ['Home Depot'], HIMS: ['Hims & Hers', 'Hims'], HOOD: ['Robinhood'], IBM: ['IBM'], INTC: ['Intel'], IONQ: ['IonQ'], JNJ: ['Johnson & Johnson', 'J&J'], JPM: ['~JPMorgan Chase', '~JPMorgan'],
+  HD: ['Home Depot'], HHH: ['Howard Hughes'], HIMS: ['Hims & Hers', 'Hims'], HOOD: ['Robinhood'], HSBC: ['~HSBC'], IBM: ['IBM'], INTC: ['Intel'], IONQ: ['IonQ'], JEF: ['~Jefferies'], JNJ: ['Johnson & Johnson', 'J&J'], JPM: ['~JPMorgan Chase', '~JPMorgan'],
   KO: ['Coca-Cola', '~Coke'], LCID: ['Lucid'], LLY: ['Eli Lilly', '~Lilly'], LMT: ['Lockheed Martin', 'Lockheed'], LOW: ["Lowe's"], LRCX: ['Lam Research'], LULU: ['Lululemon'],
   MA: ['Mastercard'], MARA: ['MARA Holdings', 'Marathon Digital'], MCD: ["McDonald's"], META: ['Meta Platforms', 'Meta', 'Facebook'], MRK: ['Merck'], MRVL: ['Marvell'], MS: ['~Morgan Stanley'], MSFT: ['Microsoft'], MSTR: ['MicroStrategy', "Saylor's Strategy", '~Strategy'], MU: ['Micron'],
   NBIS: ['Nebius'], NET: ['Cloudflare'], NFLX: ['Netflix'], NKE: ['Nike'], NOW: ['ServiceNow'], NVDA: ['Nvidia'], ON: ['ON Semiconductor', 'onsemi'], ONON: ['On Holding'], ORCL: ['Oracle'], OXY: ['Occidental'],
-  PANW: ['Palo Alto Networks', 'Palo Alto'], PATH: ['UiPath'], PEP: ['PepsiCo', 'Pepsi'], PFE: ['Pfizer'], PG: ['Procter & Gamble', 'P&G'], PLTR: ['Palantir'], PYPL: ['PayPal'], QCOM: ['Qualcomm'],
-  RCL: ['Royal Caribbean'], RDDT: ['~Reddit'], RH: ['~RH'], RIVN: ['Rivian'], RKLB: ['Rocket Lab'], RTX: ['RTX', 'Raytheon'], SBUX: ['Starbucks'], SCHW: ['~Charles Schwab', '~Schwab'], SMCI: ['Super Micro', 'Supermicro'], SNAP: ['~Snap', '~Snapchat'], SNOW: ['Snowflake'], SOFI: ['SoFi'], SPCX: ['SpaceX'], SPOT: ['Spotify'], STX: ['Seagate'],
-  T: ['AT&T'], TGT: ['~Target', 'Target Corp'], TMUS: ['T-Mobile'], TOST: ['~Toast'], TSLA: ['Tesla'], TSM: ['Taiwan Semiconductor', 'TSMC'], TTD: ['Trade Desk'], U: ['Unity Software', '~Unity'], UAL: ['United Airlines'], UBER: ['Uber'], UNH: ['UnitedHealth'], UPS: ['United Parcel', '~UPS'],
-  V: ['~Visa'], VST: ['Vistra'], VZ: ['Verizon'], W: ['Wayfair'], WBD: ['Warner Bros. Discovery', 'Warner Bros'], WDC: ['Western Digital'], WFC: ['Wells Fargo'], WMT: ['Walmart'], XOM: ['Exxon Mobil', 'ExxonMobil', 'Exxon'], XYZ: ['~Block', 'Block Inc'],
+  PANW: ['Palo Alto Networks', 'Palo Alto'], PATH: ['UiPath'], PEP: ['PepsiCo', 'Pepsi'], PFE: ['Pfizer'], PG: ['Procter & Gamble', 'P&G'], PIPR: ['~Piper Sandler'], PLTR: ['Palantir'], PYPL: ['PayPal'], QCOM: ['Qualcomm'],
+  RCL: ['Royal Caribbean'], RDDT: ['~Reddit'], RH: ['~RH'], RJF: ['~Raymond James'], RIVN: ['Rivian'], RKLB: ['Rocket Lab'], RTX: ['RTX', 'Raytheon'], SBUX: ['Starbucks'], SF: ['~Stifel'], SHOO: ['Steve Madden', 'Steven Madden'], SWK: ['Stanley Black & Decker', 'Stanley Black and Decker'], SCHW: ['~Charles Schwab', '~Schwab'], SMCI: ['Super Micro', 'Supermicro'], SNAP: ['~Snap', '~Snapchat'], SNOW: ['Snowflake'], SOFI: ['SoFi'], SPCX: ['SpaceX'], SPOT: ['Spotify'], STX: ['Seagate'],
+  T: ['AT&T'], TGT: ['~Target', 'Target Corp'], TMUS: ['T-Mobile'], TOST: ['~Toast'], TSLA: ['Tesla'], TSM: ['Taiwan Semiconductor', 'TSMC'], TTD: ['Trade Desk'], UBS: ['~UBS'], U: ['Unity Software', '~Unity'], UAL: ['United Airlines'], UBER: ['Uber'], UNH: ['UnitedHealth'], UPS: ['United Parcel', '~UPS'],
+  V: ['~Visa'], VST: ['Vistra'], VZ: ['Verizon'], W: ['Wayfair'], WBD: ['Warner Bros. Discovery', 'Warner Bros'], WDC: ['Western Digital'], WFC: ['~Wells Fargo'], WMT: ['Walmart'], XOM: ['Exxon Mobil', 'ExxonMobil', 'Exxon'], XYZ: ['~Block', 'Block Inc'],
 };
 const SUFFIX = /[\s,]+(?:incorporated|inc|corporation|corp|company|companies|co|limited|ltd|plc|n\.?v|s\.?a|s\.?e|a\.?g|l\.?p|llc|holdings?|group|trust|class [a-c]|common stock|adr|ads|& co|\(the\)|the)\.?$/i;
 // First words too common to stand for a company on their own.
 const PLAIN = new Set('advanced allied alpha american applied arch associated atlantic atlas bank best beyond blue bright capital carnival central choice citizens coastal comfort community concentra core corner credit crown delta digital diversified dollar dominion eagle eastern energy enterprise equity essential evergreen executive extra federal fidelity financial first five floor focus fortune four franklin freedom frontier general global golden grand great green guardian harbor health heritage hercules highland home horizon host independence independent innovative integrated inter interactive international investors iron key kinder landmark legacy liberty life light lincoln live local magnolia main marine market marathon martin master medical merchants metropolitan mid modern monster morgan national natural new next nexus noble north northern nova ocean open option orange orion pacific palmer paramount park patriot peoples performance phoenix pilgrim pinnacle pioneer planet plains power premier prime principal progress progressive prosperity public pure quality quantum radiant range rapid red regal regency regional reliance republic resources rock rocket royal safe select sensata signet silver simply sky smith solar south southern southwest spectrum spirit sprouts standard star state steel sterling stone strategic summit sun super synergy target technology texas third titan total tower trade tractor trans tri trinity triumph twin two union united universal upstart valley value vector verge victory virgin vision vista vital warner waste water west western white wide wild williams world xenon york zion'.split(' '));
+// Names of the people followed here, so "Stanley Druckenmiller" is never read
+// as Stanley Black & Decker or "Steve Cohen" as Cohen & Steers.
+for (const n of 'baron bass black brad brown carl cohen daniel david george gerber griffin howard jeffrey jeremy jones joshua kenneth kevin kyle marks michael nathan nelson paul peter philippe raymond ross stanley steve steven thiel tudor wilson wood woods'.split(' ')) PLAIN.add(n);
 
 // Tickers that are ordinary capitalised words in headlines ("AI stock").
 const WORDY = new Set(['AI', 'EV', 'IT', 'ON', 'OR', 'SO', 'GO', 'US', 'UK', 'TV', 'PC', 'HR', 'PM', 'AM', 'ALL', 'ANY', 'ARE', 'NOW', 'ONE', 'NEW', 'BIG', 'TOP', 'CEO', 'IPO', 'ETF', 'GDP', 'DD', 'CAN', 'HAS', 'LOW', 'BEST', 'NEXT', 'GOOD', 'REAL', 'CASH']);
@@ -41,6 +44,9 @@ export function bareName(name) {
   }
   return s.replace(/[,.\s]+$/, '');
 }
+
+// Right after one of these, a plain word is the company: "bought Target".
+const TRADED = '(?:[Bb]ought|[Bb]uys|[Bb]uying|[Ss]old|[Ss]ells|[Ss]elling|[Dd]umped|[Dd]umps|[Tt]rimmed|[Tt]rims|[Ee]xited|[Ee]xits|[Aa]dded|[Aa]dds|[Oo]wns|[Ss]horts|[Ss]horting|[Ll]ikes|[Ll]oves|[Rr]ecommends)';
 
 // A matcher for one company. `loose` names match anywhere, `strict` ones only
 // next to a word like "stock".
@@ -61,7 +67,7 @@ export function nameMatcher(ticker, name) {
   // Possessives stay outside the match, so "Nvidia's" reads as the token plus 's.
   const alt = (list) => list.sort((a, b) => b.length - a.length).map(esc).join('|');
   if (loose.length) parts.push(new RegExp(`(?<![A-Za-z0-9])(?:${alt(loose)})(?![A-Za-z0-9])(?! of omaha)`, 'gi'));
-  if (strict.length) parts.push(new RegExp(`(?<![A-Za-z0-9])(?:${alt(strict)})(?=(?:'s)? (?:stock|shares|earnings)\\b)`, 'gi'));
+  if (strict.length) parts.push(new RegExp(`(?<![A-Za-z0-9])(?:${alt(strict)})(?=(?:'s)? (?:stock|shares|earnings)\\b)`, 'gi'), new RegExp(`(?<=\\b${TRADED} )(?:${alt(strict)})(?![A-Za-z0-9]| [Oo]f\\b| [Tt]rade)`, 'g'));
   const symbol = [`\\((?:(?:NYSE|NASDAQ|Nasdaq|NasdaqGS|AMEX)\\s*:\\s*)?${T}\\)`, `\\b(?:NYSE|NASDAQ|Nasdaq)\\s*:\\s*${T}\\b`, `\\$${T}\\b`];
   if (ticker.length >= 2 && !WORDY.has(ticker)) symbol.push(`(?<![A-Za-z0-9$.])${T}(?= (?:stock|shares|Stock|Shares|STOCK)\\b)`);
   if ((ticker.length >= 4 && !WORDY.has(ticker)) || ['AMD', 'IBM', 'TSM'].includes(ticker)) symbol.push(`(?<![A-Za-z0-9$.])${T}(?![A-Za-z0-9])`);

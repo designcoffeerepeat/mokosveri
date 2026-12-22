@@ -1,7 +1,7 @@
 // The outlook chart: the price so far, then the range it is likely to stay in
 // for the next year, with analyst targets and the prices other people named
 // drawn next to it on the same scale. Plain SVG.
-import { coneAt, count, day, esc, isNum, money as cash, pct, spread, ticks } from './outlooklogic.js';
+import { coneAt, count, day, esc, isNum, money as cash, moveText, nearZero, spread, ticks } from './outlooklogic.js';
 
 const DAY = 864e5;
 const NS = 'http://www.w3.org/2000/svg';
@@ -40,6 +40,7 @@ export function drawCone(box, data) {
   hi += room;
   // Every price in the picture is written the same way, with or without cents.
   const money = (v) => cash(v, hi);
+  const low = (v) => (nearZero(v, price) ? 'near $0' : money(v));
   const X = (ms) => pad.l + ((ms - t0) / (behind * DAY + ahead * DAY)) * (W - pad.l - pad.r);
   const Y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const xNow = X(now);
@@ -97,7 +98,7 @@ export function drawCone(box, data) {
   const ends = [];
   if (fan.length) {
     const e = fan[fan.length - 1][1];
-    ends.push({ v: e.hi, name: 'top of range', group: 'range' }, { v: e.lo, name: 'low end of range', group: 'range' });
+    ends.push({ v: e.hi, name: 'likely high', group: 'range' }, { v: e.lo, text: low(e.lo), name: 'likely low', group: 'range' });
   }
   for (const m of side) {
     ends.push({ v: m.mid, name: m.short, group: m.group, strong: true });
@@ -107,11 +108,11 @@ export function drawCone(box, data) {
   const at = spread(ends.map((e) => Y(e.v)), 15, pad.t, H - pad.b);
   const xl = xEnd + gutter + 12;
   ends.forEach((e, i) => {
-    out.push(`<circle cx="${f1(xl)}" cy="${f1(at[i])}" r="3" class="olc-key ${e.group}"/><text x="${f1(xl + 7)}" y="${f1(at[i] + 4)}" class="olc-lab${e.strong ? ' strong' : ''}">${esc(money(e.v))}${small ? '' : ` <tspan class="olc-ax">${esc(e.name)}</tspan>`}</text>`);
+    out.push(`<circle cx="${f1(xl)}" cy="${f1(at[i])}" r="3" class="olc-key ${e.group}"/><text x="${f1(xl + 7)}" y="${f1(at[i] + 4)}" class="olc-lab${e.strong ? ' strong' : ''}">${esc(e.text || money(e.v))}${small ? '' : ` <tspan class="olc-ax">${esc(e.name)}</tspan>`}</text>`);
   });
 
   const last = fan.length ? fan[fan.length - 1][1] : null;
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(`Price chart with the likely range ahead.${last ? ` In about ${Math.round(ahead / 30.4)} months the range is ${money(last.lo)} to ${money(last.hi)}.` : ''}`)}">${out.join('')}<g class="olc-hover"></g><rect x="${pad.l}" y="0" width="${Math.max(0, W - pad.l)}" height="${H}" fill="transparent" class="olc-hit"/></svg><div class="olc-tip" hidden></div>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(`Price chart with the likely range ahead.${last ? ` In about ${Math.round(ahead / 30.4)} months the range is ${low(last.lo)} to ${money(last.hi)}.` : ''}`)}">${out.join('')}<g class="olc-hover"></g><rect x="${pad.l}" y="0" width="${Math.max(0, W - pad.l)}" height="${H}" fill="transparent" class="olc-hit"/></svg><div class="olc-tip" hidden></div>`;
 
   // The crosshair reads out the price on a past day, or the range on a day ahead.
   const svg = box.querySelector('svg');
@@ -164,7 +165,7 @@ export function drawCone(box, data) {
     if (!c) return near.length ? show(day(iso(ms)), near, x) : leave();
     hover.append(make('line', { x1: x, x2: x, y1: pad.t, y2: H - pad.b, class: 'olc-cross' }));
     for (const v of [c.hi, c.lo]) hover.append(make('circle', { cx: x, cy: Y(v), r: 4, class: 'olc-dot range' }));
-    show(`By ${day(iso(ms))}`, [[`Likely ${money(c.lo)} to ${money(c.hi)}`], [`${pct((c.lo / price - 1) * 100)} to ${pct((c.hi / price - 1) * 100)} from today`], ...near], x);
+    show(`By ${day(iso(ms))}`, [[`Likely ${low(c.lo)} to ${money(c.hi)}`], [`${moveText(c.lo, c.hi, price)} from today`], ...near], x);
   };
   const leave = () => {
     hover.replaceChildren();

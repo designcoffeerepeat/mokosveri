@@ -21,8 +21,8 @@ import { getText, settle, cached, isIndex, BROWSER_UA } from '../util.js';
 import { chart, fetchChart, quoteSummary, raw } from '../sources/yahoo.js';
 import { optionChain } from '../sources/options.js';
 import { earnings } from '../sources/fundamentals.js';
-import { latestNews } from '../sources/news.js';
-import { allBooks, allInvestors, INVESTORS, MORE_INVESTORS } from '../sources/thirteenf.js';
+import { yahooNews } from '../sources/news.js';
+import { allBooks, refreshBooks, INVESTORS, MORE_INVESTORS } from '../sources/thirteenf.js';
 import { stockKeyFacts } from '../analyze.js';
 import { OFFICIAL, TYPES, todayET } from '../events.js';
 import { parseBing, normTitle } from '../marketnews.js';
@@ -53,8 +53,8 @@ const ROW_MS = 12 * DAY;
 export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 
 // ---------- storage ----------
-const partKey = (part, t) => `ol:v1:${part}:${t}`;
-const rowKey = (t) => `olrow:v1:${t}`;
+const partKey = (part, t) => `ol:v2:${part}:${t}`;
+const rowKey = (t) => `olrow:v2:${t}`;
 
 async function load(env, k) {
   if (!env.DB) return null;
@@ -300,12 +300,13 @@ async function buildPeople(env, ctx, old, { quick }) {
     return { market: true, votes: votesOf(m.views), views: m.views, holds: [] };
   }
   const short = bareName(ctx.name);
-  const searches = [headlines(`"${short}" stock ${BIG_NAMES}`), ...(quick ? [] : [headlines(`Jim Cramer ${short}`), latestNews(env, ctx.ticker, ctx.name).then((n) => n.items.map((x) => ({ title: x.title, link: x.link, pub: x.publisher, time: x.time })))])];
+  const yahoo = async () => (await yahooNews(ctx.ticker)).map((x) => ({ title: x.title, link: x.link, pub: x.publisher, time: x.time }));
+  const searches = [headlines(`"${short}" stock ${BIG_NAMES}`), ...(quick ? [] : [headlines(`Jim Cramer ${short}`), yahoo()])];
   const [voices, books, ...found] = await Promise.all([load(env, VOICES_KEY), allBooks(env), ...searches.map(settle)]);
   const kept = ((old && old.kept) || []).map(([title, link, pub, time]) => ({ title, link, pub, time }));
   const items = relevant(ctx.ticker, ctx.name, [...found.flatMap((f) => (f.ok ? f.value : [])), ...poolItems(voices), ...kept], ctx.now).slice(0, 70);
   if (!items.length && found.every((f) => !f.ok) && !voices) throw new Error('The news search is not answering right now');
-  const views = peopleViews(ctx.ticker, ctx.name, items, ctx.now);
+  const views = peopleViews(ctx.ticker, ctx.name, items, ctx.now, { price: ctx.price });
   const holds = holdingsOf(books, ctx.name, ctx.today);
   return {
     votes: votesOf(views),
@@ -331,7 +332,7 @@ export async function pollList(env, now = Date.now()) {
 
 async function buildCrowd(env, ctx, old, { quick }) {
   if (ctx.kind === 'Index') return { na: ctx.kind };
-  const [posts, polls] = await Promise.all([settle(fetchPosts(ctx.ticker, { price: ctx.price, today: ctx.today, earnings: ctx.facts ? ctx.facts.earningsDate : null, known: old ? old.posts : null, pages: quick ? 1 : 3 })), settle(pollList(env, ctx.now))]);
+  const [posts, polls] = await Promise.all([settle(fetchPosts(ctx.ticker, { price: ctx.price, today: ctx.today, earnings: ctx.facts ? ctx.facts.earningsDate : null, known: old ? old.posts : null, pages: quick ? 2 : 3, extra: quick ? 0 : 2 })), settle(pollList(env, ctx.now))]);
   if (!posts.ok) throw new Error(posts.error); // the older copy stays up, with its own date
   const kept = posts.value;
   const mine = polls.ok ? pollsFor(polls.value, S_AND_P.has(ctx.ticker) ? null : ctx.ticker, ctx.today).slice(0, 6) : [];
@@ -352,8 +353,7 @@ const BUILD = { likely: buildLikely, analysts: buildAnalysts, people: buildPeopl
 const ROW = {
   likely: (d) => Object.fromEntries(H_IDS.map((h) => [h, d.odds[h] && d.odds[h].lo ? [d.odds[h].lo, d.odds[h].hi, d.odds[h].up, d.odds[h].basis, d.odds[h].end] : null])),
   analysts: (d) => ({
-    weeks: d.weeks ? [d.weeks.lean, d.weeks.reports[0].date, d.weeks.reports[0].epsGrowth, d.weeks.reports[0].eps] : null,
-    near: d.near ? [d.near.lean, d.near.reports[0].date, d.near.reports[0].epsGrowth, d.near.reports[0].eps] : null,
+    ...Object.fromEntries(['weeks', 'near'].map((h) => [h, d[h] ? [d[h].lean, d[h].reports[0].date, r2(d[h].reports[0].epsGrowth), d[h].reports[0].eps, d[h].word] : null])),
     long: d.long ? [d.long.lean, r2(d.long.target), r2(d.long.upside), d.long.count] : null,
   }),
   people: (d) => ({
@@ -362,7 +362,8 @@ const ROW = {
   }),
   crowd: (d) => ({
     ...Object.fromEntries(VOTE_H.map((h) => [h, d[h] && d[h].up + d[h].down ? [d[h].lean, d[h].up, d[h].down, d[h].target ? r2(d[h].target) : null] : null])),
-    poll: (d.polls || []).filter((p) => p.lean && p.h).map((p) => [p.h, Math.round(p.lean.up), Math.round(p.lean.down), p.votes])[0] || null,
+    // One that names a time first, then one that does not.
+    poll: (d.polls || []).filter((p) => p.lean).sort((a, b) => !!b.h - !!a.h).map((p) => [p.h || 'none', Math.round(p.lean.up), Math.round(p.lean.down), p.votes])[0] || null,
   }),
   bets: (d) => {
     const out = {};
@@ -408,7 +409,7 @@ export async function outlookPart(env, ticker, part, { waitUntil = null, now = D
 }
 
 // ---------- the whole market ----------
-const MARKET_KEY = 'olmarket:v1';
+const MARKET_KEY = 'olmarket:v2';
 async function marketRow(env, now = Date.now(), voices = null) {
   const old = await load(env, MARKET_KEY);
   if (old && !voices && now - old.at < 3 * HOUR) return old;
@@ -420,7 +421,7 @@ async function marketRow(env, now = Date.now(), voices = null) {
 }
 
 async function allRows(env) {
-  const r = await env.DB.prepare("SELECT v FROM cache WHERE k >= 'olrow:v1:' AND k < 'olrow:v1;'").all();
+  const r = await env.DB.prepare("SELECT v FROM cache WHERE k >= 'olrow:v2:' AND k < 'olrow:v2;'").all();
   return new Map((r.results || []).map((x) => JSON.parse(x.v)).map((x) => [x.t, x]));
 }
 
@@ -453,8 +454,9 @@ export async function outlookBoard(env, { waitUntil = null, now = Date.now(), sa
   const [found, rows, market] = await Promise.all([signalStocks(env), allRows(env), settle(marketRow(env, now))]);
   const signals = withSaved(found, saved);
   const m = market.ok ? market.value : { views: [], polls: [], level: null, searched: 0 };
-  // Until every person has been searched once, a visit reads a few more.
-  if (waitUntil && m.searched < SEARCHED.length) waitUntil(refreshVoices(env, { n: 9, now }).then((r) => (r.searched ? marketRow(env, now, r.voices) : null)).catch(() => {}));
+  // Until every person has been searched once, a visit reads a few more. After
+  // that it looks for a fund whose positions are missing or due.
+  if (waitUntil) waitUntil((m.searched < SEARCHED.length ? refreshVoices(env, { n: 9, now }).then((r) => (r.searched ? marketRow(env, now, r.voices) : null)) : refreshBooks(env, 1, now)).catch(() => {}));
   return {
     at: now,
     pages: PAGES.map((p) => ({ ...p, n: signals.filter((s) => s.on.includes(p.id)).length })),
@@ -471,8 +473,8 @@ export async function outlookBoard(env, { waitUntil = null, now = Date.now(), sa
 export async function runOutlook(env, { now = Date.now(), stocks = 2 } = {}) {
   const v = await settle(refreshVoices(env, { n: 4, now }));
   const m = await settle(marketRow(env, now, v.ok && v.value.searched ? v.value.voices : null));
-  const f = await settle(allInvestors(env, 1, [...INVESTORS, ...MORE_INVESTORS]));
-  const out = { people: v.ok ? v.value.searched : v.error, market: m.ok ? m.value.views.length : m.error, funds: f.ok ? f.value.filter((x) => !x.pending).length : f.error, stocks: {} };
+  const f = await settle(refreshBooks(env, 1, now));
+  const out = { people: v.ok ? v.value.searched : v.error, market: m.ok ? m.value.views.length : m.error, funds: f.ok ? f.value.read : f.error, stocks: {} };
   const [signals, rows] = await Promise.all([signalStocks(env), allRows(env)]);
   const due = staleParts(['SPY', ...signals.map((s) => s.ticker)], rows, now)
     .map(([t, parts]) => [t, parts, Math.min(...PARTS.map((p) => ((rows.get(t) || {}).at || {})[p] || 0))])

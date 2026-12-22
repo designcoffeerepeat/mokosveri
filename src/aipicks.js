@@ -11,6 +11,18 @@ import { fetchChart } from './sources/yahoo.js';
 import { rsi } from './analysis/technicals.js';
 
 export const AIPICKS_KEY = 'aipicks:v3';
+// The page itself is kept 20 minutes. What the strategies hold is kept for days
+// as a short list, so the outlook page has it even when nobody opened this one.
+export const HELD_KEY = 'aipicks:held:v1';
+const HELD_MS = 5 * 86400e3;
+export async function savePicks(env, d) {
+  if (d.pending) return;
+  await env.CACHE.put(AIPICKS_KEY, JSON.stringify(d), { expirationTtl: RESULT_TTL_MS / 1000 }).catch(() => {});
+  const held = [...new Map(d.strategies.flatMap((s) => s.holdings).map((h) => [h.ticker, { ticker: h.ticker, name: h.name || '' }])).values()];
+  try {
+    if (env.DB && held.length) await env.DB.prepare('INSERT OR REPLACE INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(HELD_KEY, JSON.stringify(held), Date.now() + HELD_MS).run();
+  } catch {}
+}
 export const CLOSES_KEY = 'aipicks:closes:v2';
 export const RANGE = '2y'; // two years so the 200 day average exists on every replayed day
 export const RESULT_TTL_MS = 20 * 60e3; // rebuild the picks at most every 20 minutes
@@ -638,6 +650,6 @@ export async function runAiPicksJob(env, opts = {}) {
   const now = opts.now || Date.now();
   const cutoff = closeCutoff(now);
   const d = await buildAiPicks(env, { ...opts, now, staleBefore: now >= cutoff ? cutoff : 0 });
-  if (!d.pending) await env.CACHE.put(AIPICKS_KEY, JSON.stringify(d), { expirationTtl: RESULT_TTL_MS / 1000 }).catch(() => {});
+  await savePicks(env, d);
   return { pending: d.pending, staleLeft: d.staleLeft, end: d.track && d.track.end };
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as sqlite from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { bsPrice } from '../src/longopts.js';
-import { bookOf, mergeBooks, INVESTORS, MORE_INVESTORS } from '../src/sources/thirteenf.js';
+import { BOOK_KEY, allBooks, allInvestors, bookOf, mergeBooks, refreshBooks, INVESTORS, MORE_INVESTORS } from '../src/sources/thirteenf.js';
 
 let NOW = Date.parse('2026-12-22T17:30:00Z');
 const T = '2026-12-22';
@@ -15,6 +15,7 @@ Date.now = () => NOW;
 
 const { AGES, PARTS, holdingsOf, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
 const { shapeSignals, withSaved } = await import('../src/outlook/signals.js');
+const { savePicks, AIPICKS_KEY, HELD_KEY } = await import('../src/aipicks.js');
 const { default: worker, browserMaxAge } = await import('../src/index.js');
 
 // ---------- D1 and KV stand-ins ----------
@@ -105,6 +106,15 @@ const stream = (t) => ({
 const pollMsg = { id: 77, created_at: '2026-12-20T15:00:00Z', symbols: [{ symbol: 'NVDA' }], entities: { discussable: { poll: { question: 'Where does $NVDA go in January?', total_votes: 4410, expires_at: '2026-12-22T15:00:00Z', choices: [{ title: 'Up', percent: 65 }, { title: 'Down', percent: 35 }] } } } };
 const event = { slug: 'nvda-december', title: 'Will NVIDIA (NVDA) close above ___ end of December?', endDate: '2026-12-31T00:00:00Z', active: true, closed: false, markets: [['$130', 0.7], ['$140', 0.3]].map(([groupItemTitle, p]) => ({ groupItemTitle, question: groupItemTitle, outcomePrices: JSON.stringify([String(p), String(1 - p)]), spread: 0.02, closed: false })) };
 
+// Two filings per fund: the newest holds Nvidia and Apple, the one before only Nvidia.
+let newest = '0001-26-000002';
+const holding = (name, value, shares) => `<infoTable><nameOfIssuer>${name}</nameOfIssuer><titleOfClass>COM</titleOfClass><cusip>${name.slice(0, 9)}</cusip><value>${value}</value><shrsOrPrnAmt><sshPrnamt>${shares}</sshPrnamt></shrsOrPrnAmt></infoTable>`;
+function sec(u) {
+  if (u.host === 'data.sec.gov') return J({ filings: { recent: { form: ['13F-HR/A', '13F-HR', '4', '13F-HR'], accessionNumber: ['x', newest, 'y', '0001-26-000001'], filingDate: ['2026-11-20', '2026-11-14', '2026-10-01', '2026-08-14'], reportDate: ['2026-09-30', '2026-09-30', '', '2026-06-30'] } } });
+  if (u.pathname.endsWith('/index.json')) return J({ directory: { item: [{ name: 'primary_doc.xml', size: '900' }, { name: 'infotable.xml', size: '100' }] } });
+  return new Response(`<informationTable>${holding('NVIDIA CORP', 6e6, 40000)}${u.pathname.includes('000126000001') ? '' : holding('APPLE INC', 2e6, 9000)}</informationTable>`);
+}
+
 let calls = [];
 let down = null; // a host that is not answering
 globalThis.fetch = async (url) => {
@@ -123,6 +133,7 @@ globalThis.fetch = async (url) => {
   if (u.host === 'gamma-api.polymarket.com') return J({ events: [event] });
   if (u.host === 'api.manifold.markets') return J([]);
   if (/finance\/search/.test(u.pathname)) return J({ news: [], quotes: [] });
+  if (/sec\.gov$/.test(u.host)) return sec(u);
   return J({ error: 'not faked' }, 503);
 };
 
@@ -133,7 +144,7 @@ const books = mergeBooks({ funds: { tepper: { period: '2026-09-30' } }, rows: { 
   { id: 'burry', period: '2025-09-30', filed: '2025-11-03', url: 'https://www.sec.gov/y', totals: { long: 1e9 }, book: bookOf([{ name: 'NVIDIA CORP', kind: 'put', value: 1.8e8, shares: 1e6 }], []) },
   { id: 'tepper', period: '2026-09-30', filed: '2026-11-14', url: 'https://www.sec.gov/z', totals: { long: 7e9 }, book: bookOf([], [{ name: 'NVIDIA CORP', kind: 'long', value: 2e8, shares: 1.5e6 }]) },
 ]);
-await env.DB.prepare('INSERT INTO cache (k, v, exp) VALUES (?, ?, ?)').bind('13fbook:v1', JSON.stringify(books), NOW + 60 * DAY).run();
+await env.DB.prepare('INSERT INTO cache (k, v, exp) VALUES (?, ?, ?)').bind(BOOK_KEY, JSON.stringify(books), NOW + 60 * DAY).run();
 
 const got = {};
 for (const p of PARTS) {
@@ -148,7 +159,8 @@ assert.deepEqual(Object.values(likely.odds).map((o) => o.basis), ['options', 'op
 assert.ok(likely.odds.weeks.lo > 105 && likely.odds.weeks.hi < 165 && likely.odds.long.lo < likely.odds.near.lo && likely.odds.long.hi > likely.odds.near.hi, 'the range widens with time');
 assert.ok(likely.odds.long.history && likely.odds.long.history.n > 0 && likely.since < '2018-01-01');
 assert.ok(likely.dates.near.some((d) => d.label === 'Earnings report' && d.own));
-assert.deepEqual([analysts.weeks, analysts.near.lean, analysts.long.target, analysts.long.lean], [null, 1, 151, 1], 'a 12 month target is never used for a shorter time frame');
+assert.deepEqual([analysts.weeks, analysts.near.lean, analysts.near.word, analysts.long.target, analysts.long.lean], [null, 1, 'rising', 151, 1], 'a 12 month target is never used for a shorter time frame');
+assert.ok(!calls.some((c) => c.startsWith('news.google.com')), 'never waits on Google News');
 assert.deepEqual(people.votes.long.up.sort(), ['Dan Ives', 'Gene Munster']);
 assert.deepEqual(people.votes.none.down, ['Michael Burry']);
 assert.deepEqual(people.votes.weeks, { up: [], down: [], fence: [], lean: null }, 'nobody named the next few weeks, so it says nobody did');
@@ -163,6 +175,7 @@ assert.deepEqual([bets.bets.length, bets.bets[0].kind, bets.bets[0].h], [1, 'abo
 const row = await outlookRow(env, 'NVDA', NOW);
 assert.deepEqual([row.t, row.n, row.k, row.p, row.due], ['NVDA', 'NVIDIA Corporation', 'Stock', 135, []]);
 assert.deepEqual(Object.keys(row.at).sort(), [...PARTS].sort());
+assert.deepEqual([row.analysts.near[0], row.analysts.near[4]], [1, 'rising']);
 assert.deepEqual([row.analysts.long[1], row.people.long[1].length, row.crowd.long[1], row.crowd.poll[1], row.likely.weeks[3]], [151, 2, 3, 65, 'options']);
 assert.deepEqual((await outlookRow(env, 'AMD', NOW)).due, PARTS, 'a stock nobody looked up yet');
 
@@ -204,22 +217,52 @@ NOW -= 5 * DAY;
 const sig = shapeSignals({ desk: [{ ticker: 'NVDA', name: 'NVIDIA' }, { ticker: 'MU' }], yolo: [{ ticker: 'MU' }, { ticker: 'SPY' }, { ticker: 'QQQ', type: 'ETF' }, { ticker: 'GC=F' }], buzz: [{ ticker: 'NVDA' }, { ticker: 'NVDA' }, { ticker: 'GME' }] });
 assert.deepEqual(sig.map((s) => [s.ticker, s.on]), [['MU', ['desk', 'yolo']], ['NVDA', ['desk', 'buzz']], ['GME', ['buzz']]], 'on the most pages first, stocks only');
 assert.deepEqual(withSaved(sig, ['GME', 'AAPL', 'BTC-USD', '^VIX']).map((s) => [s.ticker, s.on.join()]), [['GME', 'saved,buzz'], ['MU', 'desk,yolo'], ['NVDA', 'desk,buzz'], ['AAPL', 'saved']], 'saved stocks join ahead of others on as many pages, coins and indexes do not');
+// Strategies' own page is kept only minutes, so what they hold is kept apart.
+await savePicks(env, { pending: 0, strategies: [{ holdings: [{ ticker: 'LMT', name: 'Lockheed Martin' }, { ticker: 'SGOV' }] }, { holdings: [{ ticker: 'LMT' }] }] });
+env.kv.delete(AIPICKS_KEY);
+await savePicks(env, { pending: 3, strategies: [] }); // a half built page changes nothing
+assert.deepEqual(env.stored(HELD_KEY).map((h) => h.ticker), ['LMT', 'SGOV']);
 env.kv.set('buzz:v1', JSON.stringify({ positive: [{ ticker: 'NVDA', name: 'NVIDIA Corporation' }, { ticker: 'GME', name: 'GameStop' }], negative: [] }));
 const board = await outlookBoard(env, { now: NOW, saved: ['NVDA'] });
-assert.deepEqual(board.stocks.map((s) => s.t).slice(0, 2), ['NVDA', 'GME']);
-assert.ok(board.stocks[0].likely.weeks && board.stocks[0].on.includes('saved') && board.stocks[1].at === undefined);
+assert.deepEqual([board.stocks[0].t, board.stocks.some((s) => s.t === 'GME')], ['NVDA', true]);
+assert.deepEqual([board.stocks.find((s) => s.t === 'LMT').on, board.stocks.some((s) => s.t === 'SGOV')], [['strategies'], false], 'stocks the strategies hold, without their cash fund');
+assert.ok(board.stocks[0].likely.weeks && board.stocks[0].on.includes('saved') && board.stocks.find((s) => s.t === 'GME').at === undefined);
 assert.equal(board.pages.find((p) => p.id === 'saved').n, 1);
 assert.ok(board.stale.some(([t, parts]) => t === 'GME' && parts.length === PARTS.length) && !board.stale.some(([t]) => t === 'NVDA'));
 assert.ok(board.market.views.some((v) => v.name === 'Tom Lee') && board.market.row.t === 'SPY');
 assert.equal((await outlookBoard(env, { now: NOW + 10 * DAY })).stocks.find((s) => s.t === 'NVDA').likely, undefined, 'a view over nine days old is not shown');
 assert.deepEqual(staleParts(['X'], new Map([['X', { at: Object.fromEntries(PARTS.map((p) => [p, NOW])) }]]), NOW), []);
 
+// ---------- what the funds hold ----------
+const fundEnv = makeEnv();
+calls = [];
+assert.deepEqual(await refreshBooks(fundEnv, 2, NOW), { read: 2, failed: 0 });
+assert.equal(calls.length, 10, 'five requests for a fund that is not in yet');
+let held = await allBooks(fundEnv);
+assert.deepEqual([Object.keys(held.funds), held.rows.APPLE[0]], [['burry', 'buffett'], ['burry', 'l', 2000000, 9000, 0]]);
+assert.deepEqual(holdingsOf(held, 'NVIDIA Corporation', T).map((h) => [h.fund, h.change, h.weight]), [['Scion Asset Management', 'held', 75], ['Berkshire Hathaway', 'held', 75]]);
+down = /sec\.gov/;
+assert.deepEqual(await refreshBooks(fundEnv, 1, NOW), { read: 0, failed: 1 });
+down = null;
+assert.deepEqual(await refreshBooks(fundEnv, 14, NOW), { read: 11, failed: 0 }, 'the one that failed waits an hour, the rest are read');
+assert.deepEqual(await refreshBooks(fundEnv, 14, NOW + 61 * 60e3), { read: 1, failed: 0 });
+calls = [];
+assert.deepEqual([await refreshBooks(fundEnv, 14, NOW + 2 * HOUR), calls.length], [{ read: 0, failed: 0 }, 0]);
+assert.deepEqual([(await refreshBooks(fundEnv, 1, NOW + DAY)).read, calls.length], [1, 1], 'nothing new filed, so one request');
+newest = '0001-26-000003';
+await refreshBooks(fundEnv, 1, NOW + DAY);
+held = await allBooks(fundEnv);
+assert.deepEqual([held.funds.buffett.accession, held.rows.NVIDIA.length, held.rows.APPLE.length], ['0001-26-000003', 14, 14], 'a new filing replaces the old one');
+const investors = await allInvestors(fundEnv, 1);
+assert.deepEqual([investors.length, investors[0].totals.positions, investors[0].book, investors[1].pending], [10, 2, undefined, true], 'the sentiment page keeps its own short summaries');
+
 // ---------- the hourly run ----------
 calls = [];
 const run = await runOutlook(env, { now: NOW });
 assert.ok(calls.length <= 50, `the hourly run made ${calls.length} fetches, and a request may make 50`);
 assert.equal(run.people, 4, 'four people searched');
-assert.ok(run.stocks.SPY || run.stocks.GME, JSON.stringify(run.stocks));
+assert.equal(run.funds, 1, 'and one fund');
+assert.ok(run.stocks.SPY || Object.keys(run.stocks).length === 2, JSON.stringify(run.stocks));
 
 // ---------- the addresses ----------
 const ctx = { waitUntil: (p) => p.catch(() => {}) };
@@ -248,7 +291,7 @@ assert.ok(!holdingsOf({ funds: { buffett: { period: '2026-09-30', long: 100 } },
 
 // ---------- what the pages show ----------
 const { viewItem } = await import('../public/outlook.js');
-const { cellHtml, sortRows } = await import('../public/outlookpage.js');
+const { cellHtml, readAhead, sortRows } = await import('../public/outlookpage.js');
 const cell = cellHtml(row, 'weeks');
 assert.match(cell, /<b>\$1\d\d to \$1\d\d<\/b>/);
 assert.match(cell, /two times out of three/);
@@ -261,8 +304,31 @@ const list = [r('A', 1, 5, -1), r('B', 1, 60, 1), r('C', -1, -8, -1), { t: 'D' }
 const order = (by) => sortRows(list, by).map((x) => x.t).join('');
 assert.deepEqual([order('pages'), order('up'), order('down')[0], order('clash')[0], order('upside')], ['ABCD', 'BACD', 'C', 'A', 'BACD']);
 
+// A source that fails a few times in a row is left alone for the rest of a visit.
+globalThis.document = { hidden: false };
+const asked = [];
+const jobsDue = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((t) => [t, ['likely', 'crowd', 'bets']]);
+let rowsRead = 0;
+const steps = await readAhead(jobsDue, {
+  live: () => true,
+  api: async (path) => {
+    asked.push(path);
+    if (path.includes('/crowd')) throw new Error('HTTP 429 for api.stocktwits.com');
+    return { t: path.split('/')[3] };
+  },
+  onRow: () => rowsRead++,
+});
+const misses = asked.filter((x) => x.includes('/crowd')).length;
+assert.deepEqual([steps, rowsRead, asked.some((x) => x.includes('/bets'))], [16, 8, false]);
+assert.ok(misses >= 4 && misses <= 6, `asked the failing source ${misses} times`);
+// Too few posts to call, and a poll without a date.
+const small2 = { t: 'X', p: 10, crowd: { weeks: [null, 1, 0, null], none: null, poll: ['none', 70, 30, 900] }, likely: { long: [0.4, 14, 0.4, 'options', '2027-12-17'] } };
+assert.match(cellHtml(small2, 'weeks'), /Only 1 social post</);
+assert.match(cellHtml(small2, 'none'), /Poll 70% up/);
+assert.match(cellHtml(small2, 'long'), /Near \$0 to \$14\.00.*-90% or worse to \+40%/);
+
 // No em dash in any file this feature added or touched (house rule).
 const at = (p) => new URL(`../${p}`, import.meta.url);
-const files = [...readdirSync(at('src/outlook')).map((f) => `src/outlook/${f}`), 'public/outlook.js', 'public/outlookchart.js', 'public/outlooklogic.js', 'public/outlookpage.js', 'public/outlook.css', 'src/sources/thirteenf.js', 'src/analyze.js', 'public/deskdetail.js', 'public/yolo.js', 'public/yolo.css', 'test/outlook.mjs', 'test/outlookbuild.mjs'];
+const files = [...readdirSync(at('src/outlook')).map((f) => `src/outlook/${f}`), 'public/outlook.js', 'public/outlookchart.js', 'public/outlooklogic.js', 'public/outlookpage.js', 'public/outlook.css', 'src/sources/thirteenf.js', 'src/sources/news.js', 'src/analyze.js', 'public/deskdetail.js', 'public/yolo.js', 'public/yolo.css', 'test/outlook.mjs', 'test/outlookbuild.mjs'];
 for (const f of files) assert.ok(!readFileSync(at(f), 'utf8').includes(String.fromCharCode(0x2014)), `em dash in ${f}`);
 console.log('outlook build ok');

@@ -210,8 +210,10 @@ export function earningsOf(q) {
         end: t.endDate || null,
         eps: raw(t.earningsEstimate && t.earningsEstimate.avg) ?? now,
         epsGrowth: raw(t.growth) != null ? raw(t.growth) * 100 : null,
+        epsBefore: raw(t.earningsEstimate && t.earningsEstimate.yearAgoEps), // the same period a year earlier
         revenue: raw(t.revenueEstimate && t.revenueEstimate.avg),
         revGrowth: raw(t.revenueEstimate && t.revenueEstimate.growth) != null ? raw(t.revenueEstimate.growth) * 100 : null,
+        eps30: ago30, // the same estimate 30 days ago
         change30: now != null && ago30 ? (now / ago30 - 1) * 100 : null,
         change90: now != null && ago90 ? (now / ago90 - 1) * 100 : null,
         up30: raw(rv.upLast30days),

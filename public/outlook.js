@@ -1,7 +1,7 @@
 // "What could happen next" on a stock's page: the likely price range, and what
 // analysts, famous investors and social expect, over the next few weeks, the
 // near term and the long term. Five requests, so whatever is ready shows first.
-import { HZ, SHORT_TERM, agree, arrow, betText, count, day, esc, few, gist, isNum, leansOf, money, pct, share, span, tone } from './outlooklogic.js';
+import { HZ, SHORT_TERM, agree, arrow, betText, count, crowdLean, day, esc, estimates, few, gist, isNum, leansOf, money, monthAgo, moveText, pct, perShare, rangeText, revised, share, span, tone, versus } from './outlooklogic.js';
 import { drawCone, marksFrom } from './outlookchart.js';
 
 const PARTS = ['likely', 'analysts', 'people', 'crowd', 'bets'];
@@ -34,15 +34,13 @@ const quoted = (w, before = '', after = '') => (w && w !== 'price target' ? `${b
 function likelyCell(h, d, scale) {
   const o = d.odds && d.odds[h];
   if (!o || !isNum(o.lo)) return quiet(d.problem ? 'Options prices are not loading right now.' : 'Not enough trading history for a fair range.');
-  const off = (v) => pct((v / d.price - 1) * 100);
   const at = (v) => `${(((v - scale[0]) / (scale[1] - scale[0])) * 100).toFixed(1)}%`;
   const bar = `<div class="ol-bar" aria-hidden="true"><i style="left:${at(o.lo)};right:${(100 - parseFloat(at(o.hi))).toFixed(1)}%"></i><b style="left:${at(d.price)}"></b></div>`;
   const chance = isNum(o.up) ? `${share(o.up)} chance it ends above today's ${money(d.price)}.` : '';
-  const why = { stretched: `Its options stop at ${on(o.from)}, so this is stretched out from those.`, swings: 'No usable options, so this only shows how far it usually moves.' }[o.basis] || '';
-  return `<div class="ol-v"><span>${span(o.lo, o.hi)}</span></div>${bar}${sub(`By ${on(o.end)}, ${off(o.lo)} to ${off(o.hi)}. ${chance}`)}${sub(why, 'muted')}`;
+  const why = { stretched: `Stretched out from its ${on(o.from)} options, the furthest ones with fair prices.`, swings: 'Its options hardly trade, so this only shows how far it usually moves.' }[o.basis] || '';
+  return `<div class="ol-v"><span>${rangeText(o.lo, o.hi, d.price)}</span></div>${bar}${sub(`By ${on(o.end)}, ${moveText(o.lo, o.hi, d.price)}. ${chance}`)}${sub(why, 'muted')}`;
 }
 
-const eps = (v) => (v < 0 ? `a loss of ${money(-v)} a share` : `profit of ${money(v)} a share`);
 function analystsCell(h, d) {
   const a = d[h];
   if (h === 'long') {
@@ -52,9 +50,7 @@ function analystsCell(h, d) {
   }
   if (!a) return quiet('No forecast this soon. Targets look a year out, and no earnings report falls in this window.');
   const r = a.reports[0];
-  const moved = (r.up30 || 0) + (r.down30 || 0);
-  const title = a.lean === 1 ? 'Profit estimates rising' : a.lean === -1 ? 'Profit estimates falling' : a.lean === 0 ? 'Profit estimates steady' : 'Earnings report due';
-  return `${head(a.lean, title)}${sub(`For the report ${r.estimate ? 'around' : 'on'} ${on(r.date)} they expect ${eps(r.eps)}${isNum(r.epsGrowth) ? `, ${pct(r.epsGrowth)} from a year earlier` : ''}.${moved ? ` ${count(r.up30 || 0, 'estimate')} raised and ${r.down30 || 0} cut in 30 days.` : ''}`)}`;
+  return `${head(a.lean, estimates(a.word))}${sub(`For the report ${r.estimate ? 'around' : 'on'} ${on(r.date)} they expect ${perShare(r.eps)}${versus(r, 'a year earlier')}. ${revised(r)}`)}`;
 }
 
 const SIDE = { 1: 'up', '-1': 'down', 0: 'on the fence' };
@@ -72,11 +68,12 @@ function peopleCell(h, d) {
 }
 
 const named = (c) => (!c.targets ? '' : isNum(c.target) ? `Middle price named: ${money(c.target)}.` : c.targets === 1 ? `One names ${money(c.high)}.` : c.low === c.high ? `Both name ${money(c.high)}.` : `Prices named: ${span(c.low, c.high, 'and')}.`);
+const pollLine = (p) => `StockTwits poll: ${Math.round(p.lean.up)}% up, ${Math.round(p.lean.down)}% down, ${count(p.votes, 'vote')}.`;
 function crowdCell(h, d, lean) {
   const c = d[h];
   const n = c.up + c.down;
   const poll = (d.polls || []).find((p) => p.h === h && p.lean);
-  const vote = poll ? `StockTwits poll: ${Math.round(poll.lean.up)}% up, ${Math.round(poll.lean.down)}% down, ${count(poll.votes, 'vote')}.` : '';
+  const vote = poll ? pollLine(poll) : '';
   if (!n && !poll) return quiet('No posts found that name this time frame.');
   if (!n) return `${head(lean, `Poll leans ${lean === 1 ? 'up' : lean === -1 ? 'down' : 'neither way'}`)}${sub(vote)}`;
   if (c.lean == null) return `${poll ? head(lean, `Poll leans ${lean === 1 ? 'up' : lean === -1 ? 'down' : 'neither way'}`) : head(null, 'Too few to call')}${sub(`${vote} Only ${count(n, 'post')}: ${c.up} up, ${c.down} down. ${named(c)}`)}`;
@@ -119,6 +116,7 @@ export const more = (key, items, n, open, unit) => {
 };
 const block = (title, body, note = '') => (body ? `<h4 class="ol-h4">${title}${note ? ` <small>${note}</small>` : ''}</h4>${body}` : '');
 
+const sales = (v, than) => (!isNum(v) ? '' : Math.abs(v) < 0.5 ? ` Sales are expected to be the same as ${than}.` : ` Sales are expected to ${v > 0 ? 'grow' : 'shrink'} ${Math.abs(Math.round(v))}% from ${than}.`);
 function analystsCard(d, open) {
   const a = d.long;
   const out = [];
@@ -129,8 +127,8 @@ function analystsCard(d, open) {
     if (total) out.push(`<div class="ol-rate" role="img" aria-label="${a.buy} say buy, ${a.hold} hold, ${a.sell} sell"><i class="b" style="width:${w(a.buy)}"></i><i class="h" style="width:${w(a.hold)}"></i><i class="s" style="width:${w(a.sell)}"></i></div><div class="ol-ratek"><span>${a.buy} buy</span><span>${a.hold} hold</span><span>${a.sell} sell</span></div>`);
   }
   const reports = HZ.flatMap((h) => ((d[h.id] && d[h.id].reports) || []).map((r) => ({ ...r, h: h.id })));
-  const rep = reports.map((r) => `<li>${mark(r.lean)}<div><b>${r.estimate ? 'Around' : 'On'} ${on(r.date)}</b> ${frame(r.h)}<div class="ol-s">They expect ${eps(r.eps)}${isNum(r.epsGrowth) ? `, ${pct(r.epsGrowth)} from a year earlier` : ''}${isNum(r.revGrowth) ? `, with sales ${pct(r.revGrowth)}` : ''}.${isNum(r.change30) ? ` That number moved ${pct(r.change30, 1)} in 30 days.` : ''}</div></div></li>`);
-  if (a && a.nextYear) rep.push(`<li>${mark(null)}<div><b>Next full business year</b> ${chip('Long term')}<div class="ol-s">${[isNum(a.nextYear.epsGrowth) ? `Profit per share ${pct(a.nextYear.epsGrowth)}` : '', isNum(a.nextYear.revGrowth) ? `sales ${pct(a.nextYear.revGrowth)}` : ''].filter(Boolean).join(' and ')} against this year.</div></div></li>`);
+  const rep = reports.map((r) => `<li>${mark(r.lean)}<div><b>${r.estimate ? 'Around' : 'On'} ${on(r.date)}</b> ${frame(r.h)}<div class="ol-s">They expect ${perShare(r.eps)}${versus(r, 'a year earlier')}. ${monthAgo(r)}${sales(r.revGrowth, 'a year earlier')}</div></div></li>`);
+  if (a && a.nextYear) rep.push(`<li>${mark(null)}<div><b>Next full business year</b> ${chip('Long term')}<div class="ol-s">They expect ${perShare(a.nextYear.eps)}${versus(a.nextYear, 'this year')}.${sales(a.nextYear.revGrowth, 'this year')}</div></div></li>`);
   out.push(block('What they expect from earnings', more('rep', rep, 4, open, 'reports')));
   const calls = ((a && a.calls) || []).filter((c) => c.target).map((c) => {
     const dir = c.prior && c.target !== c.prior ? (c.target > c.prior ? 1 : -1) : /up/i.test(c.action || '') ? 1 : /down/i.test(c.action || '') ? -1 : null;
@@ -141,7 +139,7 @@ function analystsCard(d, open) {
   return html || quiet('No analyst targets or estimates for this stock.');
 }
 
-const ACT = { bought: 'bought', sold: 'sold', short: 'bet against it', owns: 'owns it' };
+const ACT = { bought: 'bought', sold: 'sold', left: 'got out of it', short: 'bet against it', owns: 'owns it' };
 const CHANGE = { new: 'new position', held: 'about the same as before', sold: 'sold out' };
 // One headline: who, which way, the words that date it, and where it ran.
 export const viewItem = (v) => `<li>${mark(v.kind === 'said' ? v.dir : null)}<div><b>${esc(v.name)}</b>${v.kind === 'did' ? ` ${ACT[v.act] || ''}` : ''} ${v.kind === 'said' ? frame(v.h, v.words) : ''}<div class="ol-q">${link(v.link, esc(v.title))}</div><div class="ol-s muted">${esc([v.pub, day(v.date, today())].filter(Boolean).join(', '))}${v.also ? `, and ${count(v.also, 'similar story', 'similar stories')}` : ''}</div></div></li>`;
@@ -199,8 +197,8 @@ function aheadCard(bets, likely, open) {
 }
 
 export const HOW = `<details class="ol-how card"><summary>How to read this, and what it can miss</summary><div>
-  <p><b>Likely price range.</b> Worked out from today's options prices. Two times out of three the price should end inside the range on that date, and one time out of three outside it. It says how far, not which way: the chance of ending higher is close to even for almost every stock.</p>
-  <p><b>Analysts.</b> Their price targets look 12 months out, so they only count for the long term. Sooner than that, the one thing they forecast is the next earnings reports, so the arrows show whether they have been raising or cutting those numbers.</p>
+  <p><b>Likely price range.</b> Worked out from today's options prices. Two times out of three the price should end inside the range on that date, and one time out of three outside it. It says how far, not which way: the chance of ending higher is close to even for almost every stock. When a company's options hardly trade, the range is how far the stock usually moves instead.</p>
+  <p><b>Analysts.</b> Their price targets look 12 months out, so they only count for the long term. Sooner than that, the one thing they forecast is the next earnings reports, so the arrows show whether they have been raising or cutting those numbers. If more of them cut than raised but the average still rose, that is called mixed.</p>
   <p><b>Famous investors.</b> Real headlines from the last few months, linked, with the outlet and the date. An arrow appears only when the headline says up or down in plain words, and it counts for a time frame only when the headline names one. Trades and fund filings are shown apart, because they say what someone did, not what they expect. Filings come up to 45 days after a quarter ends.</p>
   <p><b>Social.</b> Only StockTwits posts that name a price or a time to come. How much people talk about a stock is not counted here.</p>
   <p>All of these voices are often wrong, and a headline can miss what someone meant. Use this next to your own reading. It is not financial advice.</p></div></details>`;
@@ -261,7 +259,11 @@ export function mountOutlook(box, ticker, api) {
     const c = crowd && crowd.none;
     const bits = [];
     if (v && v.lean != null) bits.push(`<div><b class="ol-ar ${tone(v.lean)}" aria-hidden="true">${arrow(v.lean)}</b> <b>Famous investors.</b> ${whoSays(v)}</div>`);
-    if (c && c.up + c.down) bits.push(`<div><b class="ol-ar ${tone(c.lean)}" aria-hidden="true">${arrow(c.lean)}</b> <b>Social.</b> ${c.up} up, ${c.down} down. ${named(c)}</div>`);
+    const poll = crowd && crowd.polls && crowd.polls.find((p) => !p.h && p.lean);
+    if ((c && c.up + c.down) || poll) {
+      const side = crowdLean(c ? c.lean : null, poll ? poll.lean : null);
+      bits.push(`<div><b class="ol-ar ${tone(side)}" aria-hidden="true">${arrow(side)}</b> <b>Social.</b> ${c && c.up + c.down ? `${c.up} up, ${c.down} down. ${named(c)}` : ''} ${poll ? pollLine(poll) : ''}</div>`);
+    }
     const none = $('#olNone');
     none.hidden = !bits.length;
     none.innerHTML = bits.length ? `<div class="ol-undated-h">No time frame given<small>they say which way, not by when</small></div><div>${bits.join('')}</div>` : '';

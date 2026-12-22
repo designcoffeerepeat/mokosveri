@@ -38,7 +38,7 @@ export function partFor(body, ticker) {
 }
 
 // Bots, adverts, option-flow feeds, shared articles and other people's calls.
-const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|put\/call ratio|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|raymond james|deutsche bank|rosenblatt)\b/i;
+const NOT_A_VIEW = /https?:\/\/(?!\S*stocktwits)|\b(?:link in bio|newsletter|subscribe|discord|telegram|whatsapp|join (?:us|my|our)|visit our|get alerts|flow alert|golden sweeps?|(?:call|put) buyers|contract selected|(?:buy|entry|target) zone|trade ideas?|off-exchange|contracts traded|put\/call ratio|options? (?:premium|flow|money)|call premium|directional premium|vwap|marketfairvalue|stocksent|analysts?|price targets? (?:raised|cut|lowered|hiked)|(?:rais|cut|lower|maintain|reiterat|initiat|upgrad|downgrad|trimm)(?:s|es|ed|ing)?\b.{0,40}\b(?:target|rating|estimate)|jp ?morgans?|goldman|morgan stanley|wedbush|citigroup|jefferies|mizuho|piper sandler|barclays|evercore|oppenheimer|bernstein|cantor|needham|stifel|wells fargo|bank of america|bofa|b of a|raymond james|deutsche bank|rosenblatt|keybanc|kbw|keefe|rbc|ubs|hsbc|td cowen|cowen|truist|susquehanna|loop capital|guggenheim|baird|william blair|wolfe research|citi)\b/i;
 const INTRADAY = /\b(?:today|this (?:morning|afternoon)|after lunch|power hour|noon|midday|by (?:the )?(?:close|open)|eod|end of (?:the )?day|pre-?market|after ?hours|0dte|overnight|tonight|\d{1,2}(?::\d\d)? ?(?:am|pm))\b/i;
 const ASKING = /^(?:does|do (?:you|we|i)|is (?:this|it|there)|are (?:we|you|they)|can (?:we|i|you|someone|anyone)|what|when|where|who|why|how|anyone|which|should (?:i|we)|imagine|if (?:everyone|everybody|only|all of))\b|\?\s*$/i;
 const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|\byears? ago\b|\b(?:reached|hit|met|passed|smashed|achieved)\b[^.!?]{0,24}\btargets?\b|\b(?:i called|since my|told you|remember when|used to be)\b/i;
@@ -51,23 +51,30 @@ const G = (src) => new RegExp(src, 'gi');
 const TARGETS = [
   G(`\\b(?:price target|target price|targets?|tgt|pt)(?: \\d\\b)?(?: (?:price|is|of|to|at|for me|now|still))*(?: ?[:=@])? ?${N}${UNITS}`),
   G(`${N}\\+?(?:ish)?(?: is)?(?: (?:my|the|a|our|next|price|first|new))* (?:pt|price target|target|tgt)\\b`),
-  G(`\\b(?:going|goes|go|head(?:ed|ing)?|back|run(?:ning)?|move|moving|drop(?:ping)?|fall(?:ing)?|crash(?:ing)?|dump(?:ing)?|tank(?:ing)?|down|up|rise|ris(?:es|ing)|climb(?:ing)?|rip(?:ping)?|fly(?:ing)?|soar(?:ing)?|squeeze|bounc(?:e|ing)|return(?:ing)?|short it|sends? (?:it|this)(?: \\w+)?|takes? (?:it|this|us)|gets? (?:us |it |this )?|straight)(?: (?:up|down|back|over|straight|all the way|easily|right))* (?:to|towards?) (?:the )?(?:low |mid |high )?${N}${UNITS}`),
-  G(`\\b(?:we|it|this|stock|shares|will|to|gonna|and|then|you|we'll|it'll|could|should|can|may|might)(?: (?:will|can|could|should|gonna|easily|probably|likely|soon|be|then|also|definitely|finally|again|very|quickly|fast))* (?:see|sees|seeing|hit|hits|hitting|reach|reaches|touch|touches|test|tests|retest|break|breaks|cross|crosses|push|pushes|be at|be back at|be around|be over|be above|be under|be below)(?: (?:the|above|over|past|under|below|back|at|around|about|low|mid|high))* ${N}${UNITS}`),
+  G(`\\b(?:going|goes|go|head(?:ed|ing)?|back|run(?:ning)?|move|moving|drop(?:ping)?|fall(?:ing)?|crash(?:ing)?|dump(?:ing)?|tank(?:ing)?|down|up|rise|ris(?:es|ing)|climb(?:ing)?|rip(?:ping)?|fly(?:ing)?|soar(?:ing)?|squeeze|bounc(?:e|ing)|return(?:ing)?|recover(?:s|ing)?|rebound(?:s|ing)?|rall(?:y|ies|ying)|short(?: it)?|(?:send|pump|push|run|ride|squeeze)s? (?:it|this)(?: \\w+)?|takes? (?:it|this|us)|gets? (?:us |it |this )?|straight)(?: (?:up|down|back|over|straight|all the way|easily|right))* (?:to|towards?) (?:the )?(?:low |mid |high )?${N}${UNITS}`),
+  G(`\\b(?:go(?:es|ing)?|head(?:ed|ing)?|fall(?:s|ing)?|drop(?:s|ping)?|dip(?:s|ping)?|sink(?:s|ing)?|trad(?:es|ing))(?: (?:back|straight|way|well|to))* (?:sub|under|below|above|over|past) ${N}${UNITS}`),
+  G(`\\blet'?s (?:see|hit|get|make it|go)(?: (?:back|up|down|to|at|for))* ${N}${UNITS}`),
+  G(`\\b(?:eow|eom|eoy|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year))(?: (?:target|price|pt|at|of|is|to))* ?${N}${UNITS}`),
+  G(`\\b(?:we|it|this|stock|shares|will|to|gonna|and|then|you|we'll|it'll|could|should|can|may|might)(?: (?:will|can|could|should|gonna|easily|probably|likely|soon|be|then|also|still|definitely|finally|again|very|quickly|fast))* (?:fall|drop|dip|sink|see|sees|seeing|hit|hits|hitting|reach|reaches|touch|touches|test|tests|retest|break|breaks|cross|crosses|push|pushes|be at|be back at|be around|be over|be above|be under|be below)(?: (?:the|above|over|past|under|below|back|to|at|around|about|low|mid|high))* ${N}${UNITS}`),
   G(`\\b(?:see you(?: back)? at|back at|run past|past|door to|retest(?:ing)?(?: the)?|fair value (?:of|is)|worth|bottom(?:s|ing)? (?:at|around|near)|top(?:s|ping)? (?:at|around|near)|next stop|hello) ${N}${UNITS}`),
-  G(`${N}\\+?\\$?(?:'?s)?(?: usd| dollars| bucks| handle)? (?:eow|eom|eoy|this (?:week|month|year)|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year|20)|by (?:the )?(?:next|year|${MON}|eow|eom|eoy|fri|mon|tue|wed|thu|christmas|new year|spring|summer|fall|q[1-4]|20)|before (?:the )?(?:next|year|eoy|earnings|new|${MON})|in 20[2-9]\\d|in (?:the )?(?:next |coming )?(?:\\d+|a|one|two|three|six|a few) (?:weeks?|months?|years?)|next (?:week|month|year)|incoming|inevitable|coming soon)`),
+  G(`${N}\\+?\\$?(?:'?s)?(?: usd| dollars| bucks| handle| plus| or (?:more|higher|better|less|lower))? (?:eow|eom|eoy|this (?:week|month|year)|(?:by |before )?(?:the )?end of (?:this |the |next )?(?:week|month|quarter|year|20)|by (?:the |this )?(?:next|year|month|week|${MON}|eow|eom|eoy|fri|mon|tue|wed|thu|christmas|new year|spring|summer|fall|q[1-4]|20)|before (?:the )?(?:next|year|eoy|earnings|new|${MON})|in 20[2-9]\\d|in (?:the )?(?:next |coming )?(?:\\d+|a|one|two|three|six|a few) (?:weeks?|months?|years?)|next (?:week|month|year)|incoming|inevitable|coming soon)`),
 ];
 // "$600 in March" counts only for a month ahead, or it is a look back.
 const IN_MONTH = G(`${N}\\+? in ${MON}`);
 // Numbers that are not a destination, judged by the words right before them.
-const NOT_TARGET = /(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:ing)?(?: (?:more|again|in|back))?|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|once (?:it|we|this)[^.,;]{0,20}|if (?:it|we|this)[^.,;]{0,20}|when (?:it|we|this)[^.,;]{0,20}|unless|until|was|were|fell|dropped|closed|opened|open(?:ing)?(?= at| around| near)|from|\d ?(?:-|to|or|\u2013))(?: (?:at|a|the|in|around|near|of|above|over|below|under|it))* ?$/i;
+const NOT_TARGET = /(?:support|resistance|avg|average|cost(?: basis)?|bought|buy(?:ing)?(?: (?:more|again|in|back))?|added|entered|entry|sold|stop(?:[- ]loss)?|strike|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|once (?:it|we|this)[^.,;]{0,20}|if (?:it|we|this)[^.,;]{0,20}|when (?:it|we|this)[^.,;]{0,20}|unless|until|till?|was|were|fell|dropped|dipped|slid|sank|tanked|crashed|plunged|tumbled|pulled|came|went|got|bounced|rallied|ran|climbed|rose|jumped|popped|spiked|ripped|gapped|recovered|returned|rebounded|closed|opened|open(?:ing)?(?= at| around| near)|from|\d ?(?:-|to|or|\u2013))(?: (?:at|a|the|in|around|near|of|above|over|below|under|it))* ?$/i;
 
-const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
+const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)|tripl(?:e|es|ing)|multi-?bagger|(?:2|3|4|5|10)(?:x|-bagger| bagger)|green|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
 const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|fall(?:s|ing)?(?! of)|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|(?:to|goes) (?:zero|0)|single digits|new lows?|lower lows?|bear market|overvalued|cut in half|halve|rug ?pull|dead money|underperform)\b/i;
 // An option they bought is a dated bet on a direction.
-const LONG_OPTION = /\b(?:bought|buying|in with|load(?:ed|ing)|holding|grabbed|added|adding|got|picked up|rolled into|rolling (?:it )?into|long|my|calls? loaded|puts? loaded)\b[^.!?]{0,40}\b(calls?|puts?|leaps)\b|\b(calls?|puts?|leaps) (?:loaded|locked|are printing|bought)\b/i;
+const LONG_OPTION = /\b(?:bought|buying|in (?:with|on|for)|load(?:ed|ing)|holding|grabbed|added|adding|got|picked up|rolled into|rolling (?:it )?into|long|my|calls? loaded|puts? loaded)\b[^.!?]{0,40}\b(calls?|puts?|leaps)\b|\b(calls?|puts?|leaps) (?:loaded|locked|are printing|bought)\b/i;
 const NO = /\b(?:not|never?|no|won't|wont|will not|can't|cant|cannot|don't|dont|doesn't|isn't|ain't|aint|nowhere|without|stop)\b[^.,;!?]{0,22}$/i;
 const COMMITTED = /\b(?:hold(?:ing)?|loading|loaded|adding|added|accumulating|not selling|in it for|buy and hold|diamond hands|averaging)\b/i;
-const FORWARD = /\b(?:will|gonna|going|should|could|can|may|might|expect(?:s|ing)?|see(?:s|ing)?|by|before|into|next|soon|until|ahead|coming|then|hope(?:fully)?|think|bet|calling|wait(?:ing)?|wants?|looking|enjoy|prepare|ready|target|pt|be|for)\b/i;
+const FORWARD = /\b(?:will|gonna|going|anticipat(?:e|es|ing)|incoming|imminent|inevitable|on the table|on deck|around the corner|about to|due|brewing|start(?:s|ing)?|begins?|following|after|should|could|can|may|might|expect(?:s|ing)?|see(?:s|ing)?|by|before|into|next|soon|until|ahead|coming|then|hope(?:fully)?|think|bet|calling|wait(?:ing)?|wants?|looking|enjoy|prepare|ready|target|pt|be|for)\b/i;
+
+// "Shoots straight to $115" from $205 is a slip or a joke, not a call.
+const RISES = /\b(?:shoot|rip|fly|soar|moon|squeez|rall|climb|run|pump|recover|rebound|bounc|ris[ei]|up\b)/i;
+const FALLS = /\b(?:drop|fall|crash|dump|tank|down\b|dip|sink|plung|below|under|sub\b)/i;
 
 const num = (s) => Number(String(s).replace(/,/g, ''));
 const find = (re, s) => {
@@ -91,6 +98,7 @@ function targetIn(s, price, { far, soon }) {
       if (NOT_TARGET.test(s.slice(Math.max(0, m.index - 28), m.index + (m[0].length - m[0].trimStart().length)))) continue;
       if (/^\s?(?:-|\u2013|to )?\s?\$?\d*\s?(?:support|resistance)/i.test(s.slice(at + m[1].length))) continue;
       if (NO.test(s.slice(0, at))) return { no: true };
+      if ((v > price * 1.01 ? FALLS : v < price * 0.99 ? RISES : NO).test(s.slice(Math.max(0, m.index - 14), at))) return { no: true };
       if (v > price) above = true;
       else below = true;
       if (!best || at < best.at) best = { v, at };
@@ -112,6 +120,7 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
   let up = false;
   let down = false;
   let intraday = false;
+  let together = false; // the price and the time come from one sentence
   for (const p of parts) {
     if (ASKING.test(p.trim()) || HAPPENED.test(p)) continue;
     const w = whenOf(p, said, opts);
@@ -136,14 +145,17 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
     }
     if (dir > 0) up = true;
     else down = true;
-    if (t && !target) target = t.v;
+    if (t && !target) [target, together] = [t.v, !!w];
     if (w && (!when || !when.used)) when = { ...w, used: true };
   }
   if (up === down) return null; // nothing said, or both ways
   if (when && when.past) return null;
   if (!when && (!target || intraday)) return null;
-  // A tag that contradicts the reading means the post was sarcastic or misread.
-  if (tag && (tag === 'Bullish') !== up && !target) return null;
+  // "Back to 140 soon. Will be huge in 2030" does not say 140 in 2030.
+  if (target && !together && when && when.h === 'long' && Math.abs(target / price - 1) < 0.2) target = null;
+  // A tag that contradicts the reading means the post was sarcastic, misread or
+  // hoping for a dip to buy.
+  if (tag && (tag === 'Bullish') !== up) return null;
   return { dir: up ? 1 : -1, target, h: when ? when.h : null, end: when ? when.end : null, words: when ? when.words : null };
 }
 
@@ -152,31 +164,40 @@ const KEEP_DAYS = 21;
 const MAX_KEEP = 90;
 
 // Pulls the newest posts (and the most liked ones) and reads them. `known` is
-// what earlier visits kept, so the sample builds up over days.
-export async function fetchPosts(ticker, { price, today, earnings, known = null, pages = 3 } = {}) {
+// what earlier visits kept, so the sample builds up over days. When hardly any
+// of them look ahead, `extra` more pages are read.
+const ENOUGH = 6;
+export async function fetchPosts(ticker, { price, today, earnings, known = null, pages = 3, extra = 0 } = {}) {
   const url = (q) => `${API}/symbol/${encodeURIComponent(ticker.replace('-', '.'))}.json${q}`;
   const since = known ? known.last || 0 : 0;
-  const raw = [];
   let max = null;
   let error = null;
-  for (let i = 0; i < pages; i++) {
-    try {
-      const j = await getJSON(url(max ? `?max=${max}` : ''), { headers }, 9000);
-      const list = j.messages || [];
-      raw.push(...list);
-      if (!list.length || list.length < 20) break;
-      max = list[list.length - 1].id;
-      if (max <= since) break;
-    } catch (e) {
-      error = e;
-      break;
+  let done = false;
+  const pull = async (n) => {
+    const raw = [];
+    for (let i = 0; i < n && !done; i++) {
+      try {
+        const msgs = (await getJSON(url(max ? `?max=${max}` : ''), { headers }, 9000)).messages || [];
+        raw.push(...msgs);
+        if (msgs.length) max = msgs[msgs.length - 1].id;
+        done = msgs.length < 20 || max <= since;
+      } catch (e) {
+        error = e;
+        done = true;
+      }
     }
-  }
+    return raw;
+  };
+  const raw = await pull(pages);
   if (!raw.length && error) throw error;
   try {
     raw.push(...((await getJSON(url('?filter=top'), { headers }, 9000)).messages || []));
   } catch {}
-  return mergePosts(ticker, raw, { price, today, earnings, known });
+  const opts = { price, today, earnings };
+  const out = mergePosts(ticker, raw, { ...opts, known });
+  if (!extra || done || out.views.length >= ENOUGH) return out;
+  const older = mergePosts(ticker, await pull(extra), { ...opts, known: { ...out, last: since } });
+  return { ...older, last: out.last };
 }
 
 export function mergePosts(ticker, raw, { price, today, earnings, known }) {
@@ -224,6 +245,9 @@ export const lean = (up, down) => {
   return share >= 0.65 ? 1 : share <= 0.35 ? -1 : 0;
 };
 
+// Posts with foul language are counted but never shown.
+const FOUL = /\b(?:fuc?k\w*|f[u*]+ck\w*|sh[i*]t\w*|bullsh\w*|bitch\w*|cunt\w*|dick(?:head|less)\w*|cock(?:suck\w*)?|pussy|asshole\w*|ass(?:es)?|whore\w*|slut\w*|fag\w*|retard(?!ant)\w*|nigg\w*|rap(?:e|ed|ist)|tits?|cum(?![- ]div)|porn\w*|nazi\w*|hitler|mentally (?:ill|disabled|challenged)|kill (?:yo)?urself|kys)\b/i;
+
 // Kept posts, counted by time frame. One vote per person, their newest.
 export function crowdView(store, { price, today, horizonOf }) {
   const out = { read: store.read || 0, from: store.from || null };
@@ -236,7 +260,7 @@ export function crowdView(store, { price, today, horizonOf }) {
     const up = mine.filter((v) => v.x > 0).length;
     const down = mine.length - up;
     const goals = mine.map((v) => v.g).filter((g) => g && price && g > price * 0.2 && g < price * 12);
-    const pick = [...mine].sort((a, b) => (b.g ? 1 : 0) - (a.g ? 1 : 0) || Math.log10(b.f + 10) + b.l / 4 - (Math.log10(a.f + 10) + a.l / 4)).slice(0, 4);
+    const pick = mine.filter((v) => !FOUL.test(v.b)).sort((a, b) => (b.g ? 1 : 0) - (a.g ? 1 : 0) || Math.log10(b.f + 10) + b.l / 4 - (Math.log10(a.f + 10) + a.l / 4)).slice(0, 4);
     out[h] = {
       up,
       down,
@@ -296,8 +320,9 @@ export function pollsFor(polls, ticker, today) {
     if (p.n < 300) continue;
     const w = whenOf(p.q, p.d, { today });
     if (w ? w.past : !LOOKS_AHEAD.test(p.q)) continue;
+    // Without a date in it, a poll is about the days around it.
     const age = daysUntil(today, p.d);
-    if (!w && (age > 45 || (SETTLED.test(p.q) && age > 2))) continue;
+    if (!w && (age > (pollLean(p.c) ? 30 : 10) || (SETTLED.test(p.q) && age > 2))) continue;
     // A "which of these" poll is about this stock only through its own answer.
     const mine = p.s.length > 2 && ticker ? p.c.find((c) => new RegExp(`\\$${ticker.replace('.', '\\.')}\\b`).test(c[0])) : null;
     if (p.s.length > 2 && ticker && !mine && !/\b(?:stocks? like|have|are)\b/i.test(p.q)) continue;

@@ -3,7 +3,7 @@
 // rows come in one request. The ones that are out of date are then read again,
 // a few at a time, while the page is open. Also the short strip that Pro desk
 // and YOLO show for a single stock.
-import { HZ, agree, arrow, count, crowdLean, day, esc, isNum, list, marksOf, mergeRow, money, pct, rowLeans, rowScore, span, tone, word } from './outlooklogic.js';
+import { HZ, agree, arrow, count, day, esc, isNum, list, marksOf, mergeRow, money, moveText, rangeText, rowLeans, rowScore, tone, word } from './outlooklogic.js';
 import { HOW, more, pollItem, skel, viewItem } from './outlook.js';
 
 const COLS = [...HZ, { id: 'none', label: 'No date given', short: 'No date given', span: 'which way, not by when' }];
@@ -22,8 +22,7 @@ const stockLink = (t, base = '') => `${base}#/t/${encodeURIComponent(t)}?s=what-
 // ---------- one time frame of one stock ----------
 export function cellHtml(r, h) {
   const o = r.likely && r.likely[h];
-  const off = (v) => pct((v / r.p - 1) * 100);
-  const range = o && r.p > 0 ? `<div class="ow-r" title="Likely range${o[4] ? ` by ${esc(day(o[4], today()))}` : ''}, two times out of three${o[3] === 'swings' ? '. No usable options, so this is only how far it usually moves' : ''}"><b>${span(o[0], o[1])}</b><small>${off(o[0])} to ${off(o[1])}</small></div>` : '';
+  const range = o && r.p > 0 ? `<div class="ow-r" title="Likely range${o[4] ? ` by ${esc(day(o[4], today()))}` : ''}, two times out of three${o[3] === 'swings' ? '. Its options hardly trade, so this is only how far it usually moves' : ''}"><b>${rangeText(o[0], o[1], r.p)}</b><small>${moveText(o[0], o[1], r.p)}</small></div>` : '';
   const marks = marksOf(r, h, today()).map((m) => `<span class="ow-m ${tone(m.v)}" title="${esc(m.title)}">${m.v == null ? '' : `<i aria-hidden="true">${arrow(m.v)}</i><span class="ol-sr">${word(m.v)}: </span>`}${esc(m.text)}</span>`);
   return `${range}${marks.length ? `<div class="ow-ms">${marks.join('')}</div>` : ''}`;
 }
@@ -54,9 +53,14 @@ export function sortRows(rows, by) {
 
 // ---------- the whole market ----------
 const voteRow = (votes) => Object.fromEntries(COLS.map((c) => [c.id, votes && votes[c.id] && votes[c.id].lean != null ? [votes[c.id].lean, votes[c.id].up, votes[c.id].down, votes[c.id].fence] : null]));
+// The poll that fills a cell: one that names a time first, then one that does not.
+function pollMark(polls) {
+  const all = (polls || []).filter((p) => p.lean);
+  const p = all.find((x) => x.h) || all[0];
+  return p ? [p.h || 'none', Math.round(p.lean.up), Math.round(p.lean.down), p.votes] : null;
+}
 function marketHtml(m, open) {
-  const poll = (m.polls || []).find((p) => p.lean && p.h);
-  const r = { ...(m.row || {}), t: 'SPY', people: voteRow(m.votes), crowd: { ...((m.row || {}).crowd || {}), poll: poll ? [poll.h, Math.round(poll.lean.up), Math.round(poll.lean.down), poll.votes] : null } };
+  const r = { ...(m.row || {}), t: 'SPY', people: voteRow(m.votes), crowd: { ...((m.row || {}).crowd || {}), poll: pollMark(m.polls) } };
   const views = (m.views || []).map(viewItem);
   const polls = (m.polls || []).map(pollItem);
   return `<div class="card ow-mkt"><div class="ow-mg">${COLS.map((c) => `<section class="ow-c${shade(r, c.id)}"><h3>${c.label}<small>${c.span}</small></h3>${cellHtml(r, c.id) || '<span class="muted small">No views found</span>'}</section>`).join('')}</div>
@@ -67,22 +71,25 @@ function marketHtml(m, open) {
 
 // ---------- reading what is out of date ----------
 // Bets are left to the hourly job: most stocks have none.
+const GIVE_UP = 4;
 export async function readAhead(due, { api, live, onRow, onStep = () => {} }) {
   const jobs = due.flatMap(([t, parts]) => parts.filter((p) => p !== 'bets').map((p) => [t, p]));
+  const missed = {}; // misses in a row for each part
   let next = 0;
   let done = 0;
-  let missed = 0;
   const lane = async () => {
-    // Many misses in a row mean a source is down, so stop asking.
-    while (next < jobs.length && live() && missed < 8) {
+    while (next < jobs.length && live()) {
       const [t, part] = jobs[next++];
-      while (document.hidden && live()) await new Promise((r) => setTimeout(r, 1500));
-      try {
-        const row = await api(`/api/outlook/${encodeURIComponent(t)}/${part}?for=page`);
-        missed = 0;
-        if (live()) onRow(t, row);
-      } catch {
-        missed++;
+      // A few misses in a row mean its source is down or has had enough of us.
+      if ((missed[part] || 0) < GIVE_UP) {
+        while (document.hidden && live()) await new Promise((r) => setTimeout(r, 1500));
+        try {
+          const row = await api(`/api/outlook/${encodeURIComponent(t)}/${part}?for=page`);
+          missed[part] = 0;
+          if (live()) onRow(t, row);
+        } catch {
+          missed[part] = (missed[part] || 0) + 1;
+        }
       }
       done++;
       if (live()) onStep(done, jobs.length, t);
@@ -109,7 +116,7 @@ export async function renderOutlook(app, api) {
     <div class="ow-bar"><div class="ow-src" id="owSrc" role="group" aria-label="Show stocks from"></div><label class="ow-sort">Sort by <select id="owSort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
     <div id="owList"><div class="card ol-card">${skel(8)}</div></div>
     <div class="ow-foot"><span id="owStep" role="status" class="muted small"></span><button type="button" class="ol-more" id="owMore" hidden></button></div>
-    <p class="ol-fine">The price range is where options prices say the stock should end two times out of three. An arrow shows which way a group points: <span class="up">▲</span> up, <span class="down">▼</span> down, <span class="muted">◆</span> split. A shaded box means two or more groups have a view on that time frame: green when they agree on up, red when they agree on down, gray when they do not agree. Tap a stock for the sources behind it.</p>
+    <p class="ol-fine">The price range is where options prices say the stock should end two times out of three. An arrow shows which way a group points: <span class="up">▲</span> up, <span class="down">▼</span> down, <span class="muted">◆</span> neither way. A shaded box means two or more groups have a view on that time frame: green when they agree on up, red when they agree on down, gray when they do not agree. Tap a stock for the sources behind it.</p>
     ${HOW}`;
   const root = app.querySelector('#owList');
   const live = () => root.isConnected;
@@ -229,7 +236,7 @@ export async function renderOutlook(app, api) {
 function basis(r) {
   const kinds = HZ.map((h) => r.likely && r.likely[h.id] && r.likely[h.id][3]).filter(Boolean);
   if (!kinds.length) return '';
-  return `${kinds.every((k) => k === 'swings') ? 'The price range is how far it usually moves in that time, because it has no usable options.' : 'The price range is where options prices say it should end two times out of three.'} Arrows show which way analysts, famous investors and social point.`;
+  return `${kinds.every((k) => k === 'swings') ? 'The price range is how far it usually moves in that time, because its options hardly trade.' : 'The price range is where options prices say it should end two times out of three.'} Arrows show which way analysts, famous investors and social point.`;
 }
 // `base` is the site root for pages that live outside the main app.
 export async function mountStrip(box, ticker, api, { base = '' } = {}) {

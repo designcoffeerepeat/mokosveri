@@ -1,6 +1,6 @@
 // SEC Form 13F-HR: quarterly long positions of large investment managers.
 // Free from EDGAR. Filed up to 45 days after quarter end, so it always lags.
-import { getJSON, getText, num, clamp, daysBetween } from '../util.js';
+import { getJSON, getText, num, clamp, daysBetween, settle } from '../util.js';
 import { secHeaders } from './sec.js';
 import { issuerKey } from '../outlook/names.js';
 
@@ -211,8 +211,36 @@ async function writeStore(env, key, val) {
   } catch {}
 }
 
-// Every tracked fund's positions in one row, looked up by company name.
-export const BOOK_KEY = '13fbook:v1';
+// All investors. Each request refreshes at most `budget` stale entries so the
+// Worker stays under its per-request fetch limit; the rest serve stored data.
+export async function allInvestors(env, budget = 3) {
+  const out = [];
+  let left = budget;
+  for (const inv of INVESTORS) {
+    const known = await readStore(env, KEY(inv));
+    let data = known;
+    let error = null;
+    if ((!known || Date.now() - (known.fetchedAt || 0) > REFRESH_MS) && left > 0) {
+      left--;
+      try {
+        const { book, ...summary } = await fetchInvestor(env, inv, known);
+        data = summary;
+        await writeStore(env, KEY(inv), data);
+      } catch (e) {
+        error = String(e && e.message ? e.message : e);
+      }
+    }
+    out.push({ ...inv, ...(data || {}), pending: !data, error, weight: data ? freshness(data.period) : 0 });
+  }
+  return out;
+}
+
+// ---------- who holds a given stock ----------
+// Every followed fund's positions in one row, looked up by company name:
+//   funds  id to { accession, period, filed, url, long, checked }
+//   rows   issuer key to [fund id, l p or c, dollars, shares, shares before]
+export const BOOK_KEY = '13fbook:v2';
+const BOOK_MS = 20 * 3600e3;
 export async function allBooks(env) {
   return (await readStore(env, BOOK_KEY)) || { funds: {}, rows: {} };
 }
@@ -224,41 +252,29 @@ export function mergeBooks(index, fresh) {
     if (keep.length) out.rows[k] = keep;
   }
   for (const f of fresh) {
-    out.funds[f.id] = { period: f.period, filed: f.filed, url: f.url, long: f.totals ? f.totals.long : null };
+    out.funds[f.id] = { accession: f.accession, period: f.period, filed: f.filed, url: f.url, long: f.totals ? f.totals.long : null };
     for (const [k, kind, value, shares, before] of f.book) (out.rows[k] = out.rows[k] || []).push([f.id, kind, Math.round(value), Math.round(shares), Math.round(before)]);
   }
   return out;
 }
 
-// All investors. Each request refreshes at most `budget` stale entries so the
-// Worker stays under its per-request fetch limit; the rest serve stored data.
-export async function allInvestors(env, budget = 3, list = INVESTORS) {
-  const out = [];
-  const books = [];
-  let index = null;
-  let left = budget;
-  for (const inv of list) {
-    const known = await readStore(env, KEY(inv));
-    let data = known;
-    let error = null;
-    if ((!known || Date.now() - (known.fetchedAt || 0) > REFRESH_MS) && left > 0) {
-      left--;
-      try {
-        // A fund missing from the shared book is read in full once more.
-        index = index || (await allBooks(env));
-        const kept = known && (index.funds[inv.id] || {}).period === known.period;
-        data = await fetchInvestor(env, inv, kept ? known : null);
-        if (Array.isArray(data.book)) {
-          books.push(data);
-          data = { ...data, book: undefined };
-        }
-        await writeStore(env, KEY(inv), data);
-      } catch (e) {
-        error = String(e && e.message ? e.message : e);
-      }
-    }
-    out.push({ ...inv, ...(data || {}), pending: !data, error, weight: data ? freshness(data.period) : 0 });
-  }
-  if (books.length) await writeStore(env, BOOK_KEY, mergeBooks(await allBooks(env), books));
-  return out;
+// Reads up to `budget` funds into it: the ones missing first, then the ones
+// checked longest ago. A fund with no new filing costs one request, a new one
+// five. After a failure it waits an hour and the older positions stay.
+export async function refreshBooks(env, budget = 1, now = Date.now()) {
+  const { funds } = await allBooks(env);
+  const checked = (inv) => (funds[inv.id] || {}).checked || 0;
+  const due = [...INVESTORS, ...MORE_INVESTORS]
+    .filter((inv) => now - checked(inv) > BOOK_MS)
+    .sort((a, b) => checked(a) - checked(b))
+    .slice(0, budget);
+  if (!due.length) return { read: 0, failed: 0 };
+  const got = await Promise.all(due.map((inv) => settle(fetchInvestor(env, inv, funds[inv.id] && funds[inv.id].accession ? { accession: funds[inv.id].accession } : null))));
+  // Looked up again, because another visit may have added a fund meanwhile.
+  const index = mergeBooks(await allBooks(env), got.filter((r) => r.ok && r.value.book).map((r) => r.value));
+  due.forEach((inv, i) => {
+    index.funds[inv.id] = { ...index.funds[inv.id], checked: got[i].ok ? now : now - BOOK_MS + 3600e3 };
+  });
+  await writeStore(env, BOOK_KEY, index);
+  return { read: got.filter((r) => r.ok).length, failed: got.filter((r) => !r.ok).length };
 }
