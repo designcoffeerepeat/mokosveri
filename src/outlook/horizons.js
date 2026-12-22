@@ -69,27 +69,34 @@ const COMMON = [
     return lastDay(Number(m[2]), month);
   }),
   // A month, with or without a day or year: "by May", "by Jan 15".
-  R(`\\b(by|before|until|through|into|in|this|next|come|for|end of|late|early|mid)[- ](?:the )?(?:(end of|late|early|mid)[- ]?)?${MONTH}\\b\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?\\b(?![%,.]?\\d|%))?(?:,? (20[2-9]\\d))?`, (m, c, before, after) => {
+  R(`\\b(by|before|until|through|into|in|this|next|come|for|end of|late|early|mid)[- ](?:the )?(?:(end of|late|early|mid)[- ]?)?${MONTH}\\b\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?\\b(?![%,.]?\\d|%))?(?:,? (20[2-9]\\d|'\\d\\d\\b))?`, (m, c, before, after) => {
     if (/^,? (?:\S+ ){1,3}?(?:was|were|had|rose|fell|gained|lost)\b/i.test(after)) return null; // "by Aug 26 it was up"
     if (/^may$/i.test(m[3]) && /^(this|next)$/i.test(m[1])) return null; // "this may be the low"
     const mon = monthOf(m[3]);
     // "In October" said in December looks back, not ten months ahead.
     if (!m[5] && mon < c.M && c.M - mon <= 3) return null;
-    const y = m[5] ? Number(m[5]) : c.yearFor(mon);
+    const y = m[5] ? yearOf(m[5].replace("'", '')) : c.yearFor(mon);
     const part = `${m[1]} ${m[2] || ''}`.toLowerCase();
     const d = Number(m[4]);
     return d >= 1 && d <= 31 ? ymd(y, mon, d) : /early/.test(part) ? ymd(y, mon, 10) : /mid/.test(part) ? ymd(y, mon, 15) : lastDay(y, mon);
   }),
-  R(`\\b${MONTH}\\.?,? (20[2-9]\\d)\\b`, (m) => lastDay(Number(m[2]), monthOf(m[1]))),
+  R(`\\b${MONTH}\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?)?,? (20[2-9]\\d)\\b`, (m, c) => {
+    if (!m[2]) return lastDay(Number(m[3]), monthOf(m[1]));
+    const d = ymd(Number(m[3]), monthOf(m[1]), Number(m[2]));
+    return d > addDays(c.said, 1) ? d : null; // a dateline
+  }),
   // The rest of this year: "by year end", "to finish 2026", "EOY".
   R('\\b(?:(?:by|through|into|before|to|at|for)?\\s*(?:the )?year[- ]end\\b(?! \\d| (?:deal|merger|bonus|party|review|report|letter|tax))|(?:by |the )*end of (?:the |this )?year\\b|eoy\\b(?! ?\\d)|(?:to (?:end|finish|close(?: out)?)|(?:the )?(?:rest|remainder) of) (20\\d\\d)\\b)', (m, c) => (m[1] && Number(m[1]) !== c.Y ? null : `${c.Y}-12-31`)),
   // A season or holiday with no year. "By summer" means its start, "this
-  // summer" its end.
+  // summer" its end. "This fall" said in December is the one that just ended,
+  // and "next Christmas" said then is a year away.
   R('\\b(by|before|into|until|this|next|come) (?:the )?(spring|summer|fall|autumn|christmas|xmas|thanksgiving|labor day)\\b', (m, c) => {
     const by = /^(?:by|before|into|until)$/i.test(m[1]);
     const md = { spring: by ? [2, 31] : [4, 31], summer: by ? [5, 30] : [7, 31], fall: by ? [8, 30] : [10, 30], autumn: by ? [8, 30] : [10, 30], christmas: [11, 25], xmas: [11, 25], thanksgiving: [10, 26], 'labor day': [8, 7] }[m[2].toLowerCase()];
     const d = ymd(c.Y, ...md);
-    return d >= c.said ? d : ymd(c.Y + 1, ...md);
+    const away = daysUntil(d, c.said);
+    if (/^this$/i.test(m[1]) && away < 0 && away > -90) return null;
+    return away < 0 || (/^next$/i.test(m[1]) && away < 45) ? ymd(c.Y + 1, ...md) : d;
   }),
   // This quarter or the next one, by number: "in Q4", "by Q1".
   R('\\b(?:in|by|for|through|this|next|end of|into) q([1-4])\\b(?! ?20\\d\\d)', (m, c) => {
@@ -211,5 +218,6 @@ export function whenOf(text, said, opts = {}) {
   if (opts.social && opts.earnings && opts.earnings >= said) {
     for (const m of s.matchAll(EARNINGS)) if (!looksBack(s.slice(0, m.index))) return result(opts.earnings, m[0]);
   }
-  return scan(VAGUE);
+  // "Cheaper shares for the long term, but short it short term" is no time frame.
+  return VAGUE.filter(([re]) => s.search(re) >= 0).length > 1 ? null : scan(VAGUE);
 }

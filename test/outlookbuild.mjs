@@ -13,7 +13,7 @@ const HOUR = 36e5;
 const DAY = 864e5;
 Date.now = () => NOW;
 
-const { AGES, PARTS, holdingsOf, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
+const { AGES, PARTS, holdingsOf, partKey, outlookBoard, outlookPart, outlookRow, runOutlook, staleParts } = await import('../src/outlook/build.js');
 const { canDig, fetchPosts } = await import('../src/outlook/crowd.js');
 const { shapeSignals, withSaved } = await import('../src/outlook/signals.js');
 const { savePicks, AIPICKS_KEY, HELD_KEY } = await import('../src/aipicks.js');
@@ -252,19 +252,19 @@ tape = Array.from({ length: 70 }, (_, i) => post(2000 - i * 7 - 1, i < 50 ? 2 : 
 assert.deepEqual([total(sofar), sofar.end, canDig(sofar), seen[3]], [50, true, false, 3]);
 tape = null;
 // The same through a stock's page: only when there is more to read.
-const more = { ...env.stored('ol:v4:crowd:NVDA') };
+const more = { ...env.stored(partKey('crowd', 'NVDA')) };
 assert.equal(more.more, false);
 calls = [];
 await outlookPart(env, 'NVDA', 'crowd', { now: NOW, more: true });
 assert.equal(calls.length, 0, 'nothing older to read, so nothing is asked');
 tape = Array.from({ length: 300 }, (_, i) => ({ ...post(5000 - i, 0), body: (5000 - i) % 25 ? '$NVDA hm' : '$NVDA 200 by the end of 2027' }));
-await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v4:crowd:NVDA').run();
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind(partKey('crowd', 'NVDA')).run();
 const thin = await outlookPart(env, 'NVDA', 'crowd', { now: NOW, wait: true, quick: true });
 assert.deepEqual([thin.read, thin.long.up, thin.more, (await outlookRow(env, 'NVDA', NOW)).crowd.more], [59, 3, true, 1]);
 const deeper = await outlookPart(env, 'NVDA', 'crowd', { now: NOW + 60e3, wait: true, quick: true, more: true });
 assert.deepEqual([deeper.read, deeper.long.up, deeper.at], [175, 7, thin.at], 'the newest posts are no newer for it');
 tape = null;
-await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind('ol:v4:crowd:NVDA').run();
+await env.DB.prepare('DELETE FROM cache WHERE k = ?').bind(partKey('crowd', 'NVDA')).run();
 await outlookPart(env, 'NVDA', 'crowd', { now: NOW });
 
 // ---------- the board ----------

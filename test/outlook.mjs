@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { whenOf, horizonOf } from '../src/outlook/horizons.js';
 import { bareName, issuerKey, nameMatcher, namedIn, tokenize } from '../src/outlook/names.js';
 import { marketViews, peopleIn, peopleViews, peopleVotes, readHeadline } from '../src/outlook/people.js';
-import { crowdView, lean, mergePosts, partFor, pollLean, pollsFor, readPost } from '../src/outlook/crowd.js';
+import { crowdView, lean, mergePosts, partFor, pollLean, pollsFor, quoteOf, readPost } from '../src/outlook/crowd.js';
 import { manifoldBets, pickBets, polyBets } from '../src/outlook/bets.js';
 import { historyStats, impliedOdds, likely, pickExpiries, priced } from '../src/outlook/odds.js';
 import { analystView, revisions } from '../src/outlook/analysts.js';
@@ -50,6 +50,13 @@ for (const [s, want] of [
   ['Sees a Year-End Deal, warns it could fall up to 20%', null],
   ['Says SPCX Stock Is His Top 10-Year Pick', ['long', '2036-12-19']],
   ['The 10-year yield rises', null],
+  ['Report due February 19 2027', ['near', '2027-02-19']],
+  ['December 22, 2026: what to know', null],
+  ['It was $118 in Jan \'24', null],
+  ['They met three times this fall', null], // it ended in November
+  ['A comeback this spring', ['near', '2027-05-31']],
+  ['By next Christmas', ['long', '2027-12-25']],
+  ['Cheap for the long term, shorting it short term', null],
 ]) assert.deepEqual(when(s), want, s);
 for (const [s, want] of [
   ['150 EOW', ['weeks', '2026-12-25']],
@@ -228,12 +235,25 @@ for (const [body, t, price, tag, want] of [
   ['$RDDT Over $200 soon. Could hit $300 in 2027', 'RDDT', 112.4, 'Bullish', [1, 300, 'long']], // the price that has a date
   ['$RDDT 80 within a few months', 'RDDT', 113, 'Bearish', [-1, 80, 'near']],
   ['$RDDT 120+ this coming week', 'RDDT', 109, 'Bullish', [1, 120, 'weeks']],
-  ['$RDDT might go up till $130 before major pull back', 'RDDT', 113.6, null, [1, 130, null]],
+  ['$PLTR Breakout trade watch above 212.72 Target: 233.13, stop 199.26', 'PLTR', 207, null, [1, 233.13, null]], // where it goes, not what it has to pass
+  ['$NET is struggling to break above $400. Shorts look great under $375 to target $362', 'NET', 387, null, [-1, 362, null]],
+  ['$TSLA if it breaks 400 we go to 430', 'TSLA', 390, null, [1, 430, null]],
+  ['Rotating out of $NVDA and into $AMD, 600 by March', 'AMD', 472, null, [1, 600, 'near']],
   ['$RDDT growth is falling hard. 90 dollars next earnings', 'RDDT', 113.7, 'Bearish', [-1, 90, 'near']],
   ['$SOFI looks ready to melt up into eoy', 'SOFI', 12.9, null, [1, null, 'weeks']],
   // A choice between up and down, and a wish.
   ['$RDDT rug pull this week or straight to $125', 'RDDT', 113.3, null, null],
   ['$SOFI a squeeze into eoy would be the funniest outcome', 'SOFI', 13, null, null],
+  ['$RDDT might go up till $130 before major pull back', 'RDDT', 113.6, null, null],
+  // A condition, what others say, what already happened, and other companies.
+  ['$SMCI if this hits 40, I will buy my family a puppy.', 'SMCI', 25.4, null, null],
+  ['$PLTR the guys who are saying 220 coming soon will cry manipulation', 'PLTR', 205, null, null],
+  ['$COST it fell to 997.06 by Wednesday', 'COST', 1037, null, null],
+  ['$PLTR slid back sub 200 this week', 'PLTR', 206, null, null],
+  ['$FLO met with them three times this fall', 'FLO', 5.4, null, null],
+  ['Going higher next week, similar to $CVNA', 'CVNA', 80, null, null],
+  ['$TSLA Agility Robotics (AGLT) is a baby Optimus, AGLT could 10x in a few years', 'TSLA', 387, null, null],
+  ['$TSLA someone said it would be worth 700 PE in the future', 'TSLA', 388, null, null],
   // A tag or a mood alone, day trades, questions, looking back, support levels.
   ['$NVDA to the moon', 'NVDA', 135, 'Bullish', null],
   ['$PLTR 224 or more before end of day', 'PLTR', 207, 'Bullish', null],
@@ -249,12 +269,20 @@ for (const [body, t, price, tag, want] of [
   // Feeds, adverts and someone else's target.
   ['FLOW ALERT $MU $5.74M in the Dec 23 $780 calls', 'MU', 768, null, null],
   ['$NKE Jefferies kept its Buy rating and $60 price target', 'NKE', 32, null, null],
+  ['$CELH Buy Rating Reaffirmed, $38 Price Target', 'CELH', 33, null, null],
+  ['$CCL $6.9M call, open interest was 591, betting it climbs past $33 by April', 'CCL', 31, null, null],
   ['$HIMS 2030 forecast https://example.com/hims-forecast', 'HIMS', 13.6, null, null],
   // A tag that says the opposite means it was sarcasm or misread.
   ['$SOFI this is going to rip by next week, sure', 'SOFI', 13, 'Bearish', null],
 ]) assert.deepEqual(post(body, t, price, tag), want, body);
 assert.equal(partFor('$CHWY looking for a great 2027! Hopefully nothing odd with $GME', 'GME').text, '', 'text belongs to the ticker before it');
 assert.equal(partFor('Both look good: $TSLA $PLTR next year', 'TSLA').text, 'Both look good: next year');
+assert.equal(partFor('$AMD will do better than $NVDA in 2027', 'NVDA').text, '');
+// A long post is shown from the sentence that was read, and says it was cut.
+const talk = 'The new plant opens on time and orders keep coming in. '.repeat(6);
+assert.equal(quoteOf('$SOFI 20 by June', '20 by June'), '$SOFI 20 by June');
+assert.equal(quoteOf(`$SOFI ${talk}I think $SOFI goes to 20 by June.`, 'I think goes to 20 by June.'), '... I think $SOFI goes to 20 by June.');
+assert.match(quoteOf(`$SOFI 20 by June. ${talk}`, '20 by June.'), /^\$SOFI 20 by June\. The new plant .{100,215} \.\.\.$/);
 
 const msg = (id, body, user, day = T, extra = {}) => ({ id, body, created_at: `${day}T15:00:00Z`, user: { username: user, followers: 10 }, entities: { sentiment: null }, ...extra });
 const kept = mergePosts('SOFI', [
