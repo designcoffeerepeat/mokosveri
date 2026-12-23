@@ -55,7 +55,7 @@ export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 // ---------- storage ----------
 // Raise a part's number when what it stores, or how it reads, changes. Rows
 // note it too, so the outlook page then asks for that part again.
-export const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 10, bets: 3 };
+export const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 11, bets: 3 };
 export const partKey = (part, t) => `ol:v${VERSION[part]}:${part}:${t}`;
 const rowKey = (t) => `olrow:v3:${t}`;
 
@@ -491,10 +491,16 @@ export async function runOutlook(env, { now = Date.now(), stocks = 2 } = {}) {
   const f = await settle(refreshBooks(env, 1, now));
   const out = { people: v.ok ? v.value.searched : v.error, market: m.ok ? m.value.views.length : m.error, funds: f.ok ? f.value.read : f.error, stocks: {} };
   const [signals, rows] = await Promise.all([signalStocks(env), allRows(env)]);
+  const waited = (t) => {
+    const { at = {}, tried = 0 } = rows.get(t) || {};
+    return Math.max(tried, Math.min(...PARTS.map((p) => at[p] || 0)));
+  };
   const due = staleParts(['SPY', ...signals.map((s) => s.ticker)], rows, now, PARTS)
-    .map(([t, parts]) => [t, parts, Math.min(...PARTS.map((p) => ((rows.get(t) || {}).at || {})[p] || 0))])
-    .sort((a, b) => a[2] - b[2])
+    .sort((a, b) => waited(a[0]) - waited(b[0]))
     .slice(0, stocks);
+  // Noted before the work starts, so that a stock too heavy for one run goes to
+  // the back of the line instead of holding up the others every hour.
+  await store(env, due.map(([t]) => patchStmt(env, rowKey(t), { t, tried: now }, ROW_MS, now)));
   for (const [t, parts] of due) {
     const r = await Promise.all(parts.map((p) => settle(outlookPart(env, t, p, { now, wait: true, quick: true }))));
     out.stocks[t] = parts.map((p, i) => (r[i].ok ? p : `${p}: ${r[i].error}`)).join(', ');

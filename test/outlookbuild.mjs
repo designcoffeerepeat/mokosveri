@@ -328,6 +328,12 @@ assert.ok(calls.length <= 50, `the hourly run made ${calls.length} fetches, and 
 assert.equal(run.people, 4, 'four people searched');
 assert.equal(run.funds, 1, 'and one fund');
 assert.ok(run.stocks.SPY || Object.keys(run.stocks).length === 2, JSON.stringify(run.stocks));
+// A stock that could not be read goes to the back of the line, so that one too
+// heavy for a run does not hold up the others.
+down = /yahoo|stocktwits|bing|polymarket|manifold/;
+const [first, second] = [await runOutlook(env, { now: NOW + 3 * DAY, stocks: 1 }), await runOutlook(env, { now: NOW + 3 * DAY + HOUR, stocks: 1 })].map((r) => Object.keys(r.stocks));
+down = null;
+assert.deepEqual([first.length, second.length, first[0] === second[0]], [1, 1, false], `${first} was read twice in a row`);
 
 // ---------- the addresses ----------
 const ctx = { waitUntil: (p) => p.catch(() => {}) };

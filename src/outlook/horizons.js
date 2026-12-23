@@ -70,6 +70,8 @@ const COMMON = [
     const month = /^(mid|first half|1st half|h1|1h|q2|2q|second quarter)/.test(k) ? 5 : /^(early|start|beginning|q1|1q|first quarter)/.test(k) ? 2 : /^spring/.test(k) ? 4 : /^summer/.test(k) ? 7 : /^(q3|3q|third)/.test(k) ? 8 : /^fall/.test(k) ? 10 : 11;
     return lastDay(/next/i.test(m[2]) ? c.Y + 1 : Number(m[2]), month);
   }),
+  // The first weeks of a year: "to start 2027 at 0.5", "a good 2027 start".
+  R('\\b(?:start|begin|open|kick off|ring in|enter) (?:off )?(20[2-9]\\d)\\b|\\b(20[2-9]\\d) start\\b', (m, c) => (Number(m[1] || m[2]) > c.Y ? ymd(Number(m[1] || m[2]), 0, 31) : null)),
   // A month, with or without a day or year: "by May", "by Jan 15".
   R(`\\b(by|before|until|through|into|in|this|next|come|for|end of|late|early|mid)[- ](?:the )?(?:(end of|late|early|mid)[- ]?)?${MONTH}\\b\\.?(?: (3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?\\b(?![%,.]?\\d|%))?(?:,? (20[2-9]\\d|'\\d\\d\\b))?`, (m, c, before, after) => {
     if (/^,? (?:\S+ ){1,3}?(?:was|were|had|rose|fell|gained|lost)\b/i.test(after)) return null; // "by Aug 26 it was up"
@@ -178,7 +180,7 @@ const TRADER = [
   R('\\bweek ahead\\b', (m, c) => c.thisFriday),
   R('\\b(?:tomm?orr?\\w{0,3}|tomr+\\w{0,3}|2morr?\\w{0,3}|tmrr?\\w{0,2}|tmw)\\b', (m, c) => addDays(c.said, c.dow === 5 ? 3 : c.dow === 6 ? 2 : 1)),
   R('\\b(?:eow|this week|(?:end|rest) of (?:the |this )?week)\\b', (m, c, before) => (looksBack(before) ? null : c.thisFriday)),
-  R('\\b(by |on |for |before |until |next |this |come )?(mon|tue|tues|wednes|thu|thurs|fri)(?:day)?\\b', (m, c, before, after) => {
+  R('\\b(by |on |for |before |until |next |this |com(?:e|ing) )?(mon|tue|tues|wednes|thu|thurs|fri)(?:day)?\\b', (m, c, before, after) => {
     if (/^(mon|tue|thu|fri)$/i.test(m[0])) return null;
     if (/\b(last|since|happy|good|was|were)\s*$/i.test(before)) return null;
     if (!m[1] && !/^\s*(close|open|calls|puts|we|will|gap|should|gonna|rip|pump|dump|green|red|\$?\d)/i.test(after)) return null;
@@ -218,6 +220,7 @@ const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\bin(?:to)? 2[7-9]\b|\bye\b|\b(?:ja
 export const mentionsTime = (text) => TIMEY.test(text);
 
 const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|(?<!for )er|print|report day)\b(?! (?:beat|miss|drop|pop|dip|jump|crash|rally|move|reaction|gap|sell|was|were))/gi;
+const JUST_OUT = 75;
 const REPORTED = /\b(?:beats?|missed|misses|crushed|reported|posted|closed|delivered)\b[^.;!?]*$/i;
 
 // Reads the first time frame stated in `text`, which was written on `said`
@@ -253,6 +256,8 @@ export function whenOf(text, said, opts = {}) {
   if (opts.social && opts.earnings && opts.earnings >= said) {
     for (const m of s.matchAll(EARNINGS)) {
       const before = s.slice(0, m.index);
+      // Said right after a report, "after earnings" means the one just out.
+      if (!/next/i.test(m[0]) && daysUntil(opts.earnings, said) > JUST_OUT) continue;
       if (!looksBack(before) && !REPORTED.test(before)) return result(opts.earnings, m[0]);
     }
   }

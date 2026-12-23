@@ -31,6 +31,10 @@ const BROKER_SAYS = /^(?:'s)? (?:\w+ )?(?:forecasts?|upgrade[sd]?|downgrade[sd]?
 // "Up thanks to $PLTR and $SNOW deals" is about neither.
 const PASSING = /\b(?:[Tt]hanks to|[Dd]ue to|[Bb]ecause of|(?:deals?|partner\w*|contracts?) with)(?: \$[A-Z]{1,5},?(?: (?:and|amd|&))?)* $/;
 
+// "Bernstein reiterated an Outperform on $VST with a 182 target": the target
+// is the bank's, though the bank stands in front of the cashtag.
+const PASSED_ON = /\b(?:analysts?|(?:reiterat|initiat|upgrad|downgrad)(?:e[sd]?|ing)|(?:rais|cut|lower|hik)(?:es?|ed|s|ing)? (?:its |their |the |his |her )?(?:price )?targets?)\b[^.!?]*$/i;
+
 // The part of a post that is about this ticker. Text after "$TSLA" is Tesla's
 // until the next cashtag, a run of cashtags shares what follows, and text in
 // front of the first one belongs to all of them. What follows a stock that is
@@ -57,7 +61,7 @@ export function partFor(body, ticker) {
     const before = s.slice(0, m.index);
     const name = m[1].toUpperCase();
     if (run.includes(name)) run = []; // named again to say something of its own
-    if (!COMPARED.test(before) && !(i && BESIDE.test(before))) run.push(name);
+    if (!COMPARED.test(before) && !(i && BESIDE.test(before)) && !PASSED_ON.test(before)) run.push(name);
     const text = s.slice(m.index + m[0].length, i + 1 < tags.length ? tags[i + 1].index : s.length);
     if (/^[\s,&/+|]*(?:and\s*)?$/i.test(text) && i + 1 < tags.length) return; // the run goes on
     if (run.includes(ticker)) {
@@ -88,10 +92,11 @@ const HAPPENED = /\blast (?:time|week|month|year|summer|winter|cycle|jan|feb|mar
 // "Stocks will bounce back next year" is about all of them.
 const MARKET = /(?:^|[,;:|] ?|\b(?:that|because|think|shows|believe|and|but) )(?:the (?:whole |entire |overall |broader |stock )*markets?|markets|stocks|equities) (?:\w+ )?(?:will|would|could|should|is|are|loves?|tends?|can|may|might|going|gonna|has|have|goes)\b/i;
 // "This only ends green if the Fed stops", "a quick drop to 400 would be a gift".
-const WHAT_IF = /\bonly\b[^.,;!?]*\bif\b|\b(?:an?|any|another)(?: [\w-]+){0,2} (?:pull ?-?back|drop|dip|fall|run|rally|spike|correction|return|move|push|break)\b[^.,;!?]{0,30}\bwould\b(?! (?:not|be no)\b)/i;
+const WHAT_IF = /\bonly\b[^.,;!?]*\bif\b|\b(?:an?|any|another)(?: [\w-]+){0,2} (?:pull ?-?back|drop|dip|fall|run|rally|spike|correction|return|move|push|break|(?:re)?test|touch)\b(?:[^.,;!?]|[.,](?=\d)){0,30}\bwould\b(?! (?:not|be no)\b)|\b(?:it|this|stock) (?:gets to|hits|reaches|touches|goes to) \$?\d[\d.,]*k? and i\b|\bcould [^.!?;]{3,70}\band (?:it |this )?(?:would |will |'d |'ll )?still (?:drop|fall|dump|tank|sell off|(?:trade|be|go|end|close|finish|open) (?:red|down|lower|flat))\b/i;
 // "ZETA likely to 3x next year", in a post about another stock.
-const ANOTHER = /^([A-Z]{3,5}) (?:is|will|likely|looks|going|gonna|could|should|can|has|to)\b/;
-const NOT_A_NAME = /^(?:THIS|THAT|THEY|NEXT|JUST|IMO|IMHO|EOY|EOW|EOM|EOD|ATHS?|EPS|CEO|CFO|FDA|FED|SEC|DOJ|FTC|LOL|LMAO|BTW|FOMO|USA|GDP|CPI|PPI|MACD|RSI|ETFS?|IPO|YOLO|BUY|SELL|HOLD|HODL|MOON|BULLS?|BEARS?|LONG|SHORT|CALLS|PUTS|STOCK|PRICE|SANTA|TRUMP|ELON)$/;
+const ANOTHER = /^([A-Z]{3,5}) (?:is|will|likely|looks|going|gonna|could|should|can|may|might|has|to|a|20[2-9]\d)\b/;
+const OVER_AT = /[a-z] (?:over at|(?:check out|look(?:ing)? at|(?:switch|rotat)\w+ (?:in)?to|opp\w*ty (?:over )?(?:at|in|with))) \$?([A-Z]{3,5})\b(?![ ,.!]+[A-Z]{2})/;
+const NOT_A_NAME = /^(?:THIS|THAT|THEY|NEXT|JUST|IMO|IMHO|EOY|EOW|EOM|EOD|ATHS?|EPS|CEO|CFO|FDA|FED|SEC|DOJ|FTC|LOL|LMAO|BTW|FOMO|USA|GDP|CPI|PPI|MACD|RSI|ETFS?|IPO|YOLO|BUY|SELL|HOLD|HODL|MOON|BULLS?|BEARS?|LONG|SHORT|CALLS|PUTS|STOCK|PRICE|SANTA|TRUMP|ELON|WHAT|SUCH|QUITE|LIKE|MAKE|TAKE|HAVE|WAIT|ITS|NOT|GET|HIT|EARLY|LATE|MID|END|YEAR|SINCE|UNTIL|INTO|FROM|HUGE|JAN|FEB|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG|SEPT?|OCT|NOV|DEC)$/;
 
 const UP = /\b(?:bullish|moon(?:ing|s|shot)?|rip(?:s|ping)?|rall(?:y|ies|ying)|squeez(?:e|es|ing)(?! (?:their|its|our|margins?|nim|profits?|consumers?|customers?|down\w*|lower))|melt(?:s|ing)?[- ]?up|break(?:ing|s)? ?out|breakout|fly(?:ing)?|soar(?:s|ing)?|pump(?:s|ing)?|explod(?:e|es|ing)|bounc(?:e|es|ing)(?: back)?|rebound|recover(?:s|y)?|skyrocket|doubl(?:e|es|ing)(?![ -](?:digit|bottom|top|check|dip|edged))|tripl(?:e|es|ing)|multi-?bagger|(?<![\d.])(?:2|3|4|5|10)(?:x|-bagger| bagger)(?! (?:growth|revenue|sales|earnings|orders|leverag))|green(?! light)|new (?:highs?|ath)|all[- ]time highs?|ath|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back) (?:higher|up)(?! (?:premium|rates?|costs?|volume|risk|yields?|taxes|interest|expenses|capex|debt))|higher from here|(?:big|huge|massive|monster|great|good|amazing|incredible) (?:run|year|move|gains?|upside|winner|for|20[2-9]\d)|be (?:huge|massive|epic|insane|a winner|a monster|amazing|great)|winners?|(?:do|does|doing|perform) (?:extremely |very |really |so )?well|outperform(?:s|ing|ance)?|parabolic|to the moon|run(?:s|ning)? up|santa(?: claus)? rally|upward (?:momentum|move|trend|pressure)|undervalued|start (?:to )?run(?:ning)?|will run|gonna run)\b/i;
 const DOWN = /\b(?:bearish|drop(?:s|ping)?|dump(?:s|ing)?|crash(?:es|ing)?|tank(?:s|ing)?|(?<!\b(?:this|the|next|last|by|in|early|late|until|since|before) )fall(?! of)|falls|falling|plung(?:e|es|ing)|sink(?:s|ing)?|bleed(?:s|ing)?|collaps(?:e|es|ing)|red|(?:go|going|goes|head(?:ed|ing)?|trend(?:ing)?|move|moving|much|way|a lot|significantly|back|smacked|get's smacked|knocked) (?:lower|down)|lower from here|sell-?off|sell the news|correction|(?<!healthy )pull-? ?back|smacked|dilut(?:e|es|ed|ion|ing)|(?:a lot |much |far )?worse|bankrupt(?:cy)?|death spiral|get(?:ting)? killed|squeez(?:e|es|ing) (?:down\w*|lower)|(?:to|goes) (?:zero|0)|single[- ]digit(?:s|(?: share)? prices?)|new lows?|lower lows?|back to (?:the )?lows|grinch|bear market|overvalued|cut in half|halve|rug ?pull|dead money|worthless|underperform)\b/i;
@@ -103,7 +108,7 @@ const FORWARD = /\b(?:will|gonna|going|anticipat(?:e|es|ing)|incoming|imminent|i
 const says = (re, s) => {
   const m = s.match(re);
   const before = m ? plain(s.slice(0, m.index)) : '';
-  return !!m && !NO.test(before) && !DOUBT.test(before) && !supposed(before);
+  return !!m && !NO.test(before) && !DOUBT.test(before) && !supposed(before) && !/\bthe \$?\d[\d.,]*s? $/i.test(before); // "the 118 plunge" is over
 };
 
 // A view without a price has to be short and plain, with its direction close to
@@ -111,7 +116,7 @@ const says = (re, s) => {
 // "Capacity goes up 30% in 2027", "watching for a breakout this week", "SPY
 // falling back to the lows": the direction is not this stock's, or not yet a view.
 const [UPS, DOWNS] = [UP, DOWN].map((re) => new RegExp(re.source, 'gi'));
-const NOT_ITS = /\b(?:capacity|revenues?|sales|demand|production|output|investments?|spending|capex|orders|deliveries|shipments|backlog|margins?|profits?|costs?|subscribers|(?:checking|watching|waiting) (?:for|on|to see)|(?:spy|spx|qqq|iwm|ndx|nasdaq|s&p|dow|btc|bitcoin))\b[^.,;!?]{0,40}$/i;
+const NOT_ITS = /\b(?:capacity|revenues?|sales|demand|production|output|investments?|spending|capex|orders|deliveries|shipments|backlog|margins?|profits?|costs?|subscribers|(?:checking|watching|waiting) (?:for|on|to see)|(?:spy|spx|qqq|iwm|ndx|nasdaq|s&p|dow|btc|bitcoin)|they(?: will|'ll| would|'d)? be (?:doing|making|producing|selling|shipping))\b[^.,;!?]{0,40}$|\bmarkets?(?! (?:makers?|cap|leader)\b)(?: (?!(?:it|this|we|i|and|so|then)\b)[\w'-]+){0,3} $/i;
 function plainly(p, w, dir) {
   const at = p.toLowerCase().indexOf(w.words.toLowerCase());
   const apart = p.length <= 110 ? 40 : p.length <= 170 ? 15 : -1;
@@ -153,6 +158,11 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
   const opts = { today, social: true, earnings };
   const others = [...text.matchAll(INTRODUCED)].map((m) => m[1]).filter((x) => x !== ticker);
   const parts = text.split(/(?<=[.!?\u2026])\s+|\s*[\n\r]+\s*|(?<=\.{2,})\s*/).filter((x) => x.trim());
+  // "1100 first target. Before Christmas." is one sentence.
+  for (let i = parts.length - 1; i > 0; i--) {
+    const w = parts[i].length < 30 && whenOf(parts[i], said, opts);
+    if (w && parts[i].replace(/[^\w' -]/g, '').trim().length === w.words.length) parts.splice(i - 1, 2, `${parts[i - 1].replace(/[.!\s]+$/, '')} ${parts[i]}`);
+  }
   let when = null;
   let target = null;
   let up = false;
@@ -166,6 +176,8 @@ export function readPost(body, { ticker, price, said, today = said, earnings = n
     if (others.some((x) => new RegExp(`\\b${x}\\b`).test(p))) continue;
     const subject = (p.match(ANOTHER) || [])[1];
     if (subject && subject !== ticker && !WORD.test(subject) && !NOT_A_NAME.test(subject)) continue;
+    const other = (p.match(OVER_AT) || [])[1];
+    if (other && other !== ticker && !NOT_A_NAME.test(other)) continue;
     let w = whenOf(p, said, opts);
     const away = () => (w && w.end ? daysUntil(w.end, said) : null);
     const t = goalIn(p, price, { when: w, days: away(), alone });
