@@ -109,7 +109,7 @@ const savedStocks = () =>
   ]).catch(() => []);
 
 export async function renderOutlook(app, api) {
-  document.title = 'Outlook · Moko Research';
+  document.title = 'Outlook · MX Trader';
   const asked = new URLSearchParams(location.hash.split('?')[1] || '');
   app.innerHTML = `<section class="hero"><h1>What could happen next</h1><p>The signal pages say what is happening now. This page takes the stocks they are showing and looks ahead: where options prices say each one is likely to be, and which way analysts, famous investors and social think it goes, in weeks, the near term and the long term.</p></section>
     <h2 class="section">The whole market <small class="muted">S&amp;P 500</small></h2><div id="owMkt"><div class="card ol-card">${skel(5)}</div></div>
