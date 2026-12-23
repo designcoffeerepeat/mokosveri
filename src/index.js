@@ -1,4 +1,4 @@
-// Moko Research: stock and ETF research. Cloudflare Worker entry point.
+// MX Trader: stock and ETF research. Cloudflare Worker entry point.
 import { json, cleanTicker, cached, settle, isIndex, INDEX_ALIASES, INDEX_NAMES } from './util.js';
 import { analyzeTicker } from './analyze.js';
 import { buildDeskReport, cardOf } from './desk/report.js';

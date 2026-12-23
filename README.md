@@ -1,4 +1,4 @@
-# Moko Research
+# MX Trader
 
 **Live site: [https://mokosveri.mokosveri.workers.dev](https://mokosveri.mokosveri.workers.dev)**
 

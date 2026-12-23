@@ -1,4 +1,4 @@
-// Moko Research Options Research page. Route: #/options or #/options?t=TICKER
+// MX Trader Options Research page. Route: #/options or #/options?t=TICKER
 // Black-Scholes for values before expiration, intrinsic value at expiration.
 // The market regime board (SPY, QQQ, SPX dealer exposure) lives in regime.js.
 import { regimeHtml, startRegime } from './regime.js';
@@ -732,7 +732,7 @@ async function loadTicker(t, date = null, preset = null) {
       const want = `#/options?t=${encodeURIComponent(S.ticker)}${sec ? `&s=${encodeURIComponent(sec)}` : ''}`;
       if (location.hash !== want) history.replaceState(null, '', want);
     } catch {}
-    document.title = `${S.ticker} Options Research · Moko Research`;
+    document.title = `${S.ticker} Options Research · MX Trader`;
   } catch (e) {
     S.error = e.message || 'Could not load that ticker.';
   }
@@ -887,7 +887,7 @@ let bound = false;
 export function renderOptions(appEl, apiFn) {
   root = appEl;
   api = apiFn;
-  document.title = 'Options Research · Moko Research';
+  document.title = 'Options Research · MX Trader';
   if (!bound) {
     // Delegated listeners on the app container, ignored when another page is showing
     const guard = (fn) => (e) => {
