@@ -202,7 +202,7 @@ const TRADER = [
     return ymd(c.yearFor(monthOf(m[1])), monthOf(m[1]), Number(m[2]) || 20);
   }),
   // The turn of the year, said in December or the first days of January.
-  R('\\b(?:(by|before|until)|after|in|into|during|for|come|early) (?:the )?new ?years?\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, m[1] ? 4 : 31) : c.M === 0 && !m[1] ? ymd(c.Y, 0, 31) : null)),
+  R('\\b(?:(by|before|until)|after|in|into|during|for|come|early) (?:the )?(?:new ?years?|(?:1st|first) of (?:the )?(?:new )?year)\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, m[1] ? 4 : 31) : c.M === 0 && !m[1] ? ymd(c.Y, 0, 31) : null)),
   R('\\b(?:after|following|post|past) (?:the |these )?(?:holidays?|christmas|xmas)\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, 10) : null)),
   R('\\bsanta(?: claus)?(?:\'?s)? (?:rally|run|pump)\\b', (m, c) => (c.M >= 10 ? ymd(c.Y + 1, 0, 5) : null)),
 ];

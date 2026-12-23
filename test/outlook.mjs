@@ -440,6 +440,7 @@ for (const [body, t, price, tag, want] of [
   ['$RIOT Needs to retest $11.63 and it will if the federal reserve raises interest rates and signals inflation is not being tamed leaving the door open for more rate increases in 2027.', 'RIOT', 17.7, null, [-1, 11.63, null]],
   ['$PATH Same thing every day. dead money until next year.', 'PATH', 9, null, [-1, null, 'weeks']],
   // The first weeks of a year, a day that is coming, and a date on its own.
+  ['$AI just keeps dropping. At $11 only 2 weeks ago. Should be a $1 by the 1st of the year', 'AI', 4.42, null, [-1, 1, 'weeks']],
   ['$EONR I will not be suprise to start 2027 at 0.5/0.6$', 'EONR', 0.23, null, [1, 0.5, 'weeks']],
   ['$KODK i think we will have a good 2027 start', 'KODK', 11, null, [1, null, 'weeks']],
   ['$MU $1000 coming Thursday', 'MU', 775, null, [1, 1000, 'weeks']],
