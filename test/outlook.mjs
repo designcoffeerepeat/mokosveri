@@ -455,6 +455,9 @@ for (const [body, t, price, tag, want] of [
   ['$CLOV MMs were just letting it fall while retail sold for Christmas presents.', 'CLOV', 4.2, null, null],
   ["$CAVA algos won't let cava run on the piper upgrade with $78 target.", 'CAVA', 54.5, null, null],
   ['$ENVX Time to exit swing just need it to spike to $1.27', 'ENVX', 1.11, null, null],
+  ['$TSLA the premiums need another 50-70% drop .. for Thursday', 'TSLA', 392, null, null],
+  ['$MU as a long term holder, I WANT MU to be around $750 to facilitate buybacks.', 'MU', 780, null, null],
+  ['$ANET she wants 250 by March', 'ANET', 224, null, [1, 250, 'near']],
   // The first weeks of a year, a day that is coming, and a date on its own.
   ['$AI just keeps dropping. At $11 only 2 weeks ago. Should be a $1 by the 1st of the year', 'AI', 4.42, null, [-1, 1, 'weeks']],
   ['$EONR I will not be suprise to start 2027 at 0.5/0.6$', 'EONR', 0.23, null, [1, 0.5, 'weeks']],
