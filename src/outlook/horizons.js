@@ -55,6 +55,9 @@ function dayParts(said) {
     nextFriday: addDays(said, 11 - ((dow + 6) % 7)),
     // A month without a year is the next one to come.
     yearFor: (mon) => (mon < M ? Y + 1 : Y),
+    // A day without a year is too, unless it went by in the last two months:
+    // "the Nov 12 calls" said in December are over.
+    dayFor: (mon, day) => ((M - mon + 12) % 12 <= 2 && ymd(mon > M ? Y - 1 : Y, mon, day) < said ? null : ymd(mon < M ? Y + 1 : Y, mon, day)),
   };
 }
 
@@ -70,6 +73,8 @@ const COMMON = [
     const month = /^(mid|first half|1st half|h1|1h|q2|2q|second quarter)/.test(k) ? 5 : /^(early|start|beginning|q1|1q|first quarter)/.test(k) ? 2 : /^spring/.test(k) ? 4 : /^summer/.test(k) ? 7 : /^(q3|3q|third)/.test(k) ? 8 : /^fall/.test(k) ? 10 : 11;
     return lastDay(/next/i.test(m[2]) ? c.Y + 1 : Number(m[2]), month);
   }),
+  // The first weeks of a year: "to start 2027 at 0.5", "a good 2027 start".
+  R('\\b(?:start|begin|open|kick off|ring in|enter) (?:off )?(20[2-9]\\d)\\b|\\b(20[2-9]\\d) start\\b', (m, c) => (Number(m[1] || m[2]) > c.Y ? ymd(Number(m[1] || m[2]), 0, 31) : null)),
   // A month, with or without a day or year: "by May", "by Jan 15".
   R(`\\b(by|before|until|through|into|in|this|next|come|for|end of|late|early|mid)[- ](?:the )?(?:(end of|late|early|mid)[- ]?)?${MONTH}\\b\\.?(?: (3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?\\b(?![%,.]?\\d|%))?(?:,? (20[2-9]\\d|'\\d\\d\\b))?`, (m, c, before, after) => {
     if (/^,? (?:\S+ ){1,3}?(?:was|were|had|rose|fell|gained|lost)\b/i.test(after)) return null; // "by Aug 26 it was up"
@@ -94,7 +99,8 @@ const COMMON = [
   // A season or holiday with no year. "By summer" means its start, "this
   // summer" its end. "This fall" said in December is the one that just ended,
   // and "next Christmas" said then is a year away.
-  R('\\b(by|before|into|until|this|next|come) (?:the )?(spring|summer|fall|autumn|winter|christmas|xmas|thanksgiving|labor day)\\b|\\b(for|around|over) (christmas|xmas|thanksgiving)\\b', (m, c) => {
+  R('\\b(by|before|into|until|this|next|come) (?:the )?(spring|summer|fall|autumn|winter|christmas|xmas|thanksgiving|labor day)\\b|\\b(for|around|over) (christmas|xmas|thanksgiving)\\b(?! (?:presents?|gifts?|shopping|money|bonus|part(?:y|ies)|dinner|trees?|sales|trip|vacation))', (m, c, before) => {
+    if (m[3] && looksBack(before) && !/\b(?:calls?|puts?)\b/i.test(before)) return null; // "sold off around Thanksgiving"
     const by = /^(?:by|before|into|until)$/i.test(m[1] || '');
     const md = { spring: by ? [2, 31] : [4, 31], summer: by ? [5, 30] : [7, 31], fall: by ? [8, 30] : [10, 30], autumn: by ? [8, 30] : [10, 30], winter: by ? [11, 21] : [2, 20], christmas: [11, 25], xmas: [11, 25], thanksgiving: [10, 26], 'labor day': [8, 7] }[(m[2] || m[4]).toLowerCase()];
     const d = ymd(c.Y, ...md);
@@ -114,24 +120,26 @@ const COMMON = [
   R("\\b((?:by|in|for|into|heading into|through|until|of|before) )?(20[2-9]\\d)\\b|(?<![\\w'])'(2[6-9]|3\\d)(?![\\w'])|(?<![$\\w.,])(2[6-9]|3\\d)'(?!\\w)", (m, c, before, after) => {
     const y = yearOf(m[2] || m[3] || m[4]);
     // "Trades at 5 times 2027 earnings" is a yardstick, not a time frame.
-    if (/^[\s-]*(?:fy|fiscal|eps|earnings|estimates?|revenues?|sales|consensus|guidance|profits?|ebitda|cash[- ]flow|fcf|p\/?e)\b/i.test(after)) return null;
+    if (/^[\s-]*(?:fy|fiscal|eps|earnings|estimates?|revenues?|sales|consensus|guidance|profits?|ebitda|cash[- ]flow|fcf|p\/?e|(?:senior |convertible )?(?:bonds?|notes?|debt|converts?|convertibles?|loans?)|maturit\w+)\b/i.test(after)) return null;
     if (/^for/i.test(m[1] || '') && /\b(?:p\/?e|eps|earnings|sales|revenues?|multiple|guidance|estimates?)\s*$/i.test(before)) return null;
     if (y <= c.Y || y > c.Y + 25 || /\b(fiscal|fy)\s*$/i.test(before) || /[$,.\d]$/.test(before)) return null;
+    if (/^until/i.test(m[1] || '')) return `${y - 1}-12-31`;
     if (/^before/i.test(m[1] || '')) return y > c.Y + 1 ? `${y - 1}-12-31` : null;
     return y === c.Y + 1 && /^by/i.test(m[1] || '') ? null : `${y}-12-31`;
   }),
   R('\\b(?:this time next year|(?:a|one) year from now|within a year|(?:over|in|within) the (?:next|coming) year|(?:(?:over|in|within|for) (?:the next )?)?(?:12|twelve)[- ]months?|(?:one|1|a)[- ](?:year|yr) (?:price )?(?:target|view|outlook|forecast))\\b(?! (?:low|high)s?\\b)', (m, c, before) => (/\b(past|last|previous|trailing)\s*$/i.test(before) || looksBack(before) ? null : addDays(c.said, 365))),
-  R('\\b(?:by |in |for )?next (?:year|yr)\\b(?!\'s (?:earnings|eps|estimates?|sales|revenues?|profits?))', (m, c) => `${c.Y + 1}-12-31`),
+  R('\\b(?:by |in |for )?next (?:year|yr)\\b(?!\'s (?:earnings|eps|estimates?|sales|revenues?|profits?))', (m, c, before) => `${/\b(?:un)?till?\s*$/i.test(before) ? c.Y : c.Y + 1}-12-31`),
   // "His top 10-year pick".
-  R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
+  R('\\b(?:\\d(?:-| to ))?(\\d{1,2}|two|three|five|ten)[- ](?:year|yr) (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
   R(`\\b(in|within|over|next|coming|inside|just)(?: the)?(?: next| coming)?(?: about| just| roughly| less than| under| another| maybe| like| <)? ?(?:a )?${NUM}(?:(?: to | or |-)${NUM})?[- ](?:trading |business |calendar )?(day|week|wk|month|mo|quarter|year|yr|decade|session)s?\\b`, (m, c, before, after) => {
     const lead = m[0].toLowerCase();
     if (/^over/.test(lead) && !/next|coming/.test(lead)) return null;
     if (/^just/.test(lead) && !/^\s*(to go|left|until|away)/i.test(after)) return null;
     if (/\b(past|last|previous|trailing)\s*$/i.test(before)) return null;
-    // "Sold it all in less than a week" is over.
-    if (/less than|under|</.test(lead) && !AHEAD.test(before)) return null;
+    // "Sold it all in less than a week", "30 to 6 in just 6 months": over.
+    // "Tesla to $2,000 in just four years" is not.
+    if (/less than|under|<|^in just/.test(lead) && !AHEAD.test(before) && !/[a-z] to \$?[\d.,]+k? $/i.test(before)) return null;
     // "The only bearish one in 6 years", "10 days in a row".
     if (/^\s*(?:running|straight|in a row)\b/i.test(after) || (/^in/.test(lead) && SINCE.test(before) && !AHEAD.test(before))) return null;
     if (!/next|coming/.test(lead) && looksBack(before)) return null;
@@ -156,29 +164,32 @@ const TRADER = [
   // The day first: "31 DEC 26", "by 15 Jan".
   R(`(?<![$.,\\d])\\b(3[01]|[12]\\d|0?[1-9])(st|nd|rd|th)? (?:of )?${MONTH}\\b\\.?(?:,? '?(20[2-9]\\d|2[6-9]|3\\d)\\b)?(?! (?:calls|puts)\\b)`, (m, c) => {
     if (/^(?:may|mar)$/i.test(m[3]) && !m[2] && !m[4]) return null; // "these 5 may run"
-    return ymd(m[4] ? yearOf(m[4]) : c.yearFor(monthOf(m[3])), monthOf(m[3]), Number(m[1]));
+    return m[4] ? ymd(yearOf(m[4]), monthOf(m[3]), Number(m[1])) : c.dayFor(monthOf(m[3]), Number(m[1]));
   }),
   R(`\\b(first|1st|second|2nd|third|3rd|last) (?:trading )?(?:week|days?|half) (?:of|in) ${MONTH}\\b`, (m, c) => {
     const mon = monthOf(m[2]);
     const day = { f: 7, '1': 7, s: 15, '2': 15, t: 22, '3': 22 }[m[1][0].toLowerCase()];
-    return day ? ymd(c.yearFor(mon), mon, day) : lastDay(c.yearFor(mon), mon);
+    return c.dayFor(mon, day || Number(lastDay(c.yearFor(mon), mon).slice(8)));
   }),
   R("\\b(?:in|into) '?(2[7-9])\\b(?=\\s*(?:$|[.,!;)]|(?:with|when|and|as|if|once|because|but|for)\\b))", (m, c) => (2000 + Number(m[1]) > c.Y ? `20${m[1]}-12-31` : null)),
   // An option they hold or want: "Jan 150 calls", "1/16 $140c".
   R(`\\b${MONTH}\\.? ?(?:(\\d{1,2})(?:st|nd|rd|th)?)?,?(?: ?'?(20[2-9]\\d|2\\d))?,? \\$?\\d{1,5}(?:\\.\\d+)? ?(?:c|p|calls?|puts?)\\b`, (m, c) => {
     const mon = monthOf(m[1]);
-    const d = Number(m[2]);
-    return ymd(m[3] ? yearOf(m[3]) : c.yearFor(mon), mon, d >= 1 && d <= 31 ? d : 20);
+    const d = Number(m[2]) >= 1 && Number(m[2]) <= 31 ? Number(m[2]) : 20;
+    return m[3] ? ymd(yearOf(m[3]), mon, d) : c.dayFor(mon, d);
   }),
   R("\\b(1[0-2]|0?[1-9])/(3[01]|[12]\\d|0?[1-9])(?:/(20\\d\\d|\\d\\d))?(?= (?:exp|\\$?\\d+(?:\\.\\d+)? ?(?:c|p|calls?|puts?)\\b|calls?\\b|puts?\\b))", (m, c) => {
-    const mon = Number(m[1]) - 1;
-    return ymd(m[3] ? yearOf(m[3]) : c.yearFor(mon), mon, Number(m[2]));
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (m[3]) return ymd(yearOf(m[3]), a - 1, b);
+    // Some write the day first: "11/12 $195C" said on December 7.
+    const swapped = b <= 12 && c.dayFor(b - 1, a);
+    return c.dayFor(a - 1, b) || (swapped && daysUntil(swapped, c.said) <= 60 ? swapped : null);
   }),
   R('(?<![\\d-])(1[0-2]|0?[1-9])-(3[01]|[12]\\d|0?[1-9])-(20[2-9]\\d|2[6-9]|3\\d)(?![\\d-])', (m) => ymd(yearOf(m[3]), Number(m[1]) - 1, Number(m[2]))), // "by 2-14-27"
   R('\\bweek ahead\\b', (m, c) => c.thisFriday),
   R('\\b(?:tomm?orr?\\w{0,3}|tomr+\\w{0,3}|2morr?\\w{0,3}|tmrr?\\w{0,2}|tmw)\\b', (m, c) => addDays(c.said, c.dow === 5 ? 3 : c.dow === 6 ? 2 : 1)),
   R('\\b(?:eow|this week|(?:end|rest) of (?:the |this )?week)\\b', (m, c, before) => (looksBack(before) ? null : c.thisFriday)),
-  R('\\b(by |on |for |before |until |next |this |come )?(mon|tue|tues|wednes|thu|thurs|fri)(?:day)?\\b', (m, c, before, after) => {
+  R('\\b(by |on |for |before |until |next |this |com(?:e|ing) )?(mon|tue|tues|wednes|thu|thurs|fri)(?:day)?\\b', (m, c, before, after) => {
     if (/^(mon|tue|thu|fri)$/i.test(m[0])) return null;
     if (/\b(last|since|happy|good|was|were)\s*$/i.test(before)) return null;
     if (!m[1] && !/^\s*(close|open|calls|puts|we|will|gap|should|gonna|rip|pump|dump|green|red|\$?\d)/i.test(after)) return null;
@@ -196,16 +207,16 @@ const TRADER = [
   // An option without its strike: "June calls".
   R(`\\b${MONTH} (?:(\\d{1,2})(?:st|nd|rd|th)? )?(?:calls|puts|expiry|expiration|opex)\\b`, (m, c, before) => {
     if (/^may$/i.test(m[1]) && !m[2] && !/\b(?:on|my|the|some|bought|buying|long|holding|for|grabbed|added)\s*$/i.test(before)) return null; // "this may calls for"
-    return ymd(c.yearFor(monthOf(m[1])), monthOf(m[1]), Number(m[2]) || 20);
+    return c.dayFor(monthOf(m[1]), Number(m[2]) || 20);
   }),
   // The turn of the year, said in December or the first days of January.
-  R('\\b(?:(by|before|until)|after|in|into|during|for|come|early) (?:the )?new ?years?\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, m[1] ? 4 : 31) : c.M === 0 && !m[1] ? ymd(c.Y, 0, 31) : null)),
+  R('\\b(?:(by|before|until)|after|in|into|during|for|come|early) (?:the )?(?:new ?years?|(?:1st|first) of (?:the )?(?:new )?year)\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, m[1] ? 4 : 31) : c.M === 0 && !m[1] ? ymd(c.Y, 0, 31) : null)),
   R('\\b(?:after|following|post|past) (?:the |these )?(?:holidays?|christmas|xmas)\\b', (m, c) => (c.M === 11 ? ymd(c.Y + 1, 0, 10) : null)),
   R('\\bsanta(?: claus)?(?:\'?s)? (?:rally|run|pump)\\b', (m, c) => (c.M >= 10 ? ymd(c.Y + 1, 0, 5) : null)),
 ];
 
 const VAGUE = [
-  R('\\b(?:the )?(?:next|coming) decade\\b|\\bcoming years\\b|\\bnext (?:few|several) years\\b|\\blong[- ]term\\b(?! (?:(?:share|bag ?)?holders?|debt|capital gains?|support|resistance|trend(?: ?lines?)?|tr[ae]j\\w+|structure|charts?|(?:moving )?averages?|bonds?|yields?|rates?|leases?)\\b)|\\blong[- ]run\\b|\\blong[- ]haul\\b|\\byears to come\\b|\\bfor (?:the next )?(?:several |many |\\d+ )?years\\b|\\bLEAPS\\b', () => 'long'),
+  R('\\b(?:the )?(?:next|coming) decade\\b|\\bcoming years\\b|\\bnext (?:few|several) years\\b|\\blong[- ]term\\b(?! (?:(?:share|bag ?)?holders?|debt|capital gains?|supports?|resistances?|levels?|channels?|(?:up|down)?trends?(?: ?lines?)?|tr[ae]j\\w+|structure|charts?|(?:moving )?averages?|bonds?|yields?|rates?|leases?)\\b)|\\blong[- ]run\\b|\\blong[- ]haul\\b|\\byears to come\\b|\\bfor (?:the next )?(?:several |many |\\d+ )?years\\b|\\bLEAPS\\b', () => 'long'),
   R('\\bshort[- ]term\\b', () => 'weeks'),
   R('\\bnear[- ]term\\b', () => 'near'),
 ];
@@ -218,6 +229,7 @@ const TIMEY = /20[2-9]\d|\b[23]\d'|'[23]\d\b|\bin(?:to)? 2[7-9]\b|\bye\b|\b(?:ja
 export const mentionsTime = (text) => TIMEY.test(text);
 
 const EARNINGS = /\b(?:by|before|into|after|post|until|through|on|for|next) (?:the )?(?:next )?(?:earnings|(?<!for )er|print|report day)\b(?! (?:beat|miss|drop|pop|dip|jump|crash|rally|move|reaction|gap|sell|was|were))/gi;
+const JUST_OUT = 75;
 const REPORTED = /\b(?:beats?|missed|misses|crushed|reported|posted|closed|delivered)\b[^.;!?]*$/i;
 
 // Reads the first time frame stated in `text`, which was written on `said`
@@ -253,6 +265,8 @@ export function whenOf(text, said, opts = {}) {
   if (opts.social && opts.earnings && opts.earnings >= said) {
     for (const m of s.matchAll(EARNINGS)) {
       const before = s.slice(0, m.index);
+      // Said right after a report, "after earnings" means the one just out.
+      if (/^(?:after|post|on|through)\b(?!.*next)/i.test(m[0]) && daysUntil(opts.earnings, said) > JUST_OUT) continue;
       if (!looksBack(before) && !REPORTED.test(before)) return result(opts.earnings, m[0]);
     }
   }

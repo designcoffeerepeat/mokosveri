@@ -97,6 +97,9 @@ for (const [s, want] of [
   ['ready to pop within the next 5 trading days', ['weeks', '2026-12-27']],
   ['the copay went up to $175 for ER', null],
 ]) assert.deepEqual(when(s, { social: true, earnings: '2027-02-24' }), want, s);
+// Three months before the next report, "after earnings" means the last one.
+assert.equal(when('see you at 160 after earnings', { social: true, earnings: '2027-03-19' }), null);
+assert.deepEqual(when('see you at 160 after next earnings', { social: true, earnings: '2027-03-19' }), ['near', '2027-03-19']);
 // Counted from today, and dropped once the time is up.
 assert.equal(whenOf('Stock will double next week', '2026-10-01', { today: T }).past, true);
 assert.equal(whenOf('A buy in 2027', '2026-09-01', { today: T }).h, 'long');
@@ -391,6 +394,73 @@ for (const [body, t, price, tag, want] of [
   ['$RTX after falling from $226 in August to $179 in October it is back', 'RTX', 206, null, null],
   ['$ZETA may go parabolic thanks to $PLTR and $SNOW deals. 100 to 150 in 2027', 'SNOW', 295, null, null],
   ['$ZETA may go parabolic thanks to $PLTR and $SNOW deals. 100 to 150 in 2027', 'ZETA', 40, null, [1, 100, 'long']],
+  // Deals already done, spans of days, and what has to happen first.
+  ['$ANET Entry 17 Apr at $164.23, last close $230.67 (21 Dec).', 'ANET', 225.8, null, null],
+  ['$ASTS ~45 needed by mid-2027 Dec 15 to 21: +42.9% to $32.83', 'ASTS', 31.3, null, null],
+  ['$ASTS back to 21 by Dec 28', 'ASTS', 31.3, null, [-1, 21, 'weeks']],
+  ['$HOOD I will be bullish, if this can surpass 79', 'HOOD', 76.9, null, null],
+  ['$HOOD if this can hold 75 we go to 90', 'HOOD', 76.9, null, [1, 90, null]],
+  ['$NVDA saving $100k margin in the case we retest 120.', 'NVDA', 136, null, null],
+  ['$COST A retest of ~$1,000-1,010 would be PRIMED LONG ENTRY!', 'COST', 1028, null, null],
+  ["$ZIM It gets to $70 and I swear I'll buy one of their containers", 'ZIM', 33.5, null, null],
+  ['$IREN this could report 10 billion in earnings next year and still trade red', 'IREN', 12.2, null, null],
+  ['$IREN this could dip to 11 and still go to 20 by March', 'IREN', 12.2, null, [1, 20, 'near']],
+  ['$NVDA after January 15th the 118 plunge people will buy back in.', 'NVDA', 136, null, null],
+  ["$ANET with the market increasingly turning bearish we might have to wait until 2027", 'ANET', 189, null, null],
+  ['$KODK By the end of 2027 I imagine they will be doing about 5-10x that.', 'KODK', 10, null, null],
+  // Another stock without its cashtag, and a bank's target passed on.
+  ['$CVNA theres another opporunity over at OPEN, its cheap right now and may run up before spring', 'CVNA', 79, null, null],
+  ['$REGN PLX a star is born buy and put it away 10X 2027', 'REGN', 1054, null, null],
+  ['$TSLA JAN 2027 will be huge', 'TSLA', 392, null, [1, null, 'weeks']],
+  ['$VST signs with $AMZN and $XE ! Bernstein reiterated an Outperform rating on $VST with a price target of $182.', 'VST', 149, null, null],
+  ['$TEM initiated at Equalweight w/ $64 PT at $WFC', 'TEM', 61.8, null, null],
+  ['$RXRX JPM raises PT to 8 from 7.', 'RXRX', 3, null, null],
+  ['$ACHR According to Benzinga Pro data, Archer Aviation shares were down 1.84% to $2.67 on Thursday.', 'ACHR', 3, null, null],
+  ['$ACHR shares were down 1.84% to $2.67 during overnight trading on Thursday.', 'ACHR', 3, null, null],
+  ['Late session, someone bought $15 puts Four $15 January put trades hit for $581K as $UPST traded $16.27', 'UPST', 16.5, null, null],
+  ['$ONON jeffries said when it went to 26.50 that it would go to 20.', 'ONON', 30.3, null, null],
+  ["$JBLU a group holding the 2031 bonds hired advisers, bankruptcy is close", 'JBLU', 3.4, null, null],
+  // A habit, a handle it is already in, what it would take, and strikes.
+  ['$CIFR everytime this hits $8 we collapse again', 'CIFR', 6.5, null, null],
+  ['$LMT EVERY time this gets over $600 it drop back under $500', 'LMT', 605, null, [-1, 500, null]],
+  ['$ACHR back to $2.X baby!', 'ACHR', 2.93, null, null],
+  ["$MSTR back to 60's. Show's over", 'MSTR', 63.3, null, null],
+  ["$RXRX Headed back to the low $2's", 'RXRX', 3.01, null, [-1, 2, null]],
+  ['$PANW huge GAP to fill in the $400S', 'PANW', 490, null, [-1, 400, null]],
+  ['$SMR need 100 percent to get back to 5 lol', 'SMR', 2.9, null, null],
+  ['$SMR loading heavy $3.X calls here $4.X for january also', 'SMR', 2.8, null, [1, null, 'weeks']],
+  ['$SMR sell any green day and you will do like 50% in one week', 'SMR', 2.8, null, null],
+  ['$RIOT my 43 Calls I sold expire today. Oh well, maybe my 38s and 41s will next month.', 'RIOT', 17.9, null, null],
+  ['$TEM Call trigger at a break above $73', 'TEM', 71.5, null, null],
+  ["$CIFR The only gap I'm really concerned about is the one back to $30, and even that isn't guaranteed.", 'CIFR', 7.1, null, null],
+  // Hopes, and a date that belongs to something else.
+  ['$LUNR $15 this week would be a Christmas miracle', 'LUNR', 11.3, null, null],
+  ['$LUNR Fingers crossed for 15 by Q2 next year.', 'LUNR', 10.8, null, null],
+  ['$JBLU now get back up to $4.38. So I can be back at my average.', 'JBLU', 4, null, null],
+  ['$RIOT Needs to retest $11.63 and it will if the federal reserve raises interest rates and signals inflation is not being tamed leaving the door open for more rate increases in 2027.', 'RIOT', 17.7, null, [-1, 11.63, null]],
+  ['$PATH Same thing every day. dead money until next year.', 'PATH', 9, null, [-1, null, 'weeks']],
+  // A day that has just gone by is not next year's, and some write the day first.
+  ['$DASH, Opened 11/1 $195C @ $0.75 BULLISH', 'DASH', 179.7, null, [1, null, 'weeks']],
+  ['$DASH holding my Oct 20 $195 calls, printing', 'DASH', 179.7, null, null],
+  ['$DASH grabbed some 1/15 $170p', 'DASH', 179.7, null, [-1, null, 'weeks']],
+  ['$DASH sold 1/15 $195C bullish', 'DASH', 179.7, null, null],
+  ["$WOLF I had leaps that got wrecked. 29 days left on my leaps 2 of 1/100 at .01.", 'WOLF', 29, null, null],
+  // How fast it went, a level on a chart, and a price that comes second.
+  ['$NNE $30, >$6 in just 6 months, insane', 'NNE', 6.6, null, null],
+  ['$NNE this will double in just 6 months', 'NNE', 6.6, null, [1, null, 'near']],
+  ['$RDW The price is running a falling wedge and very close to long term supports.', 'RDW', 6.1, null, null],
+  ['$WOLF Fills gap at 23 before it breaks 31.84 again.', 'WOLF', 30.1, null, null],
+  ['$WOLF fills gap at 23 soon', 'WOLF', 30.1, null, [-1, 23, null]],
+  ['$WEN Closed previous downside gap to $6.25. The downside gap will fill.', 'WEN', 9.24, null, null],
+  ['$CLOV MMs were just letting it fall while retail sold for Christmas presents.', 'CLOV', 4.2, null, null],
+  ["$CAVA algos won't let cava run on the piper upgrade with $78 target.", 'CAVA', 54.5, null, null],
+  ['$ENVX Time to exit swing just need it to spike to $1.27', 'ENVX', 1.11, null, null],
+  // The first weeks of a year, a day that is coming, and a date on its own.
+  ['$AI just keeps dropping. At $11 only 2 weeks ago. Should be a $1 by the 1st of the year', 'AI', 4.42, null, [-1, 1, 'weeks']],
+  ['$EONR I will not be suprise to start 2027 at 0.5/0.6$', 'EONR', 0.23, null, [1, 0.5, 'weeks']],
+  ['$KODK i think we will have a good 2027 start', 'KODK', 11, null, [1, null, 'weeks']],
+  ['$MU $1000 coming Thursday', 'MU', 775, null, [1, 1000, 'weeks']],
+  ['$COST 1100 first target. Before Christmas.', 'COST', 1016, null, [1, 1100, 'weeks']],
   // More ways to say it.
   ["$HOOD wouldn't be surprised if this rips next week", 'HOOD', 75, null, [1, null, 'weeks']],
   ["$VKTX couldn't be more bearish into year end", 'VKTX', 27.5, null, [-1, null, 'weeks']],
