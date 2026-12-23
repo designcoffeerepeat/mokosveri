@@ -55,7 +55,7 @@ export const S_AND_P = new Set(['SPY', 'VOO', 'IVV', 'SPX']);
 // ---------- storage ----------
 // Raise a part's number when what it stores, or how it reads, changes. Rows
 // note it too, so the outlook page then asks for that part again.
-export const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 12, bets: 3 };
+export const VERSION = { likely: 3, analysts: 3, people: 3, crowd: 13, bets: 3 };
 export const partKey = (part, t) => `ol:v${VERSION[part]}:${part}:${t}`;
 const rowKey = (t) => `olrow:v3:${t}`;
 

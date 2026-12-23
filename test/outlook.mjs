@@ -439,6 +439,22 @@ for (const [body, t, price, tag, want] of [
   ['$JBLU now get back up to $4.38. So I can be back at my average.', 'JBLU', 4, null, null],
   ['$RIOT Needs to retest $11.63 and it will if the federal reserve raises interest rates and signals inflation is not being tamed leaving the door open for more rate increases in 2027.', 'RIOT', 17.7, null, [-1, 11.63, null]],
   ['$PATH Same thing every day. dead money until next year.', 'PATH', 9, null, [-1, null, 'weeks']],
+  // A day that has just gone by is not next year's, and some write the day first.
+  ['$DASH, Opened 11/1 $195C @ $0.75 BULLISH', 'DASH', 179.7, null, [1, null, 'weeks']],
+  ['$DASH holding my Oct 20 $195 calls, printing', 'DASH', 179.7, null, null],
+  ['$DASH grabbed some 1/15 $170p', 'DASH', 179.7, null, [-1, null, 'weeks']],
+  ['$DASH sold 1/15 $195C bullish', 'DASH', 179.7, null, null],
+  ["$WOLF I had leaps that got wrecked. 29 days left on my leaps 2 of 1/100 at .01.", 'WOLF', 29, null, null],
+  // How fast it went, a level on a chart, and a price that comes second.
+  ['$NNE $30, >$6 in just 6 months, insane', 'NNE', 6.6, null, null],
+  ['$NNE this will double in just 6 months', 'NNE', 6.6, null, [1, null, 'near']],
+  ['$RDW The price is running a falling wedge and very close to long term supports.', 'RDW', 6.1, null, null],
+  ['$WOLF Fills gap at 23 before it breaks 31.84 again.', 'WOLF', 30.1, null, null],
+  ['$WOLF fills gap at 23 soon', 'WOLF', 30.1, null, [-1, 23, null]],
+  ['$WEN Closed previous downside gap to $6.25. The downside gap will fill.', 'WEN', 9.24, null, null],
+  ['$CLOV MMs were just letting it fall while retail sold for Christmas presents.', 'CLOV', 4.2, null, null],
+  ["$CAVA algos won't let cava run on the piper upgrade with $78 target.", 'CAVA', 54.5, null, null],
+  ['$ENVX Time to exit swing just need it to spike to $1.27', 'ENVX', 1.11, null, null],
   // The first weeks of a year, a day that is coming, and a date on its own.
   ['$AI just keeps dropping. At $11 only 2 weeks ago. Should be a $1 by the 1st of the year', 'AI', 4.42, null, [-1, 1, 'weeks']],
   ['$EONR I will not be suprise to start 2027 at 0.5/0.6$', 'EONR', 0.23, null, [1, 0.5, 'weeks']],

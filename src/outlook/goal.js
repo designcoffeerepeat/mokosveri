@@ -50,7 +50,7 @@ const GOES = new RegExp(`\\b(?:${[
   `point(?:s|ing) (?:to|towards?)${FILL}`,
   `(?:then|next|on)(?: it'?s| we go)? (?:onto|on to|to)${FILL}`,
   `(?:foundation|set ?up|setting up|primed|ready|poised|on track|on course|gearing up|in line|destined|move|push(?:ing)?|run|breakout) for${FILL}`,
-  `(?:fill(?:s|ing)? (?:the|that|this|a) gap|gap ?fill)(?: down| up)?(?: (?:at|to|for|around|near))?${FILL}`,
+  `(?:fill(?:s|ing)? (?:(?:the|that|this|a) )?gap|gap ?fill)(?: down| up)?(?: (?:at|to|for|around|near))?${FILL}`,
 ].join('|')}) ?$`, 'i');
 const TARGET = /\b(?:price target|target price|targets?|tgt|pt)(?: ?#?\d\b)?(?: (?:price|is|of|to|at|for me|now|still|remains|stays|the|will be|would be))*(?: ?[:=@-])? ?$/i;
 // "Will be 150" is a price only when nothing it could count follows.
@@ -71,7 +71,7 @@ const LEVEL = /^\s?(?:-|\u2013|to )?\s?\$?\d*\s?(?:support|resistance)/i;
 
 // ---------- numbers that are not where it is going ----------
 const WENT = 'was|were|traded|topped|peaked|bottomed|fell|dropped|dipped|slid|sank|tanked|crashed|plunged|tumbled|pulled|came|went|got|bounced|rallied|ran|climbed|rose|jumped|popped|spiked|ripped|gapped|recovered|returned|rebounded|closed|opened';
-const NOT_GOAL = new RegExp(`\\b(?:support|resistance|break-?even|(?<!new )\\b(?:lows?|highs?|peak) of|avg|average|cost(?: basis)?|bought|buy(?:s|ing)?(?: (?:more|again|in|back))?|sales|purchases|bounc(?:e|es|ing) off|trad(?:es|ing)|sit(?:s|ting)|hover(?:s|ing)|priced|currently|added|entered|entry|(?:last|prior|previous) close|sold|stop(?:[- ]loss)?|strike|trigger|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|unless|until|till?|since|from|open(?:ing)?(?= at| around| near)|(?:${WENT})(?: (?:back|down|up|off|all the way|straight|right|to|sub|past|through|as (?:low|high) as))*)(?: (?:is|was|at|a|the|in|around|near|of|above|over|below|under|it|for|between|from|about))* ?$`, 'i');
+const NOT_GOAL = new RegExp(`\\b(?:support|resistance|break-?even|(?<!new )\\b(?:lows?|highs?|peak) of|avg|average|cost(?: basis)?|bought|buy(?:s|ing)?(?: (?:more|again|in|back))?|sales|purchases|bounc(?:e|es|ing) off|trad(?:es|ing)|sit(?:s|ting)|hover(?:s|ing)|priced|currently|added|entered|entry|(?:last|prior|previous) close|closed(?: (?:the|a|that|its|previous|prior|last|down(?:side)?|up(?:side)?))*(?: gaps?(?: to| at)?)?|sold|stop(?:[- ]loss)?|strike|trigger|vwap|ceiling|floor|hold(?:s|ing)?|held|defend|clear|unless|until|till?|since|from|open(?:ing)?(?= at| around| near)|(?:${WENT})(?: (?:back|down|up|off|all the way|straight|right|to|sub|past|through|as (?:low|high) as))*)(?: (?:is|was|at|a|the|in|around|near|of|above|over|below|under|it|for|between|from|about))* ?$`, 'i');
 // "Entry 17 Apr at 164": a deal already done, with its date.
 const DONE_ON = /\b(?:entry|entered|added|bought|sold|avg|average|cost(?: basis)?|closed?|opened)(?: (?:on|from|in|was|is))* ?~+(?: (?:at|was|is|for|near|around))? ?$/i;
 // "Try to break 300", "was about to dive into the 200s": an attempt, not a call.
