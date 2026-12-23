@@ -116,14 +116,15 @@ const COMMON = [
   R("\\b((?:by|in|for|into|heading into|through|until|of|before) )?(20[2-9]\\d)\\b|(?<![\\w'])'(2[6-9]|3\\d)(?![\\w'])|(?<![$\\w.,])(2[6-9]|3\\d)'(?!\\w)", (m, c, before, after) => {
     const y = yearOf(m[2] || m[3] || m[4]);
     // "Trades at 5 times 2027 earnings" is a yardstick, not a time frame.
-    if (/^[\s-]*(?:fy|fiscal|eps|earnings|estimates?|revenues?|sales|consensus|guidance|profits?|ebitda|cash[- ]flow|fcf|p\/?e)\b/i.test(after)) return null;
+    if (/^[\s-]*(?:fy|fiscal|eps|earnings|estimates?|revenues?|sales|consensus|guidance|profits?|ebitda|cash[- ]flow|fcf|p\/?e|(?:senior |convertible )?(?:bonds?|notes?|debt|converts?|convertibles?|loans?)|maturit\w+)\b/i.test(after)) return null;
     if (/^for/i.test(m[1] || '') && /\b(?:p\/?e|eps|earnings|sales|revenues?|multiple|guidance|estimates?)\s*$/i.test(before)) return null;
     if (y <= c.Y || y > c.Y + 25 || /\b(fiscal|fy)\s*$/i.test(before) || /[$,.\d]$/.test(before)) return null;
+    if (/^until/i.test(m[1] || '')) return `${y - 1}-12-31`;
     if (/^before/i.test(m[1] || '')) return y > c.Y + 1 ? `${y - 1}-12-31` : null;
     return y === c.Y + 1 && /^by/i.test(m[1] || '') ? null : `${y}-12-31`;
   }),
   R('\\b(?:this time next year|(?:a|one) year from now|within a year|(?:over|in|within) the (?:next|coming) year|(?:(?:over|in|within|for) (?:the next )?)?(?:12|twelve)[- ]months?|(?:one|1|a)[- ](?:year|yr) (?:price )?(?:target|view|outlook|forecast))\\b(?! (?:low|high)s?\\b)', (m, c, before) => (/\b(past|last|previous|trailing)\s*$/i.test(before) || looksBack(before) ? null : addDays(c.said, 365))),
-  R('\\b(?:by |in |for )?next (?:year|yr)\\b(?!\'s (?:earnings|eps|estimates?|sales|revenues?|profits?))', (m, c) => `${c.Y + 1}-12-31`),
+  R('\\b(?:by |in |for )?next (?:year|yr)\\b(?!\'s (?:earnings|eps|estimates?|sales|revenues?|profits?))', (m, c, before) => `${/\b(?:un)?till?\s*$/i.test(before) ? c.Y : c.Y + 1}-12-31`),
   // "His top 10-year pick".
   R('\\b(\\d{1,2}|two|three|five|ten)[- ]year (?:pick|hold|bet|idea|play|horizon|outlook|(?:price )?target|view|call|plan|forecast|time ?frame)\\b', (m, c) => addDays(c.said, 365 * count(m[1]))),
   // Spans: "in 6 to 9 months", "within two weeks", "over the next few months".
