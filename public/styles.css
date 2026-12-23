@@ -179,6 +179,8 @@ tr.click:hover td { background: var(--surface-2); }
 .price-big .p { font: 500 32px var(--mono); letter-spacing: -0.02em; }
 .price-big .c { font: 14px var(--mono); }
 
+/* Sits right under the price chart on the ticker page. */
+#tkScore { margin-top: 16px; }
 .score-card { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0; overflow: hidden; }
 .score-main { padding: 26px 28px; border-right: 1px solid var(--line); }
 .score-move { padding: 26px 28px; }

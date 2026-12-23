@@ -399,16 +399,16 @@ function paintShell(h) {
   app.innerHTML = `
     ${headHtml(h)}
 
-    <div id="tkTop">
+    <div id="tkRead">
       <div class="loading-note"><div class="spinner sm"></div>Pulling SEC filings, analyst actions, news and social chatter…</div>
       ${skel(4)}
-      ${skel(3)}
     </div>
-    ${chainOk(h) ? '<div id="olWrap"><h2 class="section">What could happen next <small class="muted">in weeks, the near term and the long term</small></h2><div id="olBox"></div></div>' : ''}
-    <div id="tkNews"></div>
 
     <h2 class="section">Price chart</h2>
     <div class="card chart-box pc" id="chartBox"></div>
+    <div id="tkScore">${skel(3)}</div>
+    ${chainOk(h) ? '<div id="olWrap"><h2 class="section">What could happen next <small class="muted">in weeks, the near term and the long term</small></h2><div id="olBox"></div></div>' : ''}
+    <div id="tkNews"></div>
     <div id="keyWrap">${h.type === 'Index' ? '' : `<h2 class="section">Key numbers</h2>${skel(3)}`}</div>
     ${lensOk(h) ? '<div id="lensWrap"><h2 class="section">AI lenses <small class="muted">tap a question, answered from real filings and prices</small></h2><div id="lensBox"></div></div>' : ''}
     ${chainOk(h) ? '<div id="chainWrap"><h2 class="section">Options chain <small class="muted">calls and puts by strike, tap a call for the covered call calculator</small></h2><div id="chainBox"></div><div id="ccxBox"></div></div>' : ''}
@@ -448,7 +448,8 @@ async function renderTicker(t) {
       app.innerHTML = `<div class="err"><h2>Could not analyze ${esc(t)}</h2><p class="muted">${esc(r.e.message)}</p><p><a href="#/">Back to the buzz board</a></p></div>`;
       return;
     }
-    $('#tkTop').innerHTML = `<div class="err" style="padding:20px 0"><p>Prices are up to date, but the full analysis could not load: <span class="muted">${esc(r.e.message)}</span></p><p><a href="#/t/${encodeURIComponent(t)}" id="tkRetry">Try again</a></p></div>`;
+    $('#tkRead').innerHTML = `<div class="err" style="padding:20px 0"><p>Prices are up to date, but the full analysis could not load: <span class="muted">${esc(r.e.message)}</span></p><p><a href="#/t/${encodeURIComponent(t)}" id="tkRetry">Try again</a></p></div>`;
+    $('#tkScore').innerHTML = '';
     $('#tkRest').innerHTML = '';
     if ($('#keyWrap')) $('#keyWrap').innerHTML = '';
     $('#tkRetry').addEventListener('click', (ev) => {
@@ -575,9 +576,8 @@ function fillAnalysis(a) {
   if (!chainOk(a) && $('#olWrap')) $('#olWrap').remove();
   $('#tkName').textContent = a.name;
   $('#tkSub').innerHTML = subLine(a);
-  $('#tkTop').innerHTML = `
-    ${plainHtml}
-
+  $('#tkRead').innerHTML = plainHtml;
+  $('#tkScore').innerHTML = `
     <div class="card score-card">
       <div class="score-main">
         <div class="lbl">Signal balance</div>
