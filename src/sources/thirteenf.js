@@ -7,7 +7,8 @@ import { issuerKey } from '../outlook/names.js';
 // Notable managers. CIKs are SEC identifiers; names are who people know them by.
 export const INVESTORS = [
   { id: 'burry', person: 'Michael Burry', fund: 'Scion Asset Management', cik: '0001649339', style: 'Deep value, contrarian' },
-  { id: 'buffett', person: 'Warren Buffett', fund: 'Berkshire Hathaway', cik: '0001067983', style: 'Long term value' },
+  // Warren Buffett handed it to Greg Abel at the end of 2025.
+  { id: 'buffett', person: 'Greg Abel', fund: 'Berkshire Hathaway', cik: '0001067983', style: 'Long term value' },
   // Pershing Square reports under this number since August 2025. The old filer
   // (0001336528) sent its last one in May 2026.
   { id: 'ackman', person: 'Bill Ackman', fund: 'Pershing Square', cik: '0002026053', style: 'Concentrated activist' },
