@@ -236,8 +236,9 @@ export function pastBreakouts(bars, spyBars, look = 63) {
     hi = Math.max(...bars.slice(i - look, i).map((b) => b.h));
     if (bars[i].c > hi && bars[i - 1].c <= hi && i - lastEv >= 21) {
       lastEv = i;
-      const avgV = bars.slice(Math.max(0, i - 20), i).reduce((a, b) => a + b.v, 0) / Math.min(20, i);
-      const ev = { i, day: day(bars[i]), level: hi, volume: avgV ? bars[i].v / avgV : null };
+      const vols = bars.slice(Math.max(0, i - 20), i).filter((b) => !b.closeOnly);
+      const avgV = vols.length ? vols.reduce((a, b) => a + b.v, 0) / vols.length : 0;
+      const ev = { i, day: day(bars[i]), level: hi, volume: avgV && !bars[i].closeOnly ? bars[i].v / avgV : null };
       if (i + 20 < n) {
         ev.held = bars[i + 10].c > hi;
         ev.ret20 = (bars[i + 20].c / bars[i].c - 1) * 100;

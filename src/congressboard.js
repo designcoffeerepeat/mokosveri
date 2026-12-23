@@ -14,6 +14,7 @@
 // Data: up to three years of trades from the Capitol Trades feed, backfilled a
 // few pages per run, and Yahoo daily closes. Everything is kept in D1
 // (migration 0006) so each run stays inside the Workers Free subrequest budget.
+import { repairDaily } from './sources/gaps.js';
 import { getJSON, BROWSER_UA, cached, daysAgo, yahooSymbol, settle } from './util.js';
 import { writesToday } from './d1meter.js';
 
@@ -143,7 +144,7 @@ export async function syncTrades(env) {
 // Daily closes as parallel arrays of YYYY-MM-DD dates and prices.
 export function seriesFrom(r) {
   const ts = r.timestamp || [];
-  const close = (r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close) || [];
+  const close = repairDaily(r, '1d').q.close || [];
   const off = (r.meta && r.meta.gmtoffset) || 0;
   const d = [];
   const c = [];

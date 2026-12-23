@@ -3,6 +3,7 @@
 // warmed up at the left edge of the chart. Intraday ranges include pre-market
 // and after hours bars, tagged by session so the chart can shade them.
 import { getJSON, cached, BROWSER_UA, yahooSymbol } from '../util.js';
+import { repairDaily } from './gaps.js';
 
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 
@@ -129,7 +130,7 @@ export async function priceHistory(env, ticker, range) {
   // Ranges that share a download (3M, 6M, YTD, 1Y) share the cache entry too.
   const raw = await cached(env, `hist:v1:${ticker}:${cfg.fetch}:${cfg.interval}:${cfg.prePost ? 1 : 0}`, cfg.ttl, async () => {
     const r = await download(ticker, cfg);
-    const q = r.indicators.quote[0];
+    const { q } = repairDaily(r, cfg.interval);
     // Keep only what shapeHistory reads, so cache rows stay small.
     return {
       meta: {

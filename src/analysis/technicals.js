@@ -63,6 +63,8 @@ export function computeTechnicals(bars, benchBars = null) {
   if (!bars || bars.length < 30) return null;
   const c = bars.map((b) => b.c);
   const v = bars.map((b) => b.v);
+  // Averages skip bars whose volume is unknown (see sources/gaps.js).
+  const known = bars.filter((b) => !b.closeOnly).map((b) => b.v);
   const last = c[c.length - 1];
   const n = c.length;
 
@@ -89,10 +91,10 @@ export function computeTechnicals(bars, benchBars = null) {
   const vol20 = isFinite(volRaw) ? volRaw : null;
 
   const a14 = atr(bars, 14);
-  const avgVol20 = sma(v.slice(0, -1), 20);
-  const avgVol50 = sma(v, Math.min(50, n));
+  const avgVol20 = sma(known.slice(0, -1), 20);
+  const avgVol50 = sma(known, Math.min(50, known.length));
   const relVol = avgVol20 ? v[n - 1] / avgVol20 : null;
-  const vol5 = sma(v, 5);
+  const vol5 = sma(known, 5);
   const relVol5 = avgVol50 ? vol5 / avgVol50 : null;
 
   const year = c.slice(-252);
@@ -119,7 +121,7 @@ export function computeTechnicals(bars, benchBars = null) {
 
   return {
     price: last,
-    change1d: pct(last, c[n - 2]),
+    change1d: bars[n - 1].gap ? null : pct(last, c[n - 2]),
     ret5d: ret(5),
     ret1m: ret(21),
     ret3m: ret(63),
@@ -166,7 +168,7 @@ export function basicQuote(bars, meta = {}) {
   const ls = (bars || []).map((b) => b.l).filter((x) => x > 0);
   return {
     price: last,
-    change1d: prev ? pct(last, prev) : null,
+    change1d: prev && !(n > 1 && bars[bars.length - 1].gap) ? pct(last, prev) : null,
     ret5d: ret(5),
     ret1m: ret(21),
     ret3m: ret(63),
