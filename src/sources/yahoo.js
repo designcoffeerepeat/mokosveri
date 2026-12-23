@@ -1,6 +1,7 @@
 // Yahoo Finance public endpoints: price history (no auth), quote summary (needs
 // a cookie + crumb pair, cached), and news search.
 import { getJSON, fetchWithTimeout, cached, BROWSER_UA, yahooSymbol, cleanTicker } from '../util.js';
+import { repairDaily } from './gaps.js';
 
 const H = { 'User-Agent': BROWSER_UA, Accept: 'application/json' };
 
@@ -21,18 +22,28 @@ export async function fetchChart(ticker, range = '1y', interval = '1d') {
   // A ticker on its first trading day can come back with a meta price and no
   // daily bars yet, so only give up when neither is there.
   if (!r || (!r.timestamp && !(r.meta && r.meta.regularMarketPrice > 0))) throw new Error('No price data');
-  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const { q, closeOnly } = repairDaily(r, interval);
   const ts = r.timestamp || [];
   const col = (k) => q[k] || [];
   const bars = [];
+  let hole = false;
   for (let i = 0; i < ts.length; i++) {
     // Yahoo sometimes sends null, zero or partial bars (missing high/low).
     // A zero close turns log returns into Infinity and volatility into NaN,
     // so drop bad closes and fill gaps from the close.
     const c = Number(col('close')[i]);
-    if (!(c > 0) || !isFinite(c)) continue;
+    if (!(c > 0) || !isFinite(c)) {
+      hole = true;
+      continue;
+    }
     const fin = (x) => (x != null && isFinite(x) && x > 0 ? Number(x) : c);
-    bars.push({ t: ts[i], o: fin(col('open')[i]), h: Math.max(fin(col('high')[i]), c), l: Math.min(fin(col('low')[i]), c), c, v: Number(col('volume')[i]) || 0 });
+    const b = { t: ts[i], o: fin(col('open')[i]), h: Math.max(fin(col('high')[i]), c), l: Math.min(fin(col('low')[i]), c), c, v: Number(col('volume')[i]) || 0 };
+    // closeOnly: volume, high and low are unknown. gap: the session before this
+    // bar is missing, so the bar before it is not the previous close.
+    if (closeOnly.has(i)) b.closeOnly = true;
+    if (hole && bars.length) b.gap = true;
+    hole = false;
+    bars.push(b);
   }
   const m = r.meta || {};
   // No usable daily bar yet (first session of a new listing): one bar from

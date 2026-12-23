@@ -31,7 +31,7 @@ export function rangeStats(bars, days, price = null) {
 export function momentum(bars) {
   if (!bars || bars.length < 15) return {};
   const n = bars.length;
-  const prev10 = bars.slice(-11, -1).map((b) => b.v || 0);
+  const prev10 = bars.slice(-11, -1).filter((b) => !b.closeOnly).map((b) => b.v || 0);
   const avg10 = prev10.reduce((s, v) => s + v, 0) / (prev10.length || 1);
   const a = atr(bars, 14);
   const last = bars[n - 1].c;
