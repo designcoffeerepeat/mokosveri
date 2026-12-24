@@ -51,3 +51,8 @@
 }
 .ccx-show-sm { display: none; }
 @media (max-width: 600px) { .ccx-show-sm { display: inline; } }
+/* Own ticker box (Options Research) */
+.ccx-tk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; padding: 6px 18px 10px; }
+.ccx-tk .ox-f { width: 260px; max-width: 100%; }
+.ccx-tk-info { font-size: 13.5px; padding-bottom: 10px; min-width: 0; }
+@media (max-width: 600px) { .ccx-tk { padding: 6px 12px 8px; } .ccx-tk .ox-f { width: 100%; } .ccx-tk-info { padding-bottom: 0; } }

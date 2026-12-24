@@ -307,7 +307,8 @@ function save(t, v) {
 }
 
 // mountCoveredCall(box, { ticker, api }) returns { setChain(d), fill({ expiration, strike }) }.
-export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call calculator' } = {}) {
+// ownTicker adds a ticker box so the calculator loads any stock by itself.
+export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call calculator', ownTicker = false } = {}) {
   const st = {
     ticker: '',
     name: '',
@@ -323,6 +324,8 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
     basis: '',
     goal: { kind: 'usd', amount: '', within: '30', date: '', otm: true, maxChance: '1', sort: 'safe', view: 'best' },
     ran: false,
+    tkBusy: '',
+    tkErr: '',
     busy: '',
     err: '',
     cl: { price: '', exp: null, expTouched: false, strike: null, contracts: null, premium: '', dateIso: '' },
@@ -663,12 +666,23 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
 
   // ---------- paint ----------
   function paint() {
-    if (!st.ticker) {
+    if (!st.ticker && !ownTicker) {
       box.innerHTML = '';
       return;
     }
     const active = document.activeElement;
     const focusId = active && box.contains(active) ? active.id : null;
+    const tkRow = ownTicker
+      ? `<form class="ccx-tk" id="ccxTkForm" autocomplete="off">
+        <label class="ox-f"><span>Ticker</span><div class="ox-join"><input id="ccxTk" type="text" value="${esc(st.tkBusy || st.ticker)}" placeholder="e.g. AAPL" spellcheck="false" autocapitalize="characters" aria-label="Ticker for the covered call calculator" /><button type="submit"${st.tkBusy ? ' disabled' : ''}>${st.tkBusy ? 'Loading…' : 'Load'}</button></div></label>
+        <div class="ccx-tk-info">${st.tkErr ? `<span class="down">${esc(st.tkErr)}</span>` : st.ticker && st.price ? `<b><span data-ticker="${esc(st.ticker)}">${esc(st.ticker)}</span></b> ${esc(st.name)} <span class="mono">$${fmt(st.price)}</span>` : '<span class="muted">Type a stock or ETF you own shares of.</span>'}</div>
+      </form>`
+      : '';
+    if (!st.ticker) {
+      box.innerHTML = `<div class="card ox-card ccx"><div class="card-h ccx-head"><h3>${esc(title)}</h3></div>${tkRow}<p class="muted ccx-pad">${st.tkBusy ? 'Loading the option chain…' : 'Load a ticker to find covered calls for an income goal, or run the classic covered call numbers.'}</p></div>`;
+      if (focusId) box.querySelector(`#${focusId}`)?.focus();
+      return;
+    }
     const tabs = [
       ['goal', 'Reach a goal'],
       ['classic', 'Classic calculator'],
@@ -681,7 +695,8 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
           : `<p class="muted ccx-pad">No listed option chain for ${esc(st.ticker)} right now, so the goal finder has no live quotes to search. The classic calculator still works with your broker's prices.</p>`
         : classicHtml();
     box.innerHTML = `<div class="card ox-card ccx">
-      <div class="card-h ccx-head"><h3>${esc(title)}</h3><span class="muted ccx-sub">${esc(st.ticker)} at $${fmt(st.price)}</span></div>
+      <div class="card-h ccx-head"><h3>${esc(title)}</h3>${ownTicker ? '' : `<span class="muted ccx-sub">${esc(st.ticker)} at $${fmt(st.price)}</span>`}</div>
+      ${tkRow}
       <div class="ccx-tabs" role="tablist">${tabs.map(([v, l]) => `<button type="button" role="tab" data-ccx-tab="${v}" aria-selected="${st.tab === v}" class="${st.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${body}
       <div class="ox-msg muted ccx-note">Chance called away uses a lognormal model with each call's implied volatility; delta is shown beside it. Shares can also be called away early, most often just before an ex-dividend date, and you keep the premium either way. If the stock falls you still own the shares and only the premium softens the loss. Estimates, not financial advice.</div>
@@ -697,11 +712,46 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
   box.addEventListener('submit', (e) => {
     e.preventDefault();
     if (e.target.id === 'ccxGoalForm') runGoal();
+    if (e.target.id === 'ccxTkForm') loadTicker(box.querySelector('#ccxTk').value);
   });
+
+  // Loads a ticker's chain, then the expiration about a month out (the usual
+  // covered call window) so the classic tab opens on it.
+  async function loadTicker(raw) {
+    const t = String(raw || '').trim().toUpperCase().replace(/^\$/, '');
+    if (!t || st.tkBusy) return;
+    if (t === st.ticker && st.price) return paint();
+    st.tkBusy = t;
+    st.tkErr = '';
+    paint();
+    try {
+      let d = await api(`/api/options/${encodeURIComponent(t)}`);
+      if (d.chain && d.expirations && d.expirations.length) {
+        const pick = d.expirations.find((e) => daysTo(e) >= 21) ?? d.expirations[d.expirations.length - 1];
+        if (pick !== d.expiration) {
+          const first = d;
+          try {
+            d = await api(`/api/options/${encodeURIComponent(t)}?date=${pick}`);
+          } catch {
+            d = first;
+          }
+          st.tkBusy = '';
+          ctl.setChain({ ...first, symbol: first.symbol || t });
+        }
+      }
+      st.tkBusy = '';
+      ctl.setChain({ ...d, symbol: d.symbol || t });
+    } catch (e) {
+      st.tkBusy = '';
+      st.tkErr = `${t}: ${e.message || 'could not load'}`;
+      paint();
+    }
+  }
   box.addEventListener('change', (e) => {
     const el = e.target;
     const id = el.id;
     const g = st.goal;
+    if (id === 'ccxTk') return loadTicker(el.value);
     if (id === 'ccxShares') {
       st.shares = Math.max(0, parseInt(el.value, 10) || 0);
       st.cl.contracts = null;
@@ -806,6 +856,7 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
       const card = box.querySelector('.ccx');
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
+    load: (t) => loadTicker(t),
     get ticker() {
       return st.ticker;
     },
