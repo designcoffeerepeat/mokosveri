@@ -86,11 +86,46 @@ export function sellPrice(c) {
   return { v: 0, src: 'none' };
 }
 
-// A call's volatility: the quoted IV when it looks sane, else solved from its price.
+// A call's volatility. Solved from the bid/ask mid first, because Yahoo's own
+// IV goes stale or junk (0.00001, a flat 0.5, a few percent) outside market
+// hours and on thin strikes. Yahoo's figure is the fallback when there is no
+// two-sided quote; null when neither is usable.
 export function ivFor(c, S, T, q = 0) {
-  if (c && c.iv > 0.02 && c.iv < 4) return c.iv;
-  const p = c ? (c.bid > 0 && c.ask > 0 ? (c.bid + c.ask) / 2 : sellPrice(c).v) : 0;
-  return callIv(p, S, c ? c.strike : 0, T, RATE, q);
+  if (!c || !(c.strike > 0)) return null;
+  if (c.bid > 0 && c.ask > 0 && c.ask >= c.bid) {
+    const v = callIv((c.bid + c.ask) / 2, S, c.strike, T, RATE, q);
+    if (v != null && v > 0.03 && v < 4) return v;
+  }
+  if (c.iv > 0.05 && c.iv < 4) return c.iv;
+  return null;
+}
+
+// Volatility for every strike of one chain: ivFor where it works, else
+// interpolated from the nearest strikes that have one (flat past the ends).
+// Cached per chain object and price.
+const smileCache = new WeakMap();
+export function chainIvs(chain, S, T, q = 0) {
+  const hit = smileCache.get(chain);
+  if (hit && hit.S === S && Math.abs(hit.T - T) < 1e-4) return hit.map;
+  const calls = [...(chain.calls || [])].filter((c) => c.strike > 0).sort((a, b) => a.strike - b.strike);
+  const known = calls.map((c) => ({ k: c.strike, v: ivFor(c, S, T, q) })).filter((x) => x.v != null);
+  const map = new Map();
+  for (const c of calls) {
+    let v = known.find((x) => x.k === c.strike)?.v ?? null;
+    if (v == null && known.length) {
+      const hiI = known.findIndex((x) => x.k > c.strike);
+      if (hiI === -1) v = known[known.length - 1].v;
+      else if (hiI === 0) v = known[0].v;
+      else {
+        const a = known[hiI - 1];
+        const b = known[hiI];
+        v = a.v + ((b.v - a.v) * (c.strike - a.k)) / (b.k - a.k);
+      }
+    }
+    map.set(c.strike, v);
+  }
+  smileCache.set(chain, { S, T, map });
+  return map;
 }
 
 // Selling calls against shares you own. Contracts are capped at shares / 100.
@@ -176,6 +211,7 @@ function scoreCalls(chains, { price, shares, goal, otmOnly = true, maxChance = 1
     if (days <= 0.05) continue;
     const T = days / 365;
     const target = goalTarget(goal, { price, shares, days });
+    const ivs = chainIvs(ch, ch.price > 0 ? ch.price : price, T, divYield);
     for (const c of ch.calls) {
       if (!(c.strike > 0)) continue;
       if (otmOnly && c.strike <= price) continue;
@@ -183,9 +219,10 @@ function scoreCalls(chains, { price, shares, goal, otmOnly = true, maxChance = 1
       if (!(p.v > 0)) continue;
       const per = p.v * 100;
       const need = nFixed != null ? nFixed : Math.max(1, Math.ceil(target / per - 1e-9));
-      const iv = ivFor(c, price, T, divYield);
+      const iv = ivs.get(c.strike) ?? null;
       const { delta, chance } = callOdds(price, c.strike, T, iv, RATE, divYield);
-      if (chance != null && chance > maxChance) continue;
+      // With a cap set, a call whose chance can't be worked out is left out.
+      if (maxChance < 1 && (chance == null || chance > maxChance)) continue;
       const total = per * need;
       rows.push({
         exp: ch.expiration,
@@ -528,17 +565,21 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
     const ch = clChain();
     return ch ? ch.calls.find((c) => c.strike === k) || null : null;
   };
-  const clIv = (k) => {
-    const q = quote(k);
-    return ivFor(q, clPrice(), Math.max(clDays(), 0.5) / 365, st.divYield) || 0.3;
+  // Solved against the chain's own price (the quotes belong to it), then
+  // applied to whatever stock price is in the form. null = no usable IV.
+  const clIvRaw = (k) => {
+    const ch = clChain();
+    if (!ch) return null;
+    return chainIvs(ch, ch.price > 0 ? ch.price : st.price, Math.max(clDays(), 0.5) / 365, st.divYield).get(k) ?? null;
   };
+  const clIv = (k) => clIvRaw(k) || 0.3;
   const autoPrem = (k) => {
     const q = quote(k);
     const p = sellPrice(q);
     if (p.v > 0) return p;
     const S = clPrice();
     if (!S || !k) return { v: 0, src: 'none' };
-    return { v: +bsCall(S, k, Math.max(clDays(), 0.5) / 365, (q && q.iv > 0.02 && q.iv) || 0.3, RATE, st.divYield).toFixed(2), src: 'estimate' };
+    return { v: +bsCall(S, k, Math.max(clDays(), 0.5) / 365, clIv(k), RATE, st.divYield).toFixed(2), src: 'estimate' };
   };
 
   function snapClassic() {
@@ -562,7 +603,7 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
   }
 
   function classicCalc(k, prem) {
-    return coveredCall({ price: clPrice(), shares: st.shares, contracts: st.cl.contracts, strike: k, premium: prem, days: clDays(), basis: st.basis, iv: clIv(k), rate: RATE, divYield: st.divYield });
+    return coveredCall({ price: clPrice(), shares: st.shares, contracts: st.cl.contracts, strike: k, premium: prem, days: clDays(), basis: st.basis, iv: clIvRaw(k) ?? (clChain() ? null : 0.3), rate: RATE, divYield: st.divYield });
   }
 
   function classicHtml() {
@@ -643,7 +684,7 @@ export function mountCoveredCall(box, { ticker = '', api, title = 'Covered call 
         ${stat('Breakeven', `$${fmt(r.breakeven)}`, '', r.basis != null ? `$${fmt(r.breakevenBasis)} on your cost` : 'Stock price at expiration')}
         ${stat('Downside protection', pct(r.cushionPct, 2), '', `Premium covers a drop to $${fmt(r.breakeven)}`)}
         ${stat('Upside capped at', `$${fmt(k)}`, '', `${signedPct(r.upsideCapPct)} from today`)}
-        ${stat('Chance called away', r.chanceCalled == null ? 'n/a' : pct(r.chanceCalled, 0), '', `Delta ${r.delta == null ? 'n/a' : r.delta.toFixed(2)} · IV ${fmt(clIv(k) * 100, 0)}%`)}
+        ${stat('Chance called away', r.chanceCalled == null ? 'n/a' : pct(r.chanceCalled, 0), '', r.chanceCalled == null ? 'No usable IV in the quotes' : `Delta ${r.delta.toFixed(2)} · IV ${clIvRaw(k) == null ? '30% assumed' : `${fmt(clIvRaw(k) * 100, 0)}%`}`)}
         ${stat('If called, you get', money(r.totalIfCalled), '', `${money(r.proceeds)} for shares + premium`)}
         ${stat('Shares not covered', shares$(r.uncovered), '', r.uncovered ? 'Keep all their upside' : 'Every share is covered')}
       </div>

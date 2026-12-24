@@ -106,3 +106,39 @@ assert.equal(ladderPlan(chains, { ...base, shares: 100, goal: { kind: 'usd', amo
 // No em dashes in UI copy
 assert.ok(!readFileSync(new URL('../public/covcall.js', import.meta.url), 'utf8').includes('\u2014'));
 console.log('covered call tests passed');
+
+// Chance called: IV comes from the quotes, not Yahoo's junk figure
+{
+  const { bsCall, chainIvs } = await import('../public/covcall.js');
+  const S = 100;
+  const T = 30 / 365;
+  const q = (k, iv, junk) => {
+    const m = bsCall(S, k, T, iv);
+    return { strike: k, bid: +(m - 0.02).toFixed(2), ask: +(m + 0.02).toFixed(2), iv: junk };
+  };
+  // Yahoo says 3% overnight on a live 40% vol call: solve from the mid instead
+  const v = ivFor(q(110, 0.4, 0.03), S, T);
+  assert.ok(Math.abs(v - 0.4) < 0.02, `solved ${v}`);
+  // Flat 0.5 placeholder is ignored when there is a two-sided quote
+  assert.ok(Math.abs(ivFor(q(105, 0.25, 0.5), S, T) - 0.25) < 0.02);
+  // No quote and junk IV: none
+  assert.equal(ivFor({ strike: 120, bid: 0, ask: 0, iv: 0.00001 }, S, T), null);
+  // Missing strikes are filled from neighbours
+  const ch = { calls: [q(100, 0.3), { strike: 105, bid: 0, ask: 0, iv: 0 }, q(110, 0.34), { strike: 130, bid: 0, ask: 0, iv: 0 }] };
+  const m = chainIvs(ch, S, T);
+  assert.ok(Math.abs(m.get(105) - 0.32) < 0.02, 'interpolated');
+  assert.ok(Math.abs(m.get(130) - m.get(110)) < 1e-9, 'flat past the end');
+  // Behaviour: chance falls as the strike rises and rises with more time
+  const c = (k, t) => callOdds(S, k, t, 0.3).chance;
+  assert.ok(c(100, T) > c(105, T) && c(105, T) > c(115, T));
+  assert.ok(c(115, 90 / 365) > c(115, T));
+  assert.ok(Math.abs(c(100, T) - 0.5) < 0.03, 'at the money is about a coin flip');
+  // A real-looking case: S=100, K=110, 3 months, 30% vol: about 26%
+  assert.ok(Math.abs(callOdds(100, 110, 0.25, 0.3).chance - 0.26) < 0.01);
+  // Goal search with a chance cap leaves out calls with no IV
+  const e = exp(30);
+  const bad = { symbol: 'X', price: S, expiration: e, calls: [{ strike: 110, bid: 1, ask: 0, iv: 0 }], chain: true };
+  assert.equal(findCalls([bad], { price: S, shares: 100, goal: { kind: 'usd', amount: 10 }, otmOnly: true, maxChance: 0.3, now }).hits.length, 0);
+  assert.equal(findCalls([bad], { price: S, shares: 100, goal: { kind: 'usd', amount: 10 }, otmOnly: true, maxChance: 1, now }).hits[0].chance, null);
+}
+console.log('chance called tests passed');
