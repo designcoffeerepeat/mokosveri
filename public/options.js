@@ -301,15 +301,16 @@ function priceRows(sigma) {
 
 // ---------- covered calls ----------
 // The covered call calculator (goal finder and classic) lives in covcall.js.
-// One widget for the page: render() swaps it back in after each repaint, so
-// its own inputs and results survive.
+// One widget for the page, its own section with its own ticker box: render()
+// swaps it back in after each repaint, so its inputs and results survive. It
+// starts on the page's ticker and is independent after that.
 let ccx = null;
 let ccxEl = null;
 function ccxHost() {
   if (!ccxEl) {
     ccxEl = document.createElement('div');
     ccxEl.id = 'oxCc';
-    ccx = mountCoveredCall(ccxEl, { api: (p) => api(p) });
+    ccx = mountCoveredCall(ccxEl, { api: (p) => api(p), ownTicker: true });
   }
   return ccxEl;
 }
@@ -664,7 +665,7 @@ function render() {
     ${pl}
   </section>`;
   cur = { m, a };
-  out += S.price ? '<div id="oxCcSlot"></div>' : '';
+  out += '<div id="oxCcSlot"></div>';
   out += `<div class="notice"><b>Estimates only, not financial advice.</b> Values before expiration use the Black-Scholes model with each leg's implied volatility, which assumes European exercise and constant volatility. Real option prices also move with changes in volatility, dividends, early assignment and bid/ask spreads. Option quotes may be delayed.</div>`;
   root.innerHTML = out;
   const slot = root.querySelector('#oxCcSlot');
@@ -708,7 +709,7 @@ async function loadTicker(t, date = null, preset = null) {
       S.chainNote = `${S.ticker}${S.name ? ` (${S.name})` : ''}: $${fmt(S.price)}. Option chain unavailable right now, so prices are estimated at ${S.defaultIv}% volatility. Enter real premiums from your broker for accurate results.`;
     }
     ccxHost();
-    ccx.setChain(d);
+    if (!ccx.ticker) ccx.setChain(d);
     if (preset) {
       // Exactly the contract that was tapped, priced from this chain.
       S.strat = preset.strat;
