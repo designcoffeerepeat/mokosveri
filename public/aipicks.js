@@ -56,43 +56,99 @@ export function trackHtml(s, spy) {
   if (!t) return '';
   const vs = spy && spy.ret != null ? t.ret - spy.ret : null;
   return `<dl class="ap-track">
-    <div><dt>Since start</dt><dd>${pct(t.ret)}</dd></div>
+    <div><dt>$100,000 is now</dt><dd>${esc(money(100000 * (1 + t.ret / 100)))} <small>${pct(t.ret)}</small></dd></div>
     <div><dt>vs S&amp;P 500</dt><dd>${vs == null ? 'n/a' : `<span class="${tone(vs)}">${vs > 0 ? '+' : ''}${vs.toFixed(1)} pts</span>`}</dd></div>
     <div><dt>Today</dt><dd>${pct(t.today, 2)}</dd></div>
     <div><dt>Worst drop</dt><dd>${pct(t.maxDD)}</dd></div>
   </dl>`;
 }
 
-// Growth of $100 for every strategy and the S&P 500 since the start.
-export function navChart(d) {
+const money = (v) => (v == null || !isFinite(v) ? 'n/a' : `$${Math.round(v).toLocaleString('en-US')}`);
+const signedMoney = (v) => (v == null || !isFinite(v) ? 'n/a' : `${v >= 0 ? '+' : '-'}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`);
+// Short axis label: $96K, $104.5K, $1.2M.
+const axisMoney = (v) => (Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${(v / 1e3).toFixed(Math.abs(v) < 1e5 && v % 1000 ? 1 : 0)}K`);
+const EXTRA_NOTE = 'Not one of the four AIs';
+
+// The two periods the page can show: the experiment since its start, and a
+// one-year backtest of the same rules (computed, not what anyone traded).
+export function periodOf(d, period) {
+  if (period === 'year' && d.backtest) {
+    const b = d.backtest;
+    return { id: 'year', start: b.start, end: b.end, days: b.days, spy: b.spy, spyStats: b.spyStats, nav: (id) => (b.strategies[id] || {}).nav || [], stats: (id) => b.strategies[id] || null };
+  }
   const tr = d.track;
-  if (!tr || !tr.days || tr.days.length < 2) return '';
-  const series = [...d.strategies.map((s) => ({ id: s.id, label: s.model, v: (s.track && s.track.nav) || [] })), { id: 'spy', label: 'S&P 500', v: tr.spy }];
-  const all = series.flatMap((x) => x.v).filter((x) => x != null);
-  const min = Math.min(...all), max = Math.max(...all), rng = max - min || 1;
-  const W = 640, H = 220, n = tr.days.length;
-  const x = (i) => ((i / (n - 1)) * W).toFixed(1);
-  const y = (v) => (H - 6 - ((v - min) / rng) * (H - 12)).toFixed(1);
-  const base = `<line class="ap-base" x1="0" x2="${W}" y1="${y(100)}" y2="${y(100)}"/>`;
-  const lines = series.map((s) => `<polyline class="ap-l ap-l-${s.id}" style="stroke:${LINE[s.id]}" points="${s.v.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"><title>${esc(s.label)}</title></polyline>`).join('');
-  return `<svg class="ap-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Growth of $100 since ${esc(fmtDay(tr.start))}">${base}${lines}</svg>
-    <div class="ap-axis small muted"><span>${esc(fmtDay(tr.start))}</span><span>${esc(fmtDay(tr.end))}</span></div>`;
+  if (!tr) return null;
+  const byId = new Map(d.strategies.map((s) => [s.id, s]));
+  return { id: 'exp', start: tr.start, end: tr.end, days: tr.days, spy: tr.spy, spyStats: tr.spyStats, nav: (id) => (byId.get(id)?.track?.nav) || [], stats: (id) => byId.get(id)?.track || null };
 }
 
-export function scoreboardHtml(d) {
-  const tr = d.track;
-  if (!tr) return '';
-  const rows = d.strategies.filter((s) => s.track).sort((a, b) => b.track.ret - a.track.ret);
-  const spy = tr.spyStats || {};
-  const row = (id, label, t, extra = '') => `<tr${extra}><td><span class="ap-key" style="background:${LINE[id]}"></span>${esc(label)}</td><td class="mono">${pct(t.ret)}</td><td class="mono">${pct(t.today, 2)}</td><td class="mono">${pct(t.maxDD)}</td><td class="mono hide-sm">${pct(t.worstDay)}</td></tr>`;
-  return `<section class="ap-sec" id="ap-track"><h2 class="section">Track record <small class="muted">since ${esc(fmtDay(tr.start))}, updated after each close</small></h2>
+// Account balance chart: each strategy's $100,000 over time next to the same
+// money in the S&P 500. The four AIs are solid; the extra rules are faint.
+export function balanceChart(d, per, budget = 100000) {
+  if (!per || !per.days || per.days.length < 2) return '';
+  const four = new Set(d.four || ['chatgpt', 'claude', 'gemini', 'grok']);
+  const k = budget / 100;
+  const series = [...d.strategies.map((s) => ({ id: s.id, label: s.model, extra: !four.has(s.id), v: per.nav(s.id).map((x) => x * k) })), { id: 'spy', label: 'S&P 500', v: per.spy.map((x) => x * k) }];
+  const all = series.flatMap((x) => x.v).filter((x) => x != null && isFinite(x));
+  if (!all.length) return '';
+  const lo = Math.min(...all, budget), hi = Math.max(...all, budget), pad = (hi - lo) * 0.06 || budget * 0.02;
+  const min = lo - pad, max = hi + pad, rng = max - min;
+  const W = 640, H = 240, n = per.days.length;
+  const x = (i) => ((i / (n - 1)) * W).toFixed(1);
+  const y = (v) => (H - ((v - min) / rng) * H).toFixed(1);
+  // Three gridlines at round dollar amounts, labeled at the left.
+  const step = [1e3, 2e3, 2.5e3, 5e3, 1e4, 2e4, 2.5e4, 5e4, 1e5].find((s) => rng / s <= 4) || 1e5;
+  const ticks = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) ticks.push(v);
+  const grid = ticks.map((v) => `<line class="${v === budget ? 'ap-base' : 'ap-grid'}" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"/>`).join('');
+  const labels = ticks.map((v) => `<span style="top:${((H - ((v - min) / rng) * H) / H) * 100}%">${esc(axisMoney(v))}</span>`).join('');
+  const order = [...series.filter((s) => s.extra), ...series.filter((s) => !s.extra)];
+  const lines = order.map((s) => `<polyline class="ap-l ap-l-${s.id}${s.extra ? ' ap-l-extra' : ''}" style="stroke:${LINE[s.id]}" points="${s.v.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"><title>${esc(s.label)}: ${esc(money(s.v[s.v.length - 1]))}</title></polyline>`).join('');
+  // In the backtest, mark where the experiment began.
+  const ei = per.id === 'year' && d.track ? per.days.indexOf(d.track.start) : -1;
+  const mark = ei > 0 ? `<line class="ap-mark" x1="${x(ei)}" x2="${x(ei)}" y1="0" y2="${H}"/>` : '';
+  const markLab = ei > 0 ? `<span class="ap-mark-l small muted${ei / (n - 1) > 0.5 ? ' flip' : ''}" style="left:${(ei / (n - 1)) * 100}%">Experiment starts ${esc(fmtDay(d.track.start))}</span>` : '';
+  const yr = (iso) => (per.id === 'year' ? ` ${esc(String(iso).slice(0, 4))}` : '');
+  return `<div class="ap-cwrap"><div class="ap-ylab small muted" aria-hidden="true">${labels}</div><div class="ap-plot">${markLab}<svg class="ap-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Value of $100,000 in each strategy from ${esc(fmtDay(per.start))} to ${esc(fmtDay(per.end))}">${grid}${mark}${lines}</svg></div></div>
+    <div class="ap-axis small muted"><span>${esc(fmtDay(per.start))}${yr(per.start)}</span><span>${esc(fmtDay(per.end))}${yr(per.end)}</span></div>`;
+}
+
+// One balance tile: $100,000 became $X.
+export function balanceTile(id, label, st, budget, extra = false) {
+  if (!st || st.ret == null) return '';
+  const now = budget * (1 + st.ret / 100);
+  const todayUsd = st.today == null ? null : (now / (1 + st.today / 100)) * (st.today / 100);
+  return `<div class="ap-bal${extra ? ' extra' : ''}${id === 'spy' ? ' bench' : ''}">
+    <span class="ap-bal-n"><span class="ap-key" style="background:${LINE[id]}"></span>${esc(label)}</span>
+    <b class="mono">${esc(money(now))}</b>
+    <span class="mono small"><span class="${tone(st.ret)}">${esc(signedMoney(now - budget))}</span> · ${pct(st.ret)}</span>
+    <span class="small muted">Today ${todayUsd == null ? 'n/a' : `<span class="${tone(todayUsd)}">${esc(signedMoney(todayUsd))}</span>`} · worst drop ${pct(st.maxDD)}</span>
+  </div>`;
+}
+
+export function moneyHtml(d, period = 'exp') {
+  const per = periodOf(d, period);
+  if (!per) return '';
+  const budget = d.budget || (d.post && d.post.budget) || 100000;
+  const four = new Set(d.four || ['chatgpt', 'claude', 'gemini', 'grok']);
+  const rank = (list) => list.filter((s) => per.stats(s.id)).sort((a, b) => per.stats(b.id).ret - per.stats(a.id).ret);
+  const mains = rank(d.strategies.filter((s) => four.has(s.id)));
+  const extras = rank(d.strategies.filter((s) => !four.has(s.id)));
+  const tabs = `<div class="rd-filter ap-per" role="tablist">
+      <button type="button" class="chip${per.id === 'exp' ? ' on' : ''}" data-ap-per="exp" role="tab" aria-selected="${per.id === 'exp'}">Since ${esc(fmtDay(d.track && d.track.start))} (the experiment)</button>
+      ${d.backtest ? `<button type="button" class="chip${per.id === 'year' ? ' on' : ''}" data-ap-per="year" role="tab" aria-selected="${per.id === 'year'}">Past year (backtest)</button>` : ''}
+    </div>`;
+  const note =
+    per.id === 'year'
+      ? `<p class="ap-note">Backtest: what each rule would have done with $100,000 starting ${esc(fmtDay(per.start))} ${esc(String(per.start).slice(0, 4))}, computed on past closing prices. Nobody traded this; it shows how the rules behave over a longer stretch.</p>`
+      : `<p class="ap-note">Each rule replayed day by day with its own pretend $100,000 from the experiment's start, on closing prices and without trading costs. These are this page's replays, not the Reddit agents' own balances.</p>`;
+  return `<h2 class="section">What $100,000 became <small class="muted">updated after each close</small></h2>
+    ${tabs}${note}
     <div class="card ap-board">
-      ${navChart(d)}
-      <div class="tbl-wrap"><table class="tbl ap-tbl"><thead><tr><th>Strategy</th><th>Since start</th><th>Today</th><th>Worst drop</th><th class="hide-sm">Worst day</th></tr></thead><tbody>
-        ${rows.map((s) => row(s.id, s.model, s.track)).join('')}${row('spy', 'S&P 500 (SPY)', spy, ' class="ap-bench"')}
-      </tbody></table></div>
-      <p class="small muted">Paper returns of each rule replayed day by day on closing prices from the experiment's start, as this page runs it, without trading costs. They are not the Reddit agents' own results.</p>
-    </div></section>`;
+      <div class="ap-bals">${mains.map((s) => balanceTile(s.id, s.model, per.stats(s.id), budget)).join('')}${balanceTile('spy', 'S&P 500 (SPY)', per.spyStats, budget)}</div>
+      ${balanceChart(d, per, budget)}
+      ${extras.length ? `<p class="small muted ap-extra-h">${esc(EXTRA_NOTE)} (faint lines above):</p><div class="ap-bals ap-bals-x">${extras.map((s) => balanceTile(s.id, s.model, per.stats(s.id), budget, true)).join('')}</div>` : ''}
+    </div>`;
 }
 
 export function strategyCard(s, budget, spy) {
@@ -122,7 +178,7 @@ export function aiPicksHtml(d) {
   const ov = d.overlap && d.overlap.length
     ? `<section class="ap-sec"><h2 class="section">Picked by more than one rule today</h2><div class="ap-agree">${d.overlap.map((o) => `<a class="card ap-agree-i" href="#/t/${encodeURIComponent(o.ticker)}"><b class="mono">${esc(o.ticker)}</b><span class="muted small">${esc(o.by.join(', '))}</span></a>`).join('')}</div></section>`
     : '';
-  const jump = `<nav class="rd-filter ap-jump">${d.track ? '<a class="chip" href="#ap-track" data-ap-jump="ap-track">Track record</a>' : ''}${d.horizons.map((h) => `<a class="chip" href="#ap-${h.id}" data-ap-jump="ap-${h.id}">${esc(h.label)}</a>`).join('')}</nav>`;
+  const jump = `<nav class="rd-filter ap-jump">${d.track ? '<a class="chip" href="#ap-track" data-ap-jump="ap-track">$100,000 over time</a>' : ''}${d.horizons.map((h) => `<a class="chip" href="#ap-${h.id}" data-ap-jump="ap-${h.id}">${esc(h.label)}</a>`).join('')}</nav>`;
   const groups = d.horizons
     .map((h) => {
       const list = d.strategies.filter((s) => s.horizon === h.id);
@@ -134,7 +190,7 @@ export function aiPicksHtml(d) {
     })
     .join('');
   const pend = d.pending ? `<div class="notice">Still loading ${d.pending} price histor${d.pending === 1 ? 'y' : 'ies'}; picks may change in a moment.</div>` : '';
-  return `${jump}${mkt}${pend}${scoreboardHtml(d)}${ov}${groups}`;
+  return `${jump}${mkt}${pend}${d.track ? `<section class="ap-sec" id="ap-track" data-ap-money>${moneyHtml(d, 'exp')}</section>` : ''}${ov}${groups}`;
 }
 
 const METHOD = (d) => `<section class="card lw-method ap-method">
@@ -145,6 +201,7 @@ const METHOD = (d) => `<section class="card lw-method ap-method">
     <li>Where the post leaves a detail open (which 25 stocks Claude holds, how many drugmakers Gemini keeps, the RSI buyer's settings), this page uses the plain reading noted in each rule.</li>
     <li>"S&amp;P 500 stocks" here means ${d ? d.universe.stocks : 56} of its largest companies; a full 500-name scan does not fit the site's free hosting. Sector rotation uses the ${d ? d.universe.funds : 11} SPDR sector funds and the drugmaker rule ${d ? d.universe.drugmakers : 10} large US drugmakers.</li>
     <li>Insider buys count only SEC Form 4 code P open market purchases at a real price in the last ${d ? d.insiderDays : 90} days. Grants, option exercises and $0 transactions are left out, and 10b5-1 plan buys are flagged.</li>
+    <li>"What $100,000 became" gives each rule its own pretend $100,000. "Since Oct 15" replays the rules from the experiment's start. "Past year (backtest)" replays them over the last 252 trading days, before and after the experiment, on past prices only: a test of the rules, not a record of trades.</li>
     <li>The page rebuilds itself every trading day after the 4 PM New York close, and again during the day when someone visits (prices at most a few hours old).</li>
     <li>The track record replays each rule day by day from the experiment's start: Grok rebuys every 21 trading days, the RSI buyer holds each position until RSI tops 55 or 10 days pass, Aurora-R1 holds each position until it falls 8% below its entry, and the others follow their rule each day. "Changed today" compares today's holdings with the last trading day's.</li>
   </ul>
@@ -160,6 +217,26 @@ export async function renderAiPicks(app, api) {
       if (!/^#\/ai-picks\b/.test(location.hash)) return;
       body.innerHTML = aiPicksHtml(d);
       app.querySelector('[data-ap-method]').innerHTML = METHOD(d);
+      const box = body.querySelector('[data-ap-money]');
+      if (box) {
+        let per = 'exp';
+        try {
+          if (localStorage.getItem('apPeriod') === 'year' && d.backtest) per = 'year';
+        } catch {}
+        const draw = () => {
+          box.innerHTML = moneyHtml(d, per);
+          box.querySelectorAll('[data-ap-per]').forEach((b) =>
+            b.addEventListener('click', () => {
+              per = b.dataset.apPer;
+              try {
+                localStorage.setItem('apPeriod', per);
+              } catch {}
+              draw();
+            }),
+          );
+        };
+        draw();
+      }
       body.querySelectorAll('[data-ap-jump]').forEach((a) =>
         a.addEventListener('click', (e) => {
           e.preventDefault();

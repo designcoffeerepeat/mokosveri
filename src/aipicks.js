@@ -31,6 +31,12 @@ export const FETCH_PER_REQUEST = 18; // Yahoo fetches per call (Workers Free all
 export const INSIDER_WINDOW_DAYS = 90;
 // The track record replays every rule from the experiment's start.
 export const TRACK_START = '2026-10-15';
+// The past-year backtest replays the same rules over the last BACKTEST_DAYS
+// trading days. It costs about as much CPU as all the rest, so it is kept in KV
+// and rebuilt only when a new close comes in.
+export const BACKTEST_DAYS = 252;
+export const BACKTEST_KEY = 'aipicks:bt:v1';
+export const FOUR = ['chatgpt', 'claude', 'gemini', 'grok'];
 export const GROK_HOLD_DAYS = 21; // about a month of trading days
 export const RSI_EXIT = 55;
 export const RSI_MAX_DAYS = 10;
@@ -522,6 +528,18 @@ export function trackStats(nav) {
   return { ret: r1(nav[nav.length - 1] - 100, 2), maxDD: r1(maxDrawdown(nav), 1), worstDay: r1(worstDay, 1), today: nav.length > 1 ? r1((nav[nav.length - 1] / nav[nav.length - 2] - 1) * 100, 2) : null };
 }
 
+// Past-year backtest: the replay started BACKTEST_DAYS trading days ago (the
+// 200 day average needs the year before it, which the two-year history has).
+export function backtest(P, days = BACKTEST_DAYS) {
+  const spyP = P[INDEX];
+  if (!spyP || spyP.d.length < days + 200) return null;
+  const R = replay(P, dayIso(spyP.d[spyP.d.length - 1 - days]));
+  if (!R) return null;
+  const strategies = {};
+  for (const id of Object.keys(R.nav)) strategies[id] = { ...trackStats(R.nav[id]), nav: R.nav[id].map((x) => r1(x, 2)) };
+  return { start: R.days[0], end: R.days[R.days.length - 1], days: R.days, spy: R.spy.map((x) => r1(x, 2)), spyStats: trackStats(R.spy), strategies };
+}
+
 // Open market insider purchases (Form 4 code P at a real price) in the last
 // INSIDER_WINDOW_DAYS. Grants (A), exercises and conversions (M) and $0
 // transactions never count; 10b5-1 plan buys are flagged.
@@ -555,6 +573,7 @@ export function runStrategies(blob) {
   const R = replay(P);
   const spyTrack = R ? trackStats(R.spy) : null;
   return {
+    P,
     replay: R,
     spyTrack,
     strategies: STRATEGIES.map(({ run, ...st }) => {
@@ -617,7 +636,14 @@ export function overlap(strategies) {
 
 export async function buildAiPicks(env, opts = {}) {
   const { blob, pending, staleLeft } = await loadCloses(env, UNIVERSE, opts.now, opts.fetcher, opts.staleBefore || 0);
-  const { strategies, replay: R, spyTrack } = runStrategies(blob);
+  const { strategies, replay: R, spyTrack, P } = runStrategies(blob);
+  // Reuse the saved backtest while it ends on the same close; rebuild it after
+  // a new close (or when the after-close run has every fresh price).
+  let bt = opts.freshBacktest ? null : await env.CACHE.get(BACKTEST_KEY, 'json').catch(() => null);
+  if (!bt || !R || bt.end !== R.days[R.days.length - 1]) {
+    bt = backtest(P);
+    if (bt && !pending) await env.CACHE.put(BACKTEST_KEY, JSON.stringify(bt), { expirationTtl: 4 * 86400 }).catch(() => {});
+  }
   const held = [...new Set(strategies.flatMap((s) => [...s.holdings, ...s.watch].map((h) => h.ticker)))];
   const insR = await settle(insiderBuys(env, held));
   const ins = (insR.ok && insR.value) || new Map();
@@ -630,6 +656,9 @@ export async function buildAiPicks(env, opts = {}) {
     overlap: overlap(strategies),
     market: spy ? { price: r1(spy.price, 2), vs200: r1(spy.vs200), sma200: r1(spy.sma200, 2), ret1m: r1(spy.ret1m), drawdown1y: r1(maxDrawdown(blob[INDEX].c.slice(-252))) } : null,
     track: R ? { start: R.days[0], end: R.days[R.days.length - 1], days: R.days, spy: R.spy.map((x) => r1(x, 2)), spyStats: spyTrack } : null,
+    backtest: bt,
+    budget: POST.budget,
+    four: FOUR,
     insiderDays: INSIDER_WINDOW_DAYS,
     universe: { stocks: LARGE_CAPS.length, funds: Object.keys(SECTOR_FUNDS).length, drugmakers: DRUGMAKERS.length },
     pending,
@@ -649,7 +678,23 @@ export function closeCutoff(now = Date.now()) {
 export async function runAiPicksJob(env, opts = {}) {
   const now = opts.now || Date.now();
   const cutoff = closeCutoff(now);
-  const d = await buildAiPicks(env, { ...opts, now, staleBefore: now >= cutoff ? cutoff : 0 });
+  const after = now >= cutoff;
+  const d = await buildAiPicks(env, { ...opts, now, staleBefore: after ? cutoff : 0 });
+  // The last batch of the day: rebuild the backtest on the final closes.
+  if (after && !d.staleLeft && !d.pending && !opts.freshBacktest) {
+    const bt = await env.CACHE.get(BACKTEST_KEY, 'json').catch(() => null);
+    if (!bt || bt.builtAfterClose !== d.track?.end) {
+      const P = {};
+      const blob = (await env.CACHE.get(CLOSES_KEY, 'json').catch(() => null)) || {};
+      for (const [t, v] of Object.entries(blob)) if (v && v.c && v.c.length >= 30) P[t] = prep(v);
+      const fresh = backtest(P);
+      if (fresh) {
+        fresh.builtAfterClose = d.track?.end || null;
+        d.backtest = fresh;
+        await env.CACHE.put(BACKTEST_KEY, JSON.stringify(fresh), { expirationTtl: 4 * 86400 }).catch(() => {});
+      }
+    }
+  }
   await savePicks(env, d);
   return { pending: d.pending, staleLeft: d.staleLeft, end: d.track && d.track.end };
 }
