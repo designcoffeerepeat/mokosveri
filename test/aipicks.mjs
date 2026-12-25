@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import { rsi } from '../src/analysis/technicals.js';
 import {
-  rsiSeries, prep, statsAt, idxAt, replay, trackStats, closeCutoff, runAiPicksJob, AIPICKS_KEY, TRACK_START,
+  rsiSeries, prep, statsAt, idxAt, replay, trackStats, BACKTEST_DAYS, BACKTEST_KEY, FOUR, closeCutoff, runAiPicksJob, AIPICKS_KEY, TRACK_START,
   smoothness, maxDrawdown, stats, grokRule, rsiRule, auroraRule, auroraSignals, AURORA_STOP, chatgptRule, geminiRule, claudeRule, runStrategies, overlap, loadCloses, insiderBuys, buildAiPicks,
   UNIVERSE, LARGE_CAPS, DRUGMAKERS, SECTOR_FUNDS, FETCH_PER_REQUEST, CLOSES_KEY,
 } from '../src/aipicks.js';
-import { aiPicksHtml, strategyCard, insiderCell } from '../public/aipicks.js';
+import { aiPicksHtml, strategyCard, insiderCell, moneyHtml, balanceTile } from '../public/aipicks.js';
 
 // Closes: n days compounding at `drift` with deterministic noise of size `noise`.
 function series(n = 260, drift = 0.001, noise = 0.01, seed = 7, start = 100) {
@@ -149,7 +149,29 @@ const mk = (spec) => new Map(Object.entries(spec).map(([t, c]) => [t, stats({ c 
   assert.ok(html.includes('$10,000') || html.includes('$4,000'), 'dollar amounts of the $100k');
   assert.ok(d.track && d.track.start >= TRACK_START && d.track.end === '2026-12-02', 'track record from the start to the last close');
   assert.equal(d.track.days.length, d.strategies[0].track.nav.length);
-  assert.ok(html.includes('Track record') && html.includes('Since start') && /Changed today|No changes today|No changes since/.test(html));
+  assert.ok(html.includes('What $100,000 became') && html.includes('$100,000 is now') && /Changed today|No changes today|No changes since/.test(html));
+  // Past-year backtest: 253 replayed days, saved in KV, rendered as its own period.
+  assert.ok(d.backtest && d.backtest.days.length === BACKTEST_DAYS + 1, 'one year backtest');
+  assert.ok(d.backtest.start < d.track.start, 'backtest starts before the experiment');
+  for (const id of FOUR) assert.equal(d.backtest.strategies[id].nav.length, d.backtest.days.length);
+  assert.ok(kv.has(BACKTEST_KEY), 'backtest kept in KV');
+  const yr = moneyHtml(d, 'year');
+  assert.ok(yr.includes('Backtest:') && yr.includes('Past year (backtest)') && yr.includes('aria-selected="true" ') === false);
+  assert.ok(moneyHtml(d, 'exp').includes('not the Reddit agents'), 'replays are labeled as not the post');
+  // The four AIs lead; the extra rules sit apart and faint.
+  const ex = moneyHtml(d, 'exp');
+  assert.ok(ex.indexOf('Not one of the four AIs') > ex.indexOf('ChatGPT'));
+  assert.match(ex, /ap-l-extra/);
+  // A tile: $100,000 at +12.5% is $112,500.
+  const tile = balanceTile('claude', 'Claude', { ret: 12.5, today: 1, maxDD: -3 }, 100000);
+  assert.match(tile, /\$112,500/);
+  assert.match(tile, /\+\$12,500/);
+  // Visitors reuse the saved backtest instead of replaying a year again.
+  const saved = JSON.parse(kv.get(BACKTEST_KEY));
+  saved.marker = 'reused';
+  kv.set(BACKTEST_KEY, JSON.stringify(saved));
+  const d2 = await buildAiPicks(env, { now: 1e12 + 4 * 3600e3 + 2, fetcher });
+  assert.equal(d2.backtest.marker, 'reused');
 
   // The after-close job refetches anything fetched before today's close and saves the page.
   calls = 0;
