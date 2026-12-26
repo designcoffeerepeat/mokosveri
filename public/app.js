@@ -376,7 +376,7 @@ function headHtml(h) {
       <div class="price-big"><div class="p">${fmtNum(h.price)} <span class="muted" style="font-size:14px">${esc(h.currency || '')}</span></div>
         <div class="c ${cls(h.change1d)}">${fmtPct(h.change1d, 2)} today · ${retLine(h)}</div>
         <div class="ext-line" id="extLine" hidden></div>
-        <div class="watch-slot" id="watchSlot"></div></div>
+        <div class="watch-slot" id="watchSlot"></div>${chainOk(h) ? `<a class="sim-link" href="#/sim?t=${encodeURIComponent(h.ticker)}">Paper trade this</a>` : ''}</div>
     </div>`;
 }
 // 1M and 1Y returns, or the return since the first trade for a listing too
@@ -688,6 +688,7 @@ function route() {
   else if (/^#\/trades\b/.test(location.hash)) import('/trades.js').then((o) => o.renderTrades(app, api));
   else if (/^#\/winners\b/.test(location.hash)) import('/winners.js').then((o) => o.renderWinners(app, api));
   else if (/^#\/breakout-watchlist\b/.test(location.hash)) import('/paper.js').then((o) => o.renderPaper(app));
+  else if (/^#\/sim\b/.test(location.hash)) import('/sim.js').then((o) => o.renderSim(app, api));
   else if (/^#\/ai-picks\b/.test(location.hash)) import('/aipicks.js').then((o) => o.renderAiPicks(app, api));
   else if (/^#\/outlook\b/.test(location.hash)) import('/outlookpage.js').then((o) => o.renderOutlook(app, api));
   else if (/^#\/radar\b/.test(location.hash)) import('/radar.js').then((o) => o.renderRadar(app, api));

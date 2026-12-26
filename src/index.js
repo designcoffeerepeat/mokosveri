@@ -27,6 +27,7 @@ import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
 import { runPaper, paperPage } from './paper.js';
+import { handleSim, runSim } from './sim/store.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
 import { buildTrades, TRADES_KEY } from './trades.js';
@@ -153,8 +154,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3, outlook: 50 * 60e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob, outlook: runOutlookJob };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3, outlook: 50 * 60e3, sim: 20 * 3600e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob, outlook: runOutlookJob, sim: runSimJob };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
   // After the close, the day's green YOLO lights are logged for the back test.
@@ -196,13 +197,22 @@ async function runUnusual(env) {
 // Breakout watch added or dropped. It takes one of the 30 options scan runs an
 // hour, 13 minutes after the hourly list rebuild, so it needs no new cron.
 export const PAPER_MINUTE = 13;
+// The paper trading simulator (src/sim/) takes one run a day, 4:43 PM New York
+// time, to fill orders, save the day's values and score old lights.
+export const SIM_MINUTE = 43;
 export function alertJobsAt(ms) {
+  if (new Date(ms).getUTCMinutes() === SIM_MINUTE && nyHour(ms) === 16) return ['sim'];
   const jobs = cronAlertJobs(ms);
   return new Date(ms).getUTCMinutes() === PAPER_MINUTE ? ['paper', ...jobs.filter((j) => j !== 'unusual')] : jobs;
 }
 async function runPaperJob(env) {
   const r = await runPaper(env, { build: await env.CACHE.get(BREAKOUT_KEY, 'json').catch(() => null) });
   await logJob(env, 'paper', r);
+  return r;
+}
+async function runSimJob(env) {
+  const r = await runSim(env);
+  await logJob(env, 'sim', r);
   return r;
 }
 async function runCboard(env) {
@@ -287,7 +297,7 @@ async function handleApi(request, env, ctx, url) {
   }
   // Account, watchlist and quote routes run on their own so background jobs
   // never eat into their per-request limits.
-  const own = (await handleAuth(request, env, path)) || (await handleWatchlist(request, env, path)) || (await handlePins(request, env, path, request.headers.get('cf-connecting-ip') || 'local'));
+  const own = (await handleAuth(request, env, path)) || (await handleWatchlist(request, env, path)) || (await handlePins(request, env, path, request.headers.get('cf-connecting-ip') || 'local')) || (await handleSim(request, env, path));
   if (own) return own;
   // Home page sidebar for logged out visitors: benchmarks and stocks in the news.
   if (path === '/api/homedefault' && request.method === 'GET') return handleHomeDefault(request, env, ctx);
@@ -738,7 +748,7 @@ async function handleApi(request, env, ctx, url) {
   }
 
   if (path === '/api/status') {
-    const names = ['buzz', 'breakout', 'paper', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
+    const names = ['buzz', 'breakout', 'paper', 'sim', 'botrack', 'radar', 'form4', 'daily', 'tickers', 'events', 'cboard'];
     const jobs = {};
     for (const n of names) jobs[n] = await env.CACHE.get(`job:${n}`, 'json');
     const counts = await statusCounts(env);

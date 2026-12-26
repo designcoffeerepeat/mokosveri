@@ -395,6 +395,26 @@ async function buildBoard(ix, now) {
   return { id: ix.id, ix, spot, net, flip, regime: regimeOf(net, spot, flip), em, levels, rows, exps: chains.map((c) => c.expiration), staleAt };
 }
 
+// Just the answer, for the paper trading simulator: do the three indexes agree
+// that dealers absorb or extend moves? Kept 10 minutes, since it takes a dozen
+// or so (cached) chain requests.
+let lastRead = null;
+export function regimeRead(apiFn) {
+  if (lastRead && Date.now() - lastRead.at < 10 * 60e3) return lastRead.p;
+  if (apiFn) api = api || apiFn;
+  const now = Date.now();
+  const p = Promise.all(INDICES.map((ix) => buildBoard(ix, now).then((b) => b.regime).catch(() => null))).then((r) => {
+    const a = agreement(r.filter(Boolean));
+    if (a.state === 'unknown') {
+      lastRead = null;
+      throw new Error('Index option chains are unavailable');
+    }
+    return a;
+  });
+  lastRead = { at: now, p };
+  return p;
+}
+
 async function loadDaily(ix) {
   if (R.daily[ix.id] && Date.now() - R.daily[ix.id].at < 6 * 3600e3) return R.daily[ix.id].bars;
   const d = await api(`/api/chart/${encodeURIComponent(ix.hist)}?range=3mo`);
