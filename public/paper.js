@@ -43,7 +43,7 @@ export function summaryHtml(d) {
 
 // Value over time against the same money in an S&P 500 fund. Two lines on one
 // dollar scale, evenly spaced by day.
-export function chartHtml(days, start, w = 640) {
+export function chartHtml(days, start, w = 640, name = 'This portfolio') {
   const pts = [{ day: null, value: start, spy: start }, ...(days || [])];
   if (pts.length < 3) return '<p class="muted small pp-note">The value over time chart appears after the second trading day.</p>';
   const h = 200;
@@ -69,7 +69,7 @@ export function chartHtml(days, start, w = 640) {
   const mid = Math.round(n / 2);
   const lab = (i) => (i ? fmtDay(pts[i].day) : 'Start');
   const xs = [[0, 'start'], ...(n >= 4 && w > 420 ? [[mid, 'middle']] : []), [n, 'end']].map(([i, a]) => `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="${a}">${esc(lab(i))}</text>`).join('');
-  return `<div class="pp-legend"><span><i class="pp-k me"></i>This portfolio</span><span><i class="pp-k spy"></i>Same money in S&amp;P 500</span></div>
+  return `<div class="pp-legend"><span><i class="pp-k me"></i>${esc(name)}</span><span><i class="pp-k spy"></i>Same money in S&amp;P 500</span></div>
     <div class="pp-plot"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Portfolio value by day, ${usd(start, 0)} at the start and ${usd(pts[n].value)} on ${esc(lab(n))}. The same money in the S&amp;P 500 would be ${usd(pts[n].spy)}.">${grid}${xs}
       <path d="${line('spy')}" class="pp-line spy"/><path d="${line('value')}" class="pp-line me"/>
       <g class="pp-cross" hidden><line y1="${T}" y2="${h - B}"/><circle r="4" class="spy"/><circle r="4" class="me"/></g></svg><div class="pp-tip" hidden></div></div>
