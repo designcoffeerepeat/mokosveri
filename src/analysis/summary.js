@@ -2,6 +2,7 @@
 // (always works), then optionally tightened into a short read by Workers AI.
 // Numbers first, no hand-holding, no dashes.
 import { cached, withBudget } from '../util.js';
+import { leadLine } from '../../public/chartread.js';
 
 const money = (v) => {
   if (v == null || !isFinite(v)) return null;
@@ -99,6 +100,12 @@ export function buildPlainFacts(a) {
   if (t.relVolume && t.relVolume > 1.8) watch.push(`Volume running ${t.relVolume.toFixed(1)}x the 20 day average.`);
   if (t.fromHigh != null && t.fromHigh > -3) watch.push(`Within ${pct(t.fromHigh, 1)} of the 52 week high.`);
   else if (t.fromLow != null && t.fromLow < 5) watch.push(`Within ${pct(t.fromLow, 1)} of the 52 week low.`);
+
+  // A finished chart pattern leads the watch list, ahead of the indicators. It
+  // sits here and not under Bullish or Bearish because, tested on nine years of
+  // prices, these breakouts did not predict which way a stock went next.
+  const pattern = leadLine(a.chartRead);
+  if (pattern) watch.unshift(pattern);
 
   // Analysts
   const an = a.analyst;
@@ -214,6 +221,9 @@ async function aiParagraph(env, a, f) {
   return text;
 }
 
+// The note is rewritten when a chart pattern breaks out or drops off.
+const patternKey = (r) => ((r && r.patterns) || []).filter((p) => p.status === 'confirmed').slice(0, 1).map((p) => `${p.id}${p.dir}${p.brokeOn}`).join('');
+
 // The AI note gets a few seconds; past that the template note is shown and the
 // AI note is cached in the background for the next visit.
 export async function plainSummary(env, a, opts = {}) {
@@ -221,7 +231,7 @@ export async function plainSummary(env, a, opts = {}) {
   let paragraph = null;
   let aiWritten = false;
   try {
-    const p = cached(env, `sum3:${a.ticker}:${a.score}:${(a.news && a.news[0] && a.news[0].title || '').slice(0, 24)}`, 3 * 3600, () => aiParagraph(env, a, f));
+    const p = cached(env, `sum4:${a.ticker}:${a.score}:${(a.news && a.news[0] && a.news[0].title || '').slice(0, 24)}:${patternKey(a.chartRead)}`, 3 * 3600, () => aiParagraph(env, a, f));
     paragraph = await withBudget(p, opts.budgetMs || 5000, null, opts.waitUntil);
     aiWritten = !!paragraph;
   } catch {}

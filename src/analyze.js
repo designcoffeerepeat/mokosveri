@@ -9,6 +9,7 @@ import { fundHoldings } from './sources/fundholdings.js';
 import { apeWisdom, stocktwitsTrending, stocktwitsSentiment } from './sources/social.js';
 import { congressForTicker } from './sources/congress.js';
 import { computeTechnicals, basicQuote } from './analysis/technicals.js';
+import { chartRead, finishedBars } from './analysis/chartread.js';
 import { analystOf } from './outlook/analysts.js';
 import { scoreInsider, scoreTechnical, scoreAnalyst, scorePositioning, scoreCongress, scoreSocial, scoreNews, composite, movePotential } from './analysis/score.js';
 
@@ -193,6 +194,16 @@ export async function analyzeTicker(env, ticker, opts = {}) {
       }
     : null;
 
+  // Patterns, trend, levels and stop from the same year of bars. Shown and
+  // explained, not scored (see README, Chart read). Never worth failing a page.
+  // A fear gauge is not something people accumulate, so it gets no chart read.
+  let chartReading = null;
+  if (!/^\^?(VIX|VVIX|VXN)$/.test(ticker)) {
+    try {
+      chartReading = chartRead(finishedBars(bars, Date.now(), /-USDT?$/.test(ticker)));
+    } catch {}
+  }
+
   const result = {
     ticker,
     name: pr.longName || pr.shortName || px.value.meta.name || INDEX_NAMES[ticker] || ticker,
@@ -212,6 +223,7 @@ export async function analyzeTicker(env, ticker, opts = {}) {
     components,
     // Recent listings get price and simple returns only (marked limited).
     technicals: tech || basicQuote(bars, px.value.meta),
+    chartRead: chartReading,
     firstTradeDate: px.value.meta.firstTradeDate ?? null,
     series: bars.slice(-252).map((b) => [b.t, +b.c.toFixed(4), b.v]),
     insider: insider || { available: false, reason: 'SEC data unavailable right now' },

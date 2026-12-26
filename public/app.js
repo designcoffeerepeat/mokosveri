@@ -1,5 +1,6 @@
 // MX Trader front end. Vanilla JS, hash routing: #/ and #/t/TICKER
 import { mountWatchButton } from './session.js';
+import { chartReadHtml } from './chartread.js';
 import { etfTax, taxCardHtml } from './etftax.js';
 // Coins with long-term power law and rainbow models (kept in step with public/cryptolong.js).
 const CRYPTO_LONG = /^(BTC|ETH|SOL|XRP|BNB|DOGE|ADA|LTC)-USD$/;
@@ -406,6 +407,7 @@ function paintShell(h) {
 
     <h2 class="section">Price chart</h2>
     <div class="card chart-box pc" id="chartBox"></div>
+    <div id="tkChart"></div>
     <div id="tkScore">${skel(3)}</div>
     ${chainOk(h) ? '<div id="olWrap"><h2 class="section">What could happen next <small class="muted">in weeks, the near term and the long term</small></h2><div id="olBox"></div></div>' : ''}
     <div id="tkNews"></div>
@@ -418,7 +420,12 @@ function paintShell(h) {
   mountWatchButton($('#watchSlot'), h.ticker);
   showExtended(h.ticker);
   // The chart loads its own data and is never redrawn when the analysis lands.
-  import('/chart.js').then((c) => c.mountChart($('#chartBox'), h.ticker, api));
+  // The chart read arrives with the analysis and draws its lines on the chart.
+  const box = $('#chartBox');
+  import('/chart.js').then((c) => {
+    box.chart = c.mountChart(box, h.ticker, api);
+    if (box.read) box.chart.setRead(box.read);
+  });
   // The outlook looks ahead with its own data, so it is never redrawn either.
   if (chainOk(h)) import('/outlook.js').then((o) => $('#olBox') && o.mountOutlook($('#olBox'), h.ticker, api));
   // Lenses only fetch when a tile is tapped, so mounting them costs nothing.
@@ -577,6 +584,10 @@ function fillAnalysis(a) {
   $('#tkName').textContent = a.name;
   $('#tkSub').innerHTML = subLine(a);
   $('#tkRead').innerHTML = plainHtml;
+  $('#tkChart').innerHTML = a.type === 'Index' && !a.chartRead ? '' : chartReadHtml(a.chartRead);
+  const cbox = $('#chartBox');
+  cbox.read = a.chartRead || null;
+  if (cbox.chart) cbox.chart.setRead(cbox.read);
   $('#tkScore').innerHTML = `
     <div class="card score-card">
       <div class="score-main">

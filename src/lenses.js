@@ -9,6 +9,8 @@ import { chart, quoteSummary, raw } from './sources/yahoo.js';
 import { latestNews } from './sources/news.js';
 import { computeTechnicals } from './analysis/technicals.js';
 import { cleanCopy } from './analysis/summary.js';
+import { chartRead, finishedBars } from './analysis/chartread.js';
+import { leadLine, trendLine } from '../public/chartread.js';
 import { secQuarterly, valuationOf, valuation, peers, earnings, earningsRelease } from './sources/fundamentals.js';
 
 export const LENS_IDS = ['devil', 'margins', 'earnings', 'convergence', 'macro', 'moat'];
@@ -82,6 +84,8 @@ function techLines(t) {
     ['Return 3 months', pc(t.ret3m)],
     ['Return 1 year', pc(t.ret1y)],
     ['From 52 week high', pc(t.fromHigh)],
+    ['Main trend (Dow theory)', t.chart ? trendLine(t.chart).replace(/\.$/, '') : null],
+    ['Chart pattern', leadLine(t.chart)],
   ]);
 }
 
@@ -177,7 +181,12 @@ async function gather(env, t, need) {
     qs: () => quoteSummary(env, t),
     tech: async () => {
       const c = await chart(env, t, '1y');
-      return computeTechnicals(c.bars);
+      const tech = computeTechnicals(c.bars);
+      if (!tech) return tech;
+      try {
+        tech.chart = chartRead(finishedBars(c.bars));
+      } catch {}
+      return tech;
     },
     sec: () => secQuarterly(env, t),
     peers: () => peers(env, t, 3),

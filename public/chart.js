@@ -18,10 +18,11 @@ const RANGE_WORDS = { '1d': 'today', '5d': 'past 5 days', '1mo': 'past month', '
 const INDS = [
   ['vol', 'Volume', 'Trading volume per bar'],
   ['ma', 'Moving averages', 'Simple moving averages of the close'],
+  ['pat', 'Patterns', 'Lines from the chart read below: pattern edges, trendline, support, resistance and protective stop. Daily time frames only.'],
   ['rsi', 'RSI', 'Relative Strength Index (14). Above 70 is often called overbought, below 30 oversold.'],
   ['macd', 'MACD', 'MACD (12, 26, 9): momentum from the gap between two exponential averages. The bars show MACD minus its signal line.'],
 ];
-const DEFAULTS = { range: '1y', type: 'line', vol: true, ma: true, rsi: false, macd: false };
+const DEFAULTS = { range: '1y', type: 'line', vol: true, ma: true, pat: true, rsi: false, macd: false };
 const KEY = 'chart.prefs.v1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -179,7 +180,33 @@ function tipTime(t, off, interval) {
 // ---------- rendering ----------
 const PANE = { price: 300, ind: 96, axis: 22, gap: 10 };
 
-function build(data, prefs, width) {
+// The chart read's lines as segments on the bars on screen. Lines that start
+// before the first bar shown are cut there. Daily bars only: the read is made
+// from daily bars, and weekly or intraday bars would put the points elsewhere.
+export function readLines(read, bars) {
+  if (!read || bars.length < 2) return [];
+  const t0 = bars[0].t;
+  const idx = (t) => {
+    const i = bars.findIndex((b) => b.t >= t - 43200);
+    return i < 0 ? bars.length - 1 : i;
+  };
+  const out = [];
+  const seg = (kind, [ta, pa, tb, pb]) => {
+    if (tb <= t0 || tb <= ta) return;
+    const p = ta < t0 ? pa + ((pb - pa) * (t0 - ta)) / (tb - ta) : pa;
+    out.push({ kind, a: ta < t0 ? 0 : idx(ta), pa: p, b: idx(tb), pb });
+  };
+  const flat = (kind, price, label) => price > 0 && out.push({ kind, a: 0, pa: price, b: bars.length - 1, pb: price, label });
+  const lead = read.patterns && read.patterns[0];
+  if (lead) for (const l of lead.lines) seg('pat', l);
+  if (read.trendline) seg('tl', read.trendline.line);
+  if (read.support) flat('sup', read.support.price, 'Support');
+  if (read.resistance) flat('res', read.resistance.price, 'Resistance');
+  if (read.stop && !read.stop.hit) flat('stop', read.stop.price, 'Stop');
+  return out;
+}
+
+function build(data, prefs, width, read) {
   const all = data.bars;
   const closes = all.map((b) => b.c);
   const S = data.start;
@@ -302,6 +329,26 @@ function build(data, prefs, width) {
   if (ma1) out.push(`<path d="${path(ma1, y)}" class="ma ma1"/>`);
   if (ma2) out.push(`<path d="${path(ma2, y)}" class="ma ma2"/>`);
 
+  // Chart read lines, kept inside the price pane. A level off the scale is left out.
+  const drawn = prefs.pat && data.interval === '1d' ? readLines(read, bars).filter((l) => !l.label || (l.pa > lo && l.pa < hi)) : [];
+  if (drawn.length) {
+    const cid = `pc${Math.random().toString(36).slice(2, 8)}`;
+    out.push(`<defs><clipPath id="${cid}"><rect x="${P.l}" y="${top}" width="${plotW}" height="${priceBottom - top}"/></clipPath></defs><g class="read" clip-path="url(#${cid})">`);
+    const used = [];
+    for (const l of drawn) {
+      out.push(`<line class="rl rl-${l.kind}" x1="${x(l.a).toFixed(1)}" y1="${y(l.pa).toFixed(1)}" x2="${x(l.b).toFixed(1)}" y2="${y(l.pb).toFixed(1)}"/>`);
+      if (!l.label) continue;
+      let ty = y(l.pa) - 4;
+      if (ty < top + 10) ty = y(l.pa) + 12;
+      const clash = () => used.some((u) => Math.abs(u - ty) < 12);
+      if (clash()) ty = y(l.pa) + 12; // try under the line, then give up
+      if (clash()) continue;
+      used.push(ty);
+      out.push(`<text class="rl-txt" x="${P.l + 6}" y="${ty.toFixed(1)}">${l.label} ${fmt(l.pa, priceDigits(l.pa))}</text>`);
+    }
+    out.push('</g>');
+  }
+
   // Range high and low: a dot on the bar and a price tag beside it.
   if (hl) {
     const plotR = W - P.r;
@@ -363,7 +410,7 @@ function build(data, prefs, width) {
     <g class="hover" visibility="hidden"><line class="xh" y1="${top}" y2="${axisY - 4}"/><line class="yh" x1="${P.l}" x2="${W - P.r}"/><rect class="ytag" width="${P.r - 2}" height="16" rx="3"/><text class="ytxt" ${mono}></text></g>
     <rect class="hit" x="${P.l}" y="0" width="${plotW}" height="${H}" fill="transparent"/></svg>`;
 
-  return { svg, bars, n, x, y, step, P, W, top, priceBottom, hl, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
+  return { svg, bars, n, x, y, step, P, W, top, priceBottom, hl, drawn, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
 }
 
 function summaryHtml(m, data) {
@@ -386,6 +433,9 @@ function hiLoHtml(m, data) {
 function legendHtml(m, prefs, data) {
   const items = [];
   if (prefs.ma) items.push(`<span><i class="sw ma1"></i>MA ${m.ma1n}</span><span><i class="sw ma2"></i>MA ${m.ma2n}</span>`);
+  const has = (k) => m.drawn.some((l) => l.kind === k);
+  if (has('pat')) items.push('<span><i class="sw rl-pat"></i>Pattern</span>');
+  if (has('tl')) items.push('<span><i class="sw rl-tl"></i>Trendline</span>');
   if (data.extended && m.bars.some((b) => b.s)) items.push('<span><i class="sw ext"></i>Pre-market and after hours</span>');
   if (data.range === '1d' && data.prevClose != null) items.push('<span><i class="sw base"></i>Previous close</span>');
   if (prefs.macd) items.push('<span><i class="sw ind"></i>MACD</span><span><i class="sw sig"></i>Signal</span>');
@@ -419,6 +469,7 @@ export function mountChart(box, ticker, api) {
   const cache = new Map();
   let data = null;
   let model = null;
+  let read = null;
   let timer = null;
   let seq = 0;
 
@@ -448,7 +499,7 @@ export function mountChart(box, ticker, api) {
       if (data) plot.innerHTML = '<div class="pc-msg">Not enough price data for this time frame.</div>';
       return;
     }
-    model = build(data, prefs, plot.clientWidth || 800);
+    model = build(data, prefs, plot.clientWidth || 800, read);
     plot.innerHTML = model.svg;
     sum.innerHTML = summaryHtml(model, data);
     legend.innerHTML = legendHtml(model, prefs, data);
@@ -568,4 +619,10 @@ export function mountChart(box, ticker, api) {
 
   syncControls();
   load();
+  return {
+    setRead(r) {
+      read = r;
+      if (data) draw();
+    },
+  };
 }
