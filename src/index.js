@@ -14,7 +14,7 @@ import { optionChain } from './sources/options.js';
 import { longOptions } from './longopts.js';
 import { farFlow } from './farflow.js';
 import { topStrikes } from './topstrikes.js';
-import { priceHistory, RANGES } from './sources/history.js';
+import { priceHistory, RANGES, customPlan } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
 import { handleAuth } from './auth.js';
 import { handleWatchlist, handlePins, rememberScore } from './watchlist.js';
@@ -663,8 +663,10 @@ async function handleApi(request, env, ctx, url) {
     const t = cleanTicker(decodeURIComponent(hm[1]));
     if (!t) return json({ error: 'That does not look like a ticker symbol.' }, 400);
     const range = (url.searchParams.get('range') || '1y').toLowerCase();
-    if (!RANGES[range]) return json({ error: 'Unknown chart range.' }, 400);
-    const r = await settle(priceHistory(env, t, range));
+    const custom = range === 'custom' ? customPlan(url.searchParams.get('from'), url.searchParams.get('to')) : null;
+    if (custom && custom.error) return json({ error: custom.error }, 400);
+    if (!custom && !RANGES[range]) return json({ error: 'Unknown chart range.' }, 400);
+    const r = await settle(priceHistory(env, t, range, custom));
     return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
   }
 

@@ -1,6 +1,7 @@
-// Pro desk price chart: candles or area, 1D to 1Y, with 50 and 200 day
+// Pro desk price chart: candles or area, 1D to 10Y or custom dates, with 50 and 200 day
 // averages, VWAP and Bollinger Bands. Plain SVG, data from /api/chart.
 import { esc, ok, fmt, fmtShares, tip } from './deskcommon.js';
+import { barDate, customDates, customFormHtml, customQuery, shownDates, wireCustomForm } from './chartrange.js';
 
 const TF = [
   ['1d', '1D'],
@@ -8,6 +9,7 @@ const TF = [
   ['1mo', '1M'],
   ['3mo', '3M'],
   ['1y', '1Y'],
+  ['10y', '10Y'],
 ];
 
 export function smaSeries(vals, n) {
@@ -62,9 +64,11 @@ export function vwapSeries(bars, start, intraday, gmtoffset = 0) {
 }
 
 export function mountChart(el, api, ticker, report) {
+  const picked = customDates();
+  let seq = 0;
   const st = { tf: '3mo', mode: 'candle', ma: true, vwap: false, bb: false, data: null };
   el.innerHTML = `<div class="dk-chart-bar">
-      <div class="dk-seg sm" data-g="tf">${TF.map(([k, l]) => `<button data-v="${k}" class="${k === st.tf ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="dk-seg sm" data-g="tf">${TF.map(([k, l]) => `<button data-v="${k}" class="${!picked.on && k === st.tf ? 'on' : ''}">${l}</button>`).join('')}<button data-v="custom" class="${picked.on ? 'on' : ''}">Custom</button></div>
       <div class="dk-seg sm" data-g="mode"><button data-v="candle" class="on">Candles</button><button data-v="area">Area</button></div>
       <div class="dk-toggles">
         <label><input type="checkbox" data-o="ma" checked /> <span class="sw ma50"></span>50D <span class="sw ma200"></span>200D</label>
@@ -72,18 +76,35 @@ export function mountChart(el, api, ticker, report) {
         <label${tip('bb')}><input type="checkbox" data-o="bb" /> <span class="sw bb"></span>Bollinger</label>
       </div>
     </div>
+    ${customFormHtml()}
     <div class="dk-readout mono" aria-live="off"></div>
     <div class="dk-chart-svg"><div class="dk-loading">Loading chart</div></div>`;
   const box = el.querySelector('.dk-chart-svg');
   const readout = el.querySelector('.dk-readout');
 
+  const tfBtns = [...el.querySelectorAll('[data-g="tf"] button')];
+  const mark = () => tfBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === (picked.on ? 'custom' : st.tf)));
+  const form = wireCustomForm(el.querySelector('.cd-form'), {
+    shown: () => shownDates(st.data),
+    onShow: () => {
+      mark();
+      load();
+    },
+  });
+
   const load = async () => {
+    const my = ++seq;
     box.innerHTML = '<div class="dk-loading">Loading chart</div>';
     try {
-      st.data = await api(`/api/chart/${encodeURIComponent(ticker)}?range=${st.tf}`);
+      const d = await api(`/api/chart/${encodeURIComponent(ticker)}?${picked.on ? customQuery() : `range=${st.tf}`}`);
+      if (my !== seq) return;
+      st.data = d;
       draw();
     } catch (e) {
-      box.innerHTML = `<div class="dk-loading">Chart unavailable: ${esc(e.message)}</div>`;
+      if (my !== seq) return;
+      st.data = null;
+      readout.textContent = '';
+      box.innerHTML = `<div class="dk-loading">${picked.on ? '' : 'Chart unavailable: '}${esc(e.message)}</div>`;
     }
   };
 
@@ -104,12 +125,15 @@ export function mountChart(el, api, ticker, report) {
     const intraday = !!d.intraday;
     if (st.ma) {
       if (intraday) {
-        const t = report.technicals || {};
+        // Today's averages do not belong on old dates.
+        const t = (!d.past && report.technicals) || {};
         if (ok(t.sma50)) series.push({ cls: 'ma50', flat: t.sma50, label: '50D' });
         if (ok(t.sma200)) series.push({ cls: 'ma200', flat: t.sma200, label: '200D' });
       } else {
-        series.push({ cls: 'ma50', vals: smaSeries(closes, 50).slice(start) });
-        series.push({ cls: 'ma200', vals: smaSeries(closes, 200).slice(start) });
+        // 50 and 200 days are 10 and 40 weeks, and 200 days is about 10 months.
+        const [n50, n200] = { '1wk': [10, 40], '1mo': [0, 10] }[d.interval] || [50, 200];
+        if (n50) series.push({ cls: 'ma50', vals: smaSeries(closes, n50).slice(start) });
+        series.push({ cls: 'ma200', vals: smaSeries(closes, n200).slice(start) });
       }
     }
     if (st.bb) {
@@ -185,8 +209,8 @@ export function mountChart(el, api, ticker, report) {
     const svg = box.querySelector('svg');
     const xh = svg.querySelector('.xh');
     const label = (b) => {
-      const dt = new Date((b.t + (d.gmtoffset || 0)) * 1000);
-      const ds = intraday ? dt.toISOString().slice(5, 16).replace('T', ' ') : dt.toISOString().slice(0, 10);
+      const dt = barDate(b.t, d.gmtoffset || 0, intraday);
+      const ds = intraday ? dt.toISOString().slice(d.past ? 0 : 5, 16).replace('T', ' ') : `${{ '1wk': 'Week of ', '1mo': 'Month of ' }[d.interval] || ''}${dt.toISOString().slice(0, d.interval === '1mo' ? 7 : 10)}`;
       return `${ds}  O ${fmt(b.o)}  H ${fmt(b.h)}  L ${fmt(b.l)}  C ${fmt(b.c)}  Vol ${fmtShares(b.v)}${b.s ? `  (${b.s === 'pre' ? 'pre-market' : 'after hours'})` : ''}`;
     };
     readout.textContent = label(view[N - 1]);
@@ -209,10 +233,17 @@ export function mountChart(el, api, ticker, report) {
     const b = e.target.closest('.dk-seg button');
     if (!b) return;
     const g = b.parentElement.dataset.g;
+    if (g === 'tf') {
+      if (b.dataset.v === 'custom') return form.isOpen() ? form.close() : form.open();
+      picked.on = false;
+      form.close();
+      st.tf = b.dataset.v;
+      mark();
+      return load();
+    }
     b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     st[g] = b.dataset.v;
-    if (g === 'tf') load();
-    else draw();
+    draw();
   });
   el.addEventListener('change', (e) => {
     const o = e.target.dataset.o;
@@ -226,5 +257,6 @@ export function mountChart(el, api, ticker, report) {
     rt = setTimeout(draw, 120);
   });
   ro.observe(box);
+  if (picked.on) form.open();
   load();
 }
