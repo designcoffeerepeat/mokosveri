@@ -19,6 +19,7 @@
 import { regimeRead } from './regime.js';
 import { yoloVerdict, farOf } from './yololight.js';
 import { ok, money } from './simcommon.js';
+import { LEVEL } from './vixsignal.js';
 
 export const TIMES = [
   { id: 'short', label: 'Short term', span: 'about a month', target: 30, maxDays: 45, ol: 'weeks' },
@@ -132,6 +133,15 @@ export const READERS = [
   {
     id: 'market', label: 'Market sentiment', feed: 'sentiment', family: 'mood',
     read: (d) => (d.rating && ok(d.rating.score) ? [{ at: ALL, dir: clamp(d.rating.score / 100), text: `The overall market reads ${String(d.rating.label || '').toLowerCase()} (${pts(d.rating.score)} on a scale of -100 to 100)` }] : []),
+  },
+  {
+    // The home page's VIX buy signal. Shown, never counted: the market
+    // sentiment score above already counts the VIX, as a bearish reading.
+    id: 'vix', label: 'VIX buy signal', feed: 'sentiment', family: 'mood',
+    read: (d) => {
+      const v = (d.vixSeries || []).at(-1);
+      return ok(v) && Math.round(v * 100) / 100 >= LEVEL ? [{ at: ALL, text: `The VIX is ${v.toFixed(2)}. At ${LEVEL} or higher the home page shows a buy signal for the broad market, though prices can keep falling first` }] : [];
+    },
   },
   {
     id: 'people', label: 'Well-known investors', feed: 'people', family: 'views',

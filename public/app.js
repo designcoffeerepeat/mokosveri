@@ -659,6 +659,7 @@ function fillAnalysis(a) {
 // ---------- router ----------
 // Options banners: the big options alert on home, unusual orders on Options Research.
 const uoaSlot = document.getElementById('uoaSlot');
+const vixSlot = document.getElementById('vixSlot');
 function uoaPage() {
   const h = location.hash;
   if (/^#\/options(?!-)\b/.test(h)) return 'options';
@@ -671,6 +672,8 @@ function route() {
   const m = location.hash.match(/^#\/t\/([^/?]+)/);
   window.scrollTo(0, 0);
   if (!/^#\/desk\b/.test(location.hash)) document.body.classList.remove('desk-mode');
+  // The VIX buy signal (30 or higher) tops the home page only.
+  if (vixSlot) import('/vixsignal.js').then((v) => v.showVix(vixSlot, api, uoaPage() === 'home'));
   // Home shows only the twice a day big options alert, and only when one was
   // found; Options Research keeps the live unusual options banner.
   if (uoaSlot) {
