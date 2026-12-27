@@ -78,3 +78,21 @@
 .big-alert-past { display: grid; gap: 10px; }
 .big-alert.past { padding: 10px 14px; }
 .big-alert.past .big-alert-list { padding-left: 18px; }
+
+/* VIX buy signal (home page, public/vixsignal.js) */
+.vix-slot { padding-top: 14px; }
+.vix-slot[hidden] { display: none; }
+.vix-quiet { font-size: 13px; color: var(--ink-2); padding: 0 2px; }
+.vix-quiet a { font-weight: 600; }
+.vix-buy { background: #08704a; color: #fff; border-radius: var(--radius); padding: 18px 20px; }
+.vix-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.vix-word { font-size: clamp(30px, 8.5vw, 46px); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
+.vix-num { text-align: right; line-height: 1.1; }
+.vix-num b { display: block; font-size: clamp(24px, 6.5vw, 34px); font-variant-numeric: tabular-nums; }
+.vix-num span { font-size: 13px; font-weight: 600; }
+.vix-buy p { margin: 10px 0 0; max-width: 72ch; }
+.vix-lead { font-size: 16px; font-weight: 600; }
+.vix-note, .vix-when { font-size: 13px; }
+.vix-links { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+.vix-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #fff; border-radius: 10px; font-weight: 600; text-decoration: none; }
+.vix-links a:first-child { background: #fff; color: #08704a; }
