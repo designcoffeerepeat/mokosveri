@@ -80,6 +80,51 @@ const GAPS = {
   exhaustion: (g) => `Exhaustion gap: a jump ${g.gapDir > 0 ? 'up' : 'down'} late in a fast move that was filled within days. The move may be running out.`,
 };
 
+// The same read with no chart words at all, for someone who has never looked at
+// a chart: which way it is going, what just happened, where it could go, and
+// the price that says the idea was wrong.
+export function simpleRead(r) {
+  const out = [];
+  const t = r.trend;
+  const p = (r.patterns || [])[0];
+  const about = (v) => `$${money(v)}`;
+  const away = (v) => {
+    const d = Math.round((v / r.close - 1) * 100);
+    return d === 0 ? 'about where it is now' : `${Math.abs(d)}% ${d > 0 ? 'above' : 'below'} the last close`;
+  };
+  const far = 1 + r.needPct / 100; // how far past a line counts
+  const dip = t.dir && t.back >= 0.1;
+  const deep = dip && t.back > 0.67;
+  let way = 'Nowhere clear. It goes up, it goes down, and neither side is winning.';
+  if (t.oneWay) way = t.dir > 0 ? 'Up, in one long climb.' : 'Down, in one long slide.';
+  else if (t.dir > 0) way = 'Up. Each climb has gone higher than the last one.';
+  else if (t.dir < 0) way = 'Down. Each drop has gone lower than the last one.';
+  if (deep) way = t.dir > 0 ? 'It was going up, but it has dropped so much lately that the climb may be over.' : 'It was going down, but it has bounced so much lately that the slide may be over.';
+  else if (dip) way += t.dir > 0 ? ' It has slipped lately, but by a normal amount.' : ' It has bounced a little lately, which falling stocks often do.';
+  out.push(['Which way is it going?', way]);
+
+  if (!p) out.push(['Anything special happening?', 'No. Nothing on the chart stands out right now, and that is normal.']);
+  else if (p.status === 'confirmed') {
+    const up = p.dir > 0;
+    const turn = !t.dir || deep ? '' : t.dir === p.dir ? ' That fits the way it was already going.' : ` That goes against the way it was going, so it could be a turn for the ${up ? 'better' : 'worse'}.`;
+    const thin = up && p.volumeOk === false ? ' But not much trading backed it up, so do not trust it much yet.' : '';
+    out.push(['Anything special happening?', `Yes, a ${up ? 'good' : 'bad'} sign. On ${day(p.brokeOn)} it ${up ? 'climbed above' : 'fell below'} ${about(p.level)}, a price that had been holding it ${up ? 'down' : 'up'}.${turn}${thin}`]);
+    if (p.target) out.push(['Where could it go?', `If the sign is right, toward ${about(p.target)}, ${away(p.target)}. Treat that as a rough guess, not a promise.`]);
+  } else if (p.upper) {
+    out.push(['Anything special happening?', `Not yet. It has been boxed in and will have to pick a side. Ending a day above ${about(p.upper * far)} would be a good sign. Ending one below ${about(p.lower / far)} would be a bad one.`]);
+  } else {
+    const up = p.dir > 0;
+    out.push(['Anything special happening?', `Maybe soon. A ${up ? 'good' : 'bad'} sign is building, but it only counts if a day ends ${up ? 'above' : 'below'} ${about(up ? p.level * far : p.level / far)}. Until then it means nothing.`]);
+  }
+
+  const s = r.support;
+  const c = r.resistance;
+  if (s || c) out.push(['Prices to watch', [s && `It has turned around near ${about(s.price)} before, so a drop may slow down there.`, c && `It has turned around near ${about(c.price)} before, so a climb may slow down there.`].filter(Boolean).join(' ')]);
+  if (r.stop) out.push(['If you own it', r.stop.hit ? `It has already dropped below ${about(r.stop.price)}, the price where this method says to get out.` : `This method says to get out if it drops below ${about(r.stop.price)}, ${away(r.stop.price)}. The point is to keep a small loss from becoming a big one.`]);
+  out.push(['How much should I trust this?', 'Not much on its own. We checked nine years of these signs, and they called the next month about as well as a coin flip. Use the prices to plan, not to predict.']);
+  return out;
+}
+
 const level = (z, word) => `<b>${money(z.price)}</b> ${word}, turned price ${z.touches} times${z.both ? ' and has been both a floor and a ceiling' : ''}`;
 
 export function chartReadHtml(r) {
@@ -105,6 +150,8 @@ export function chartReadHtml(r) {
     row('Protective stop', r.stop.hit
       ? `Price has closed under <b>${money(r.stop.price)}</b>, the stop for anyone long, which sat 5% below the ${day(r.stop.date)} low.`
       : `<b>${money(r.stop.price)}</b> for anyone long, 5% below the ${day(r.stop.date)} low of ${money(r.stop.base)}. It moves up as higher lows form, never down.`);
-  return `${head}<div class="card cr"><dl style="margin:0">${rows.join('')}</dl>
+  const simple = simpleRead(r).map(([q, a]) => `<li><b>${esc(q)}</b>${esc(a)}</li>`).join('');
+  return `${head}<div class="card cr"><div class="cr-simple"><h3>What this means</h3><ul>${simple}</ul></div>
+    <h3>The details</h3><dl style="margin:0">${rows.join('')}</dl>
     <p class="cr-foot">Methods after Edwards and Magee, "Technical Analysis of Stock Trends", with our own cut offs. Read through the ${day(r.asOf)} close. <b>Not part of the score:</b> tested on 140 stocks over nine years, stocks beat the S&amp;P 500 in the month after an upside break on volume 49% of the time, the same as on any other day. Use it for levels, targets and stops, not as a forecast.</p></div>`;
 }
