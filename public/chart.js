@@ -1,8 +1,9 @@
-// Interactive price chart for the ticker page: timeframes from 1D to Max,
+// Interactive price chart for the ticker page: timeframes from 1D to Max or custom dates,
 // line or candles, volume, moving averages, RSI and MACD, a hover readout,
 // and shaded pre-market and after hours on intraday views.
 
 import { quiet } from './idle.js';
+import { barDate, customDates, customFormHtml, customQuery, shownDates, wireCustomForm } from './chartrange.js';
 const RANGES = [
   ['1d', '1D'],
   ['5d', '5D'],
@@ -12,9 +13,10 @@ const RANGES = [
   ['ytd', 'YTD'],
   ['1y', '1Y'],
   ['5y', '5Y'],
+  ['10y', '10Y'],
   ['max', 'Max'],
 ];
-const RANGE_WORDS = { '1d': 'today', '5d': 'past 5 days', '1mo': 'past month', '3mo': 'past 3 months', '6mo': 'past 6 months', ytd: 'year to date', '1y': 'past year', '5y': 'past 5 years', max: 'all time' };
+const RANGE_WORDS = { '1d': 'today', '5d': 'past 5 days', '1mo': 'past month', '3mo': 'past 3 months', '6mo': 'past 6 months', ytd: 'year to date', '1y': 'past year', '5y': 'past 5 years', '10y': 'past 10 years', max: 'all time' };
 const INDS = [
   ['vol', 'Volume', 'Trading volume per bar'],
   ['ma', 'Moving averages', 'Simple moving averages of the close'],
@@ -139,21 +141,36 @@ function timeLabel(d) {
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayLabel = (d) => `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`;
 
+// How to split the time axis. Custom dates and 10Y (short for a young stock)
+// go by how much time is on screen.
+function axisUnit(bars, off, range) {
+  if (range === '1d') return 'hour';
+  if (range === '5d' || range === '1mo') return 'day';
+  if (range === '5y' || range === 'max') return 'year';
+  if (range !== '10y' && range !== 'custom') return 'month';
+  const a = bars[0].t + off;
+  const b = bars[bars.length - 1].t + off;
+  if (Math.floor(a / 86400) === Math.floor(b / 86400)) return 'hour';
+  const days = (b - a) / 86400;
+  return days <= 45 ? 'day' : days <= 1100 ? 'month' : 'year';
+}
+
 function axisLabels(bars, off, range) {
+  const unit = axisUnit(bars, off, range);
   const key =
-    range === '1d'
+    unit === 'hour'
       ? (d) => d.getUTCHours()
-      : range === '5d' || range === '1mo'
+      : unit === 'day'
         ? (d) => `${d.getUTCMonth()}-${d.getUTCDate()}`
-        : range === '5y' || range === 'max'
+        : unit === 'year'
           ? (d) => d.getUTCFullYear()
           : (d) => `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
   const label =
-    range === '1d'
+    unit === 'hour'
       ? (d) => timeLabel(d)
-      : range === '5d' || range === '1mo'
+      : unit === 'day'
         ? dayLabel
-        : range === '5y' || range === 'max'
+        : unit === 'year'
           ? (d) => String(d.getUTCFullYear())
           : (d) => (d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : MON[d.getUTCMonth()]);
   const out = [];
@@ -170,7 +187,7 @@ function axisLabels(bars, off, range) {
 }
 
 function tipTime(t, off, interval) {
-  const d = local(t, off);
+  const d = barDate(t, off, /m$|h$/.test(interval));
   if (interval === '1mo') return `${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   if (interval === '1wk') return `Week of ${dayLabel(d)}, ${d.getUTCFullYear()}`;
   if (/m$|h$/.test(interval)) return `${dayLabel(d)}, ${timeLabel(d)}`;
@@ -330,7 +347,7 @@ function build(data, prefs, width, read) {
   if (ma2) out.push(`<path d="${path(ma2, y)}" class="ma ma2"/>`);
 
   // Chart read lines, kept inside the price pane. A level off the scale is left out.
-  const drawn = prefs.pat && data.interval === '1d' ? readLines(read, bars).filter((l) => !l.label || (l.pa > lo && l.pa < hi)) : [];
+  const drawn = prefs.pat && data.interval === '1d' && !data.past ? readLines(read, bars).filter((l) => !l.label || (l.pa > lo && l.pa < hi)) : [];
   if (drawn.length) {
     const cid = `pc${Math.random().toString(36).slice(2, 8)}`;
     out.push(`<defs><clipPath id="${cid}"><rect x="${P.l}" y="${top}" width="${plotW}" height="${priceBottom - top}"/></clipPath></defs><g class="read" clip-path="url(#${cid})">`);
@@ -410,7 +427,18 @@ function build(data, prefs, width, read) {
     <g class="hover" visibility="hidden"><line class="xh" y1="${top}" y2="${axisY - 4}"/><line class="yh" x1="${P.l}" x2="${W - P.r}"/><rect class="ytag" width="${P.r - 2}" height="16" rx="3"/><text class="ytxt" ${mono}></text></g>
     <rect class="hit" x="${P.l}" y="0" width="${plotW}" height="${H}" fill="transparent"/></svg>`;
 
-  return { svg, bars, n, x, y, step, P, W, top, priceBottom, hl, drawn, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
+  return { svg, bars, n, x, y, step, P, W, top, priceBottom, hl, drawn, hasRead: !!read, ma1, ma2, ma1n, ma2n, rsi, macd, first, last, up };
+}
+
+const isoWords = (iso) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${dayLabel(d)}, ${d.getUTCFullYear()}`;
+};
+// What stretch of time is on screen. Says so when prices do not go back that far.
+export function spanWords(data) {
+  const since = data.since ? `${MON[+data.since.slice(5, 7) - 1]} ${data.since.slice(0, 4)}` : null;
+  if (data.range === 'custom') return `${isoWords(data.from)} to ${isoWords(data.to)}${since ? ` (chart starts ${since})` : ''}`;
+  return since ? `since ${since}, when prices begin` : RANGE_WORDS[data.range];
 }
 
 function summaryHtml(m, data) {
@@ -418,7 +446,7 @@ function summaryHtml(m, data) {
   const pct = (m.last / m.first - 1) * 100;
   const sign = ch > 0 ? '+' : '';
   const ext = data.extended && m.bars[m.n - 1].s ? ` <span class="muted">(last trade ${m.bars[m.n - 1].s === 'pre' ? 'pre-market' : 'after hours'})</span>` : '';
-  return `<span class="${m.up ? 'up' : 'down'}">${sign}${fmt(ch, priceDigits(m.last))} (${sign}${pct.toFixed(2)}%)</span> <span class="muted">${RANGE_WORDS[data.range]}</span>${ext}${hiLoHtml(m, data)}`;
+  return `<span class="${m.up ? 'up' : 'down'}">${sign}${fmt(ch, priceDigits(m.last))} (${sign}${pct.toFixed(2)}%)</span> <span class="muted">${spanWords(data)}</span>${ext}${hiLoHtml(m, data)}`;
 }
 
 // Range high and low for the time frame on screen, with when each happened.
@@ -441,6 +469,10 @@ function legendHtml(m, prefs, data) {
   if (prefs.macd) items.push('<span><i class="sw ind"></i>MACD</span><span><i class="sw sig"></i>Signal</span>');
   const unit = { '5m': '5 minute', '15m': '15 minute', '1h': 'hourly', '1d': 'daily', '1wk': 'weekly', '1mo': 'monthly' }[data.interval] || '';
   items.push(`<span class="muted">${unit} bars${data.intraday ? ', exchange time' : ''}</span>`);
+  if (prefs.pat && m.hasRead && (data.range === '10y' || data.range === 'custom')) {
+    if (data.past) items.push('<span class="muted">Pattern lines show only when the dates run to today</span>');
+    else if (data.interval !== '1d') items.push('<span class="muted">Pattern lines need daily bars: try 3M to 1Y</span>');
+  }
   return items.join('');
 }
 
@@ -475,9 +507,10 @@ export function mountChart(box, ticker, api) {
 
   box.innerHTML = `
     <div class="pc-head">
-      <div class="pc-ranges" role="tablist" aria-label="Time frame">${RANGES.map(([k, l]) => `<button type="button" role="tab" data-r="${k}">${l}</button>`).join('')}</div>
+      <div class="pc-ranges" role="tablist" aria-label="Time frame">${RANGES.map(([k, l]) => `<button type="button" role="tab" data-r="${k}">${l}</button>`).join('')}<button type="button" data-custom aria-expanded="false">Custom</button></div>
       <div class="pc-type" role="group" aria-label="Chart type"><button type="button" data-ty="line" title="Line chart">Line</button><button type="button" data-ty="candle" title="Candlestick chart">Candles</button></div>
     </div>
+    ${customFormHtml()}
     <div class="pc-inds">${INDS.map(([k, l, tip]) => `<label title="${esc(tip)}"><input type="checkbox" data-i="${k}"> ${l}</label>`).join('')}</div>
     <div class="pc-sum" aria-live="polite"></div>
     <div class="pc-plot"><div class="pc-msg">Loading chart…</div></div>
@@ -488,8 +521,22 @@ export function mountChart(box, ticker, api) {
   const sum = box.querySelector('.pc-sum');
   const legend = box.querySelector('.pc-legend');
 
+  const picked = customDates();
+  const customBtn = box.querySelector('[data-custom]');
+  const form = wireCustomForm(box.querySelector('.cd-form'), {
+    shown: () => shownDates(data),
+    onShow: () => {
+      syncControls();
+      load();
+    },
+  });
+  // The range on screen: custom dates while they are on, else the saved preset.
+  const rangeQuery = () => (picked.on ? customQuery() : `range=${prefs.range}`);
+
   const syncControls = () => {
-    box.querySelectorAll('[data-r]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.r === prefs.range)));
+    box.querySelectorAll('[data-r]').forEach((b) => b.setAttribute('aria-selected', String(!picked.on && b.dataset.r === prefs.range)));
+    customBtn.setAttribute('aria-pressed', String(picked.on));
+    customBtn.setAttribute('aria-expanded', String(form.isOpen()));
     box.querySelectorAll('[data-ty]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ty === prefs.type)));
     box.querySelectorAll('[data-i]').forEach((c) => (c.checked = !!prefs[c.dataset.i]));
   };
@@ -550,8 +597,8 @@ export function mountChart(box, ticker, api) {
 
   const load = async (quiet = false) => {
     const my = ++seq;
-    const range = prefs.range;
-    const hit = cache.get(range);
+    const query = rangeQuery();
+    const hit = cache.get(query);
     if (hit && Date.now() - hit.at < 60e3 && !quiet) {
       data = hit.data;
       return draw();
@@ -561,9 +608,9 @@ export function mountChart(box, ticker, api) {
       if (!data) plot.innerHTML = '<div class="pc-msg">Loading chart…</div>';
     }
     try {
-      const d = await api(`/api/chart/${encodeURIComponent(ticker)}?range=${range}`);
+      const d = await api(`/api/chart/${encodeURIComponent(ticker)}?${query}`);
       if (my !== seq) return;
-      cache.set(range, { at: Date.now(), data: d });
+      cache.set(query, { at: Date.now(), data: d });
       data = d;
       draw();
     } catch (e) {
@@ -571,7 +618,7 @@ export function mountChart(box, ticker, api) {
       data = null;
       sum.innerHTML = '';
       legend.innerHTML = '';
-      plot.innerHTML = `<div class="pc-msg">Could not load the chart: ${esc(e.message)}</div>`;
+      plot.innerHTML = `<div class="pc-msg">${picked.on ? '' : 'Could not load the chart: '}${esc(e.message)}</div>`;
     } finally {
       if (my === seq) plot.classList.remove('busy');
     }
@@ -580,14 +627,20 @@ export function mountChart(box, ticker, api) {
   // Keep the 1D view fresh while the page is open and visible.
   const tick = () => {
     if (!box.isConnected) return clearInterval(timer);
-    if (prefs.range === '1d' && !quiet()) load(true);
+    if (!picked.on && prefs.range === '1d' && !quiet()) load(true);
   };
   timer = setInterval(tick, 60e3);
 
   box.addEventListener('click', (ev) => {
     const r = ev.target.closest('[data-r]');
     const ty = ev.target.closest('[data-ty]');
-    if (r && r.dataset.r !== prefs.range) {
+    if (ev.target.closest('[data-custom]')) {
+      if (form.isOpen()) form.close();
+      else form.open();
+      syncControls();
+    } else if (r && (picked.on || form.isOpen() || r.dataset.r !== prefs.range)) {
+      picked.on = false;
+      form.close();
       prefs.range = r.dataset.r;
       savePrefs(prefs);
       syncControls();
@@ -617,6 +670,7 @@ export function mountChart(box, ticker, api) {
   });
   ro.observe(plot);
 
+  if (picked.on) form.open();
   syncControls();
   load();
   return {

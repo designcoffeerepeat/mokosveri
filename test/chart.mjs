@@ -1,8 +1,8 @@
 // Offline test for the interactive chart: range shaping, session tagging and
 // indicator math. Run: node test/chart.mjs
 import assert from 'node:assert/strict';
-import { shapeHistory, priceHistory, RANGES, tagSessions } from '../src/sources/history.js';
-import { smaSeries, rsiSeries, macdSeries, niceTicks, rangeHiLo } from '../public/chart.js';
+import { shapeHistory, priceHistory, customPlan, RANGES, tagSessions } from '../src/sources/history.js';
+import { smaSeries, rsiSeries, macdSeries, niceTicks, rangeHiLo, spanWords } from '../public/chart.js';
 import { rsi } from '../src/analysis/technicals.js';
 
 const off = -18000; // New York, EST
@@ -82,7 +82,7 @@ h = shapeHistory(holes, 'max');
 assert.deepEqual(h.bars, [{ t: 1, o: 1, h: 1, l: 1, c: 1, v: 0 }, { t: 3, o: 3, h: 3, l: 3, c: 3, v: 6 }]);
 
 // Every range is wired with a Yahoo interval and the end to end fetch works.
-assert.deepEqual(Object.keys(RANGES), ['1d', '5d', '1mo', '3mo', '6mo', 'ytd', '1y', '5y', 'max']);
+assert.deepEqual(Object.keys(RANGES), ['1d', '5d', '1mo', '3mo', '6mo', 'ytd', '1y', '5y', '10y', 'max']);
 const seen = [];
 globalThis.fetch = async (url) => {
   seen.push(String(url));
@@ -120,3 +120,49 @@ console.log('chart tests passed');
 assert.deepEqual(rangeHiLo([{ c: 10, h: 11, l: 9 }, { c: 12, h: 14, l: 11.5 }, { c: 8, h: 9, l: 7.5 }]), { hi: 14, hiI: 1, lo: 7.5, loI: 2 });
 assert.deepEqual(rangeHiLo([{ c: 5 }, { c: 6, h: null, l: null }, { c: 4 }]), { hi: 6, hiI: 1, lo: 4, loI: 2 });
 assert.equal(rangeHiLo([]), null);
+
+// 10Y and custom dates.
+const NOW = Date.parse('2026-12-24T18:00:00Z');
+const plan = (a, b, now = NOW) => customPlan(a, b, now);
+assert.deepEqual([plan('2024-03-01', '2023-01-05').from, plan('2024-03-01', '2023-01-05').to], ['2023-01-05', '2024-03-01'], 'wrong order is swapped');
+assert.equal(plan('2025-01-02', '2030-01-01').to, '2026-12-24', 'a future end date means today');
+assert.equal(plan('2025-01-02', null).to, '2026-12-24');
+assert.match(plan('2027-02-01', '2027-03-01').error, /future/);
+assert.match(plan(null, '2025-01-01').error, /start date/);
+assert.match(plan('2025-02-30', '2025-04-01').error, /date/);
+assert.match(plan('0202-01-01', '2025-04-01').error, /year/);
+const size = (a, b) => plan(a, b).cfg.interval;
+assert.equal(size('2026-12-01', '2026-12-24'), '1h');
+assert.equal(size('2026-10-26', '2026-11-06'), '1d', 'daily bars across a clock change');
+assert.equal(size('2019-06-03', '2019-06-14'), '1d', 'no hourly bars that far back');
+assert.equal(size('2021-01-01', '2023-12-31'), '1d');
+assert.equal(size('2016-01-01', '2026-01-01'), '1wk');
+assert.equal(size('1980-01-01', '2026-01-01'), '1mo');
+assert.equal(plan('2015-01-01', '2016-01-01').cfg.ttl, 86400);
+assert.equal(plan('2026-01-01', null).cfg.ttl, 900);
+
+// Daily test data runs from day 20000 (2024-10-04) to day 20730 (2026-10-04), weekdays only.
+const cut = (a, b) => shapeHistory({ ...draw, meta: { gmtoffset: off, regularMarketTime: dts[dts.length - 1] } }, 'custom', plan(a, b));
+const isoBar = (b) => new Date((b.t + off) * 1000).toISOString().slice(0, 10);
+h = cut('2025-06-07', '2025-08-10'); // Saturday to Sunday
+assert.equal(isoBar(h.bars[h.start]), '2025-06-09');
+assert.equal(isoBar(h.bars[h.bars.length - 1]), '2025-08-08');
+assert.ok(h.start > 0 && h.past && h.since === null);
+assert.throws(() => cut('2025-06-07', '2025-06-08'), /closed/);
+assert.throws(() => cut('2024-11-05', '2024-11-05'), /only one price/);
+h = cut('2024-01-02', '2026-12-24');
+assert.equal(h.since, '2024-10-04');
+assert.equal(h.past, false, 'runs to the latest day');
+assert.equal(spanWords(h), 'Jan 2, 2024 to Dec 24, 2026 (chart starts Oct 2024)');
+h = shapeHistory(draw, '10y');
+assert.equal(h.start, 0);
+assert.equal(spanWords(h), 'since Oct 2024, when prices begin');
+assert.equal(spanWords(shapeHistory(draw, '1y')), 'past year');
+
+// 10Y asks for its own dates, and dates before the first trade say when prices begin.
+seen.length = 0;
+await priceHistory(env, 'AAPL', '10y');
+assert.match(seen[0], /period1=\d+&period2=\d+&interval=1wk/);
+globalThis.fetch = async (url) => (/period1/.test(url) ? new Response('{}', { status: 400 }) : new Response(JSON.stringify({ chart: { result: [{ meta: { gmtoffset: off, firstTradeDate: 1711027800 }, timestamp: [1] }] } }), { status: 200 }));
+await assert.rejects(priceHistory(env, 'RDDT', 'custom', plan('2015-01-01', '2016-01-01')), /begin on Mar 21, 2024/);
+console.log('chart range tests passed');

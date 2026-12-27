@@ -32,7 +32,7 @@
   padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; min-height: 30px;
 }
 .pc-ranges button:hover, .pc-type button:hover { color: var(--ink); }
-.pc-ranges button[aria-selected='true'], .pc-type button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.pc-ranges button[aria-selected='true'], .pc-ranges button[aria-pressed='true'], .pc-type button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .pc-ranges button:focus-visible, .pc-type button:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 
 .pc-inds { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 2px 4px; font-size: 13px; color: var(--ink-2); }
@@ -102,8 +102,30 @@
 
 @media (max-width: 560px) {
   .chart-box.pc { padding: 10px 10px 8px; }
-  .pc-ranges button { padding: 5px 8px; }
+  .pc-ranges { display: grid; grid-template-columns: repeat(6, 1fr); width: 100%; }
+  .pc-ranges button { padding: 5px 2px; min-height: 34px; }
   .pc-head { gap: 6px; }
+}
+
+/* Custom dates (public/chartrange.js), also on the Pro desk chart. 16px text
+   stops iPhones from zooming in when a date box is tapped. */
+.cd-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin: 10px 2px 2px; }
+.cd-form[hidden] { display: none; }
+.cd-form label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.cd-form input {
+  -webkit-appearance: none; appearance: none; font: 500 16px var(--sans); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; height: 40px; width: 160px; min-width: 0; max-width: 100%; color-scheme: light;
+}
+.cd-form input::-webkit-date-and-time-value { text-align: left; }
+.cd-form button { height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--ink); color: var(--bg); font: 600 14px var(--sans); cursor: pointer; }
+.cd-form input:focus-visible, .cd-form button:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 1px; }
+.cd-err { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--down); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .cd-form input { color-scheme: dark; } }
+:root[data-theme='dark'] .cd-form input, .desk .cd-form input { color-scheme: dark; }
+@media (max-width: 560px) {
+  .cd-form label { flex: 1 1 130px; }
+  .cd-form input { width: 100%; }
+  .cd-form button { flex: 1 1 100%; }
 }
 
 /* Lines from the chart read (public/chartread.js). */
