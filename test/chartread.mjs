@@ -3,7 +3,7 @@
 // Run: node test/chartread.mjs
 import assert from 'node:assert/strict';
 import { chartRead, finishedBars, swings } from '../src/analysis/chartread.js';
-import { chartReadHtml, leadLine } from '../public/chartread.js';
+import { chartReadHtml, leadLine, simpleRead } from '../public/chartread.js';
 import { readLines } from '../public/chart.js';
 import { buildPlainFacts } from '../src/analysis/summary.js';
 
@@ -114,6 +114,19 @@ const top = [[0, 60], [100, 100], [112, 90], [126, 112], [140, 90.5], [152, 101]
   assert.equal(pat.a, 0, 'a line that starts off screen is cut at the edge');
   assert.ok(Math.abs(pat.pa - 90) < 1.5);
   assert.deepEqual(readLines(null, bars), []);
+}
+
+// ---------- plain English ----------
+{
+  const say = (r) => simpleRead(r).map((x) => x.join(' ')).join(' ');
+  const bad = say(chartRead(draw([...top, [166, 85]])));
+  assert.ok(/a bad sign/.test(bad) && /had been holding it up/.test(bad), bad);
+  assert.ok(/coin flip/.test(bad));
+  const good = say(chartRead(draw([...top, [166, 85]].map(([i, p]) => [i, 8000 / p]))));
+  assert.ok(/a good sign/.test(good) && /not much trading backed it up/.test(good), good);
+  const calm = say(chartRead(draw([[0, 100], [200, 101]])));
+  assert.ok(/Nothing on the chart stands out/.test(calm), calm);
+  for (const x of [bad, good, calm]) assert.ok(!/neckline|resistance|support|pattern|breakout|NaN|undefined|null|[\u2013\u2014]/i.test(x), x);
 }
 
 // ---------- the summary ----------

@@ -150,6 +150,7 @@ One widget (`public/covcall.js`, `public/covcall.css`) on the Options Research p
 ## Chart read
 Under the price chart on every ticker page: the main trend, chart patterns, gaps, trendline, support and resistance, measured target and protective stop, after the methods in Edwards and Magee, "Technical Analysis of Stock Trends" (our own wording, code and cut offs). `src/analysis/chartread.js` (`chartRead`) works it out from the year of daily bars the analysis already loads, so it adds no requests and about 0.1 ms of compute. `public/chartread.js` puts it in words, and `public/chart.js` draws the lines on the daily time frames (the Patterns checkbox).
 
+- The section opens with What this means (`simpleRead` in `public/chartread.js`): short questions and answers with no chart terms, built from the same numbers, no AI. The details follow.
 - Patterns: head and shoulders, double and triple tops and bottoms, triangles, rectangles, wedges, flags and pennants. Rounding turns are left out because they cannot be told apart reliably from daily bars. When nothing is clear the page says so (about three days in four).
 - A break needs a finished session's close 3% past the line, more for a stock whose average day is wider than that. An upside break under 1.3x normal volume is called suspect. Double and triple tops and bottoms are only named after the level between them breaks.
 - A pattern drops off when price closes back across the line, reaches the target, or after 30 sessions.
