@@ -102,20 +102,57 @@ export function holdingsHtml(d) {
   return `<div class="tbl-wrap"><table class="wl pp-tbl"><thead><tr><th class="wl-tk">Ticker</th><th class="num">Price</th><th class="num">Worth now</th><th class="num">Gain or loss</th><th class="num">Bought at</th><th class="num">Bought</th><th>Breakout watch</th></tr></thead><tbody>${rows}</tbody></table></div>${wait}`;
 }
 
+// Profit or loss over every trade: the finished ones plus the stocks still held
+// at their price now. Taken from the portfolio value, so it always matches the
+// gain at the top of the page. The held part is the remainder, so the two
+// parts add up to the cent as shown.
+export function totals(d) {
+  const c = (v) => Math.round(v * 100) / 100;
+  const total = c(d.value - d.rules.start);
+  const sold = c((d.sold && d.sold.gain) || 0);
+  return { total, sold, held: c(total - sold), nSold: (d.sold && d.sold.n) || 0, nHeld: d.holdings.length };
+}
+export function totalHtml(d) {
+  if (!d.started || !d.sold) return '';
+  const t = totals(d);
+  const n = t.nSold + t.nHeld;
+  if (!n) return '';
+  const row = (label, sub, v) => `<div><dt>${label} <span class="muted">${sub}</span></dt><dd class="${tone(v)}">${gainUsd(v)}</dd></div>`;
+  return `<dl class="pp-total" aria-label="Profit or loss, all trades">
+      ${row('Sold', `${t.nSold} finished trade${t.nSold === 1 ? '' : 's'}, locked in`, t.sold)}
+      ${row('Still held', `${t.nHeld} stock${t.nHeld === 1 ? '' : 's'} at the price now, can still change`, t.held)}
+      <div class="all"><dt>Total profit or loss <span class="muted">all ${n} trade${n === 1 ? '' : 's'}</span></dt><dd class="${tone(t.total)}">${gainUsd(t.total)} <small>(${pct((t.total / d.rules.start) * 100)})</small></dd></div>
+    </dl>`;
+}
+
 const SIDE = { buy: 'Buy', sell: 'Sell', split: 'Split' };
-export function logHtml(d, shown = 20) {
+// A fresh first page of the log joined to the older entries already loaded.
+// They are kept only when the two pages meet, so there is never a gap.
+export function joinLog(next, old) {
+  if (!next.length || !old.length) return next;
+  const last = next[next.length - 1].id;
+  return old[0].id >= last - 1 ? [...next, ...old.filter((t) => t.id < last)] : next;
+}
+
+export const LOG_STEP = 20; // entries shown at first, and added by each Load more
+export function logHtml(d, shown = LOG_STEP) {
   const log = d.log || [];
   if (!log.length) return '<div class="empty">No activity yet. Every buy and sell will be listed here, newest first.</div>';
+  // Buys that are still held show their gain or loss so far.
+  const open = new Map((d.holdings || []).map((h) => [`${h.ticker}:${h.openedAt}`, h]));
   const items = log.slice(0, shown).map((t) => {
     const what = t.side === 'split'
       ? `${link(t.ticker)} split: now ${shares(t.shares)} shares`
       : `${t.side === 'buy' ? 'Bought' : 'Sold'} ${shares(t.shares)} shares of ${link(t.ticker)} at ${usd(t.price)}`;
     const gain = t.side === 'sell' ? `<span class="${tone(t.gain)}">${gainUsd(t.gain)} (${pct(t.gain_pct)})</span>` : '';
+    const h = t.side === 'buy' && open.get(`${t.ticker}:${t.at}`);
+    const sofar = h ? `<span class="${tone(h.gain)}">${gainUsd(h.gain)} so far</span>` : '';
     const held = t.side === 'sell' && t.held_since ? ` Held since ${esc(dayOf(t.held_since))}.` : '';
-    return `<li><span class="pp-side ${esc(t.side)}">${SIDE[t.side] || ''}</span><div><div>${what}</div><div class="muted small">${esc(t.reason || '')}${t.reason && !/[.!?]$/.test(t.reason) ? '.' : ''}${held}</div></div><div class="pp-amt">${t.amount == null ? '' : `<b>${t.side === 'buy' ? '-' : '+'}${usd(t.amount)}</b>`}${gain}<time class="muted small" datetime="${new Date(t.at).toISOString()}">${esc(stamp(t.at))}</time></div></li>`;
+    return `<li><span class="pp-side ${esc(t.side)}">${SIDE[t.side] || ''}</span><div><div>${what}</div><div class="muted small">${esc(t.reason || '')}${t.reason && !/[.!?]$/.test(t.reason) ? '.' : ''}${held}</div></div><div class="pp-amt">${t.amount == null ? '' : `<b>${t.side === 'buy' ? '-' : '+'}${usd(t.amount)}</b>`}${gain}${sofar}<time class="muted small" datetime="${new Date(t.at).toISOString()}">${esc(stamp(t.at))}</time></div></li>`;
   }).join('');
-  const more = log.length > shown ? '<button type="button" class="bo-more" data-pp-more>Show more</button>' : log.length >= (d.logLimit || Infinity) ? `<p class="muted small pp-foot">The latest ${log.length} entries are shown.</p>` : '';
-  return `<ol class="pp-log">${items}</ol>${more}`;
+  const older = Math.max(log.length, d.logTotal || 0) - Math.min(shown, log.length);
+  const more = older > 0 ? `<button type="button" class="bo-more" data-pp-more>Load more <span class="muted">${older} older</span></button>` : '';
+  return `<ol class="pp-log">${items}</ol>${more}${totalHtml(d)}`;
 }
 
 export function rulesHtml(r) {
@@ -131,7 +168,7 @@ export function rulesHtml(r) {
 // Fills `el`. opts.heading false leaves out the title (the page has its own).
 export function mountPaper(el, opts = {}) {
   let d = null;
-  let shown = 20;
+  let shown = LOG_STEP;
   let timer = null;
   const gen = (el._wlGen = (el._wlGen || 0) + 1); // shared with mountWatchTable, so switching tabs retires this
   const alive = () => el.isConnected && el._wlGen === gen;
@@ -182,6 +219,10 @@ export function mountPaper(el, opts = {}) {
   function paintLive() {
     $('.pp-sum').innerHTML = summaryHtml(d);
     $('.pp-hold').innerHTML = holdingsHtml(d);
+    // The log carries live gains and the total. Keep focus on its button.
+    const onMore = document.activeElement && document.activeElement.matches('[data-pp-more]');
+    $('.pp-logbox').innerHTML = logHtml(d, shown);
+    if (onMore && $('[data-pp-more]')) $('[data-pp-more]').focus();
     $('.pp-live').innerHTML = d.started ? `<span class="live-dot${d.market === 'open' ? ' on' : ''}"></span>${d.market === 'open' ? 'Live prices' : `Market ${esc(d.market || 'closed')}`} · last check ${esc(stamp(d.checkedAt))}` : '';
   }
   function paint() {
@@ -191,8 +232,8 @@ export function mountPaper(el, opts = {}) {
       </section>
       <h2 class="section">Holdings <small class="muted">what it owns now</small></h2>
       <div class="card pp-hold"></div>
-      <h2 class="section">Activity log <small class="muted">every buy and sell, newest first</small></h2>
-      <div class="card pp-logbox">${logHtml(d, shown)}</div>
+      <h2 class="section">Activity log <small class="muted">every buy and sell, newest first, with the total below</small></h2>
+      <div class="card pp-logbox"></div>
       <h2 class="section">How it trades</h2>
       <div class="card pp-rules">${rulesHtml(d.rules)}</div>`;
     paintLive();
@@ -206,6 +247,7 @@ export function mountPaper(el, opts = {}) {
     try {
       const next = await get('/api/paper');
       if (!alive()) return;
+      if (d && d.log) next.log = joinLog(next.log, d.log);
       d = next;
       paint();
       if (opts.onData) opts.onData(d);
@@ -229,10 +271,31 @@ export function mountPaper(el, opts = {}) {
     } catch {}
     schedule();
   }
-  el.addEventListener('click', (e) => {
-    if (!alive() || !e.target.closest('[data-pp-more]')) return;
-    shown += 40;
+  el.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-pp-more]');
+    if (!alive() || !btn || btn.disabled) return;
+    // Older entries come from the server once the loaded ones run out.
+    if (shown + LOG_STEP > d.log.length && d.log.length < d.logTotal) {
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      try {
+        const o = await get(`/api/paper/log?before=${d.log[d.log.length - 1].id}`);
+        if (!alive()) return;
+        const last = d.log[d.log.length - 1].id;
+        d.log = [...d.log, ...o.log.filter((t) => t.id < last)];
+      } catch {
+        if (btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = 'Could not load older entries. Try again';
+        }
+        return;
+      }
+    }
+    const from = shown;
+    shown += LOG_STEP;
     $('.pp-logbox').innerHTML = logHtml(d, shown);
+    const a = $(`.pp-log li:nth-child(${from + 1}) a`);
+    if (a) a.focus({ preventScroll: true });
   });
   const gone = () => {
     if (alive()) return false;
