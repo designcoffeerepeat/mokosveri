@@ -57,13 +57,21 @@ async function load() {
   refresh();
 }
 
-async function save() {
+// Saves run one at a time, so quick moves reach the account in order.
+let saving = Promise.resolve(true);
+function save() {
   writeLocal(pins);
-  if (me()) {
+  if (!me()) return Promise.resolve(true);
+  const list = pins.slice();
+  saving = saving.then(async () => {
     try {
-      await req('PUT', '/api/pins', { pins });
-    } catch {}
-  }
+      await req('PUT', '/api/pins', { pins: list });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  return saving;
 }
 
 async function refresh(tries = 0) {
@@ -123,6 +131,21 @@ function updateFades() {
   el.classList.toggle('fade-r', max - el.scrollLeft > 2);
 }
 
+const GRIP = '<svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
+
+const gripLabel = (t, i, n) => `Move ${t}, ${i + 1} of ${n}. Use the arrow keys.`;
+
+function editChip(t, i) {
+  return `<span class="pin edit" data-t="${esc(t)}"><button type="button" class="pin-grip" aria-label="${esc(gripLabel(t, i, pins.length))}">${GRIP}</button><b>${esc(t)}</b><button type="button" class="pin-x" data-t="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></span>`;
+}
+
+function editNote() {
+  const parts = [];
+  if (pins.length > 1) parts.push('Drag to rearrange.');
+  if (pins.length >= MAX) parts.push(`${MAX} max.`);
+  return parts.length ? `<span class="muted pin-note">${parts.join(' ')}</span>` : '';
+}
+
 function render() {
   if (!bar) return;
   // Prices refresh by re-rendering, so keep where the person scrolled to.
@@ -131,25 +154,101 @@ function render() {
   if (editing) {
     bar.innerHTML = `<div class="wrap pins-inner editing">
       <div class="pins-track">
-        ${pins.map((t) => `<span class="pin edit"><b>${esc(t)}</b><button type="button" class="pin-x" data-t="${esc(t)}" aria-label="Remove ${esc(t)}">&times;</button></span>`).join('')}
-        ${pins.length < MAX ? `<form class="pin-add" autocomplete="off"><input type="text" maxlength="10" placeholder="Add ticker" aria-label="Add a ticker to pin" spellcheck="false" /><button type="submit">Add</button></form>` : `<span class="muted pin-note">${MAX} max</span>`}
+        ${pins.map(editChip).join('')}
+        ${pins.length < MAX ? `<form class="pin-add" autocomplete="off"><input type="text" maxlength="10" placeholder="Add ticker" aria-label="Add a ticker to pin" spellcheck="false" /><button type="submit">Add</button></form>` : ''}
+        ${editNote()}
         <span class="pin-msg muted" role="status"></span>
       </div>
       <button type="button" class="pin-done">Done</button>
     </div>`;
     const input = bar.querySelector('.pin-add input');
-    if (input) input.focus();
+    // On a phone, focusing would open the keyboard over the page.
+    if (input && !matchMedia('(pointer: coarse)').matches) input.focus();
   } else {
     bar.innerHTML = `<div class="wrap pins-inner">
       <div class="pins-track">${pins.length ? pins.map(chip).join('') : '<span class="muted pin-note">Pin up to 6 tickers here for quick prices.</span>'}</div>
-      <button type="button" class="pin-edit" aria-label="Edit pinned tickers" title="Edit pinned tickers"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>${pins.length ? '' : '<span>Add</span>'}</button>
+      <button type="button" class="pin-edit" aria-label="Edit or rearrange pinned tickers" title="Edit or rearrange pinned tickers"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>${pins.length ? '' : '<span>Add</span>'}</button>
     </div>`;
     track().scrollLeft = left;
   }
   updateFades();
 }
 
+// Rearranging, in edit mode only. Pointer events cover mouse, touch and pen
+// (browser drag and drop does not work on most phones).
+let drag = null;
+const editChips = () => [...bar.querySelectorAll('.pin.edit')];
+
+// Move a chip by shifting its neighbours around it. The chip itself never
+// leaves the page, so it keeps its focus and the finger that is holding it.
+function moveChip(el, to) {
+  const list = editChips();
+  const from = list.indexOf(el);
+  if (to > from) el.before(...list.slice(from + 1, to + 1));
+  else if (to < from) el.after(...list.slice(to, from));
+}
+
+async function commitOrder() {
+  const list = editChips();
+  const next = list.map((c) => c.dataset.t);
+  if (next.join() === pins.join()) return;
+  pins = next;
+  list.forEach((c, i) => c.querySelector('.pin-grip').setAttribute('aria-label', gripLabel(c.dataset.t, i, list.length)));
+  const ok = await save();
+  const msg = bar.querySelector('.pin-msg');
+  if (!ok && msg) msg.textContent = 'Could not save the new order to your account.';
+}
+
+// The chips wrap onto more lines on a phone, so read them like text: a chip
+// comes before the pointer if it is on a line above, or to the left on this one.
+// The held chip's own slot counts as a line too, or a chip alone on the last
+// line would jump back and forth.
+function dropIndex(el, x, y) {
+  const list = editChips();
+  const all = list.map((c) => c.getBoundingClientRect());
+  const boxes = all.filter((_, i) => list[i] !== el);
+  const cy = Math.min(Math.max(y, Math.min(...all.map((b) => b.top))), Math.max(...all.map((b) => b.bottom)));
+  return boxes.filter((b) => b.bottom < cy || (b.top <= cy && b.left + b.width / 2 < x)).length;
+}
+
+function dragMove(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { el, dx, dy } = drag;
+  if (!el.isConnected) return dragEnd(false);
+  el.style.transform = ''; // measure its slot, not where it is being held
+  moveChip(el, dropIndex(el, e.clientX, e.clientY));
+  const r = el.getBoundingClientRect();
+  el.style.transform = `translate(${e.clientX - dx - r.left}px, ${e.clientY - dy - r.top}px)`;
+}
+
+function dragEnd(keep) {
+  if (!drag) return;
+  const { el, from } = drag;
+  drag = null;
+  window.removeEventListener('pointermove', dragMove);
+  window.removeEventListener('pointerup', dragUp);
+  window.removeEventListener('pointercancel', dragUp);
+  el.classList.remove('moving');
+  el.style.transform = '';
+  if (!el.isConnected) return;
+  if (keep) commitOrder();
+  else moveChip(el, from);
+}
+const dragUp = (e) => drag && e.pointerId === drag.id && dragEnd(e.type === 'pointerup');
+
+function dragStart(e) {
+  const el = e.target.closest('.pin.edit');
+  if (!el || drag || e.button !== 0 || e.target.closest('.pin-x') || pins.length < 2) return;
+  const r = el.getBoundingClientRect();
+  drag = { el, id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, from: editChips().indexOf(el) };
+  el.classList.add('moving');
+  window.addEventListener('pointermove', dragMove);
+  window.addEventListener('pointerup', dragUp);
+  window.addEventListener('pointercancel', dragUp);
+}
+
 if (bar) {
+  bar.addEventListener('pointerdown', dragStart);
   bar.addEventListener('click', async (e) => {
     if (e.target.closest('.pin-edit')) {
       editing = true;
@@ -178,7 +277,20 @@ if (bar) {
     render();
   });
   bar.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && editing) {
+    const grip = e.target.closest('.pin-grip');
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (grip && step && !drag) {
+      e.preventDefault();
+      const el = grip.closest('.pin.edit');
+      const to = editChips().indexOf(el) + step;
+      if (to < 0 || to >= pins.length) return;
+      moveChip(el, to);
+      const msg = bar.querySelector('.pin-msg');
+      if (msg) msg.textContent = `${el.dataset.t} is now ${to + 1} of ${pins.length}.`;
+      commitOrder();
+    } else if (e.key === 'Escape' && drag) {
+      dragEnd(false); // put it back, stay in edit mode
+    } else if (e.key === 'Escape' && editing) {
       editing = false;
       render();
       refresh();
