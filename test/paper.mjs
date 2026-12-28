@@ -194,11 +194,12 @@ const html = summaryHtml(pg) + holdingsHtml(pg) + logHtml(pg) + rulesHtml(pg.rul
 assert.match(html, /\$10,200\.00/);
 assert.match(html, /Sold 50\.000 shares of .*CCC/);
 assert.match(html, /\+\$200\.00 \(\+20\.00%\)/);
-assert.match(logHtml(pg), /^<ol class="pp-log"><li><span class="pp-side sell">/, 'newest first');
+assert.match(logHtml(pg), /<ol class="pp-log"><li><span class="pp-side sell">/, 'newest first');
 assert.ok(!html.includes(String.fromCharCode(0x2014)));
 // The total under the log: sold plus still held, equal to the gain up top.
 assert.deepEqual(totals(pg), { total: 200, sold: 200, held: 0, nSold: 1, nHeld: 2 });
 assert.match(logHtml(pg), /so far<\/span>/, 'open buys show their gain so far');
+assert.match(logHtml(pg), /^<dl class="pp-total"[\s\S]*<\/ol>[\s\S]*<dl class="pp-total"[\s\S]*<\/dl>$/, 'total above and below the log');
 assert.match(logHtml(pg, 1), /all 3 trades/, 'the total counts trades the log is not showing');
 {
   const x = { ...pg, value: 9950.004, holdings: pg.holdings.slice(0, 1), sold: { n: 2, won: 1, gain: 19.344 } };
