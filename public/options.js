@@ -495,7 +495,7 @@ function chartBounds(a) {
 // Draw at the real pixel width so axis labels stay readable on phones.
 function chartSize() {
   const box = root && (root.querySelector('#oxChartInner') || root.querySelector('#oxPl .ox-card'));
-  const w = Math.round(Math.max(300, Math.min(1120, box ? box.clientWidth - 2 : ((root && root.clientWidth) || 800) - 50)));
+  const w = Math.round(Math.max(300, Math.min(2400, box ? box.clientWidth - 2 : ((root && root.clientWidth) || 800) - 50)));
   return { W: w, H: w < 600 ? 260 : 320 };
 }
 
