@@ -167,6 +167,8 @@ assert.match(ov([['ES', 'calls'], ['NQ', 'puts']]).sub, /^Mixed/);
 assert.deepEqual([ov([['ES', 'calls', true], ['NQ', 'calls']]).title, ov([['ES', 'calls', true], ['NQ', 'calls']]).solid], ['Calls now on ES', true]);
 assert.deepEqual([ov([['ES', 'puts'], ['NQ', 'none']]).color, ov([['ES', 'puts'], ['NQ', 'none']]).solid], ['red', false]);
 assert.match(ov([['ES', 'puts'], ['NQ', 'puts']], 'extending').sub, /twice as much/);
+const ent = overallVerdict([{ label: 'ES', act: 'calls', entry: 'ES 7,435 (SPX 7,375)', when: '' }, { label: 'NQ', act: 'calls', entry: 'QQQ 670', when: '' }]);
+assert.match(ent.sub, /wait for: ES 7,435 \(SPX 7,375\); NQ: QQQ 670\./);
 assert.equal(ov([['TSLA', 'calls', true]]).color, 'yellow'); // own tickers never drive the headline
 
 console.log('regime: all tests passed');
