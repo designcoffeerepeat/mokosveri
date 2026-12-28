@@ -26,9 +26,9 @@ for (const [re, icon, tone] of RULES) {
   assert.ok(['blue', 'violet', 'cyan', 'magenta', 'slate'].includes(tone), `${re} tone ${tone}`);
 }
 // Page stylesheets must not restyle section titles: one shared style only.
-// test-a.css is a separate test look of the homepage (test-a.html), where the
-// titles are folder tabs. The live site never loads it.
-for (const f of readdirSync(dir).filter((n) => n.endsWith('.css') && n !== 'sectionicons.css' && n !== 'test-a.css')) {
+// test-a.css and test-b.css are separate test looks of the homepage
+// (test-a.html, test-b.html). The live site never loads them.
+for (const f of readdirSync(dir).filter((n) => n.endsWith('.css') && n !== 'sectionicons.css' && !/^test-[ab]\.css$/.test(n))) {
   for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n')) {
     if (/(h2\.section|\.rg-title|\.bo-head h2|\.pp-head h2|\.lw-method h2|\.wi-head h2|\.ox-pl-h h3|\.desk h2)[^{]*\{[^}]*font/.test(line)) assert.fail(`${f} restyles section titles: ${line.trim().slice(0, 90)}`);
   }
