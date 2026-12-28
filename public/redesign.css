@@ -2,7 +2,7 @@
    stylesheet and changes how things look, not where they are: layouts, section
    order and navigation stay in the page stylesheets. After the "17 Screens
    NeoBrutalism Admin Dashboard" Figma kit: off-white page, 8px corners, thick
-   outlines, hard shadows, Space Grotesk, pastel accents.
+   gray outlines, flat gray shadows, Space Grotesk, pastel accents.
 
    Green, red and yellow only ever mean buy, sell and wait, so the kit's acid
    yellow is not used. Accents are lavender, sky and pink.
@@ -14,13 +14,13 @@
 html[data-look='new'] {
   color-scheme: light;
   --bg: #f8f8f5; --surface: #fff; --surface-2: #f3f3f0; --ink: #000; --ink-2: #374151; --muted: #5b6270;
-  --line: #000; --hair: #dcdcd6;
+  --edge: #b9b9b3; --line: var(--edge); --hair: #e4e4df;
   --up: #0a7a4b; --up-soft: #cdf5e0; --down: #b8371a; --down-soft: #fde0d8; --warn: #8a5a00;
   /* Solid signal fills, always with black text. */
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #c4a1ff; --sky: #a1eeff; --tint: #efe6ff; --hover: #dff8ff; --focus: #7c3aed;
   --band: #ececea; --dot: #cdcdc9;
-  --sh: #000; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
+  --sh: #d3d3ce; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
   --accent: #000; --radius: 8px;
   --sec-blue: #8fb8ff; --sec-violet: #c4a1ff; --sec-cyan: #a1eeff; --sec-magenta: #ffb0e0; --sec-slate: #d4d4d8;
   --serif: 'Space Grotesk', system-ui, sans-serif; --sans: 'Space Grotesk', system-ui, sans-serif; --mono: 'Space Mono', ui-monospace, monospace;
@@ -30,12 +30,12 @@ html[data-look='new'] {
 html[data-look='new'][data-mode='dark'], html[data-look='new'] body.desk-mode, html[data-look='new'] .desk {
   color-scheme: dark;
   --bg: #17161d; --surface: #211f2a; --surface-2: #2b2936; --ink: #f7f5fb; --ink-2: #c9c5d6; --muted: #a09bb0;
-  --line: #d9d4ea; --hair: #3d3a4b;
+  --edge: #615c74; --line: var(--edge); --hair: #3a3747;
   --up: #4ade80; --up-soft: #17392a; --down: #ff8f7d; --down-soft: #43221f; --warn: #ffd84d;
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #b78cff; --sky: #7fdcf2; --tint: #352c4c; --hover: #2f3a49; --focus: #c4a1ff;
   --band: #1f1d28; --dot: #3b3749;
-  --sh: #63528f; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
+  --sh: #36323f; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
   --accent: #f7f5fb;
   --sec-blue: #8fb8ff; --sec-violet: #b78cff; --sec-cyan: #7fdcf2; --sec-magenta: #f59ad2; --sec-slate: #a1a1aa;
   --ext-post: #c4b5fd; --ext-night: #7fdcf2;
@@ -211,7 +211,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] .wl-tab:hover { background: var(--hover); }
 [data-look='new'] .wl-tab.on { background: var(--lav); color: #000; }
 [data-look='new'] .wl-tab.new { border-style: dashed; }
-[data-look='new'] .wl-tab.on .wl-count { background: #fff; color: #000; border-color: #000; }
+[data-look='new'] .wl-tab.on .wl-count { background: #fff; color: #000; border-color: var(--line); }
 [data-look='new'] .wl-add button { border-radius: 0 8px 8px 0; font-weight: 700; }
 [data-look='new'] :is(.verdict, .move-level, .rd-score b, .lw-sp b, .dv-yield, .ap-bal b, .mk-score-lbl, .ec-title, .err h2, .ln-headline) { font-weight: 700; letter-spacing: -0.03em; }
 [data-look='new'] .sim-link { padding: 7px 12px; text-decoration: none; }
@@ -380,11 +380,12 @@ html[data-look='new'] body.desk-mode .disclaimer-strip { background: none; borde
 /* ---------- YOLO: its page has no styles.css and writes --line as a whole border ---------- */
 html[data-look='new']:has(.y-top) {
   --paper: var(--bg); --pink: var(--lav); --yellow: var(--wait); --green: var(--go); --red: var(--stop); --blue: var(--sky);
-  --line: 3px solid var(--ink); --shadow: 5px 5px 0 var(--sh); --display: 'Space Grotesk', system-ui, sans-serif;
+  --line: 3px solid var(--edge); --shadow: 5px 5px 0 var(--sh); --display: 'Space Grotesk', system-ui, sans-serif;
 }
 [data-look='new'] body:has(.y-top) { font-family: var(--display); }
 [data-look='new'] body:has(.y-top) :is(button, input, .y-bt-lede, .y-tk small) { font-family: var(--display); }
-[data-look='new'] body:has(.y-top) :is(.totop, .ow-strip) { --line: var(--ink); }
+[data-look='new'] body:has(.y-top) :is(.totop, .ow-strip) { --line: var(--edge); }
+[data-look='new'] :is(.y-note, .y-legend i, .y-seg button, .y-badge, .y-pill-s, .y-tk .y-go, .y-tile-go, .y-tile .y-hi), [data-look='new'] .y-col li::before { border-color: var(--edge); }
 [data-look='new'] body:has(.y-top) :is(.y-pill, .y-marquee, .y-foot, .y-table th, .y-px span, .y-col h3 b, .y-hi, .y-badge.b-up, .y-badge.b-down) { background: #000; color: #fff; }
 [data-look='new'] body:has(.y-top) .y-badge.b-up { color: #4ade80; }
 [data-look='new'] body:has(.y-top) .y-badge.b-down { color: #ff8a75; }
@@ -417,8 +418,7 @@ html[data-look='new']:has(.y-top) {
 [data-look='new'] :is(.y-chips button.c-red, .y-tile.c-red, .y-seg button.red.on, .m-red .y-mkt-tag) { background: var(--stop); color: #000; }
 [data-look='new'] .y-seg button.on:not(.green, .yellow, .red) { background: var(--lav); color: #000; }
 [data-look='new'] :is(.y-verdict, .l-red .y-word) { color: #000; }
-[data-look='new'] .y-verdict .y-go { background: #fff; color: #000; border-color: #000; box-shadow: 3px 3px 0 #000; }
-[data-look='new'] .y-verdict .y-badge { border-color: #000; }
+[data-look='new'] .y-verdict .y-go { background: #fff; color: #000; border-color: #fff; box-shadow: none; }
 [data-look='new'] .y-lamp { background: #000; border-radius: 14px; }
 [data-look='new'] .y-track { border-radius: 8px; }
 [data-look='new'] .y-track span { background: #000; color: #fff; border-radius: 8px; }
@@ -428,7 +428,7 @@ html[data-look='new']:has(.y-top) {
 [data-look='new'] .y-col.heads { background: color-mix(in srgb, var(--wait) 24%, var(--surface)); }
 [data-look='new'] .y-col li::before { color: #000; border-radius: 6px; }
 [data-look='new'] :is(.y-mkt, .y-stat:nth-child(3)) { background: var(--tint); }
-[data-look='new'] .y-mkt-tag { background: var(--sky); color: #000; border: 2px solid var(--ink); }
+[data-look='new'] .y-mkt-tag { background: var(--sky); color: #000; border: 2px solid var(--edge); }
 [data-look='new'] .y-how li { color: var(--ink); border-top-width: 12px; }
 [data-look='new'] .y-how li:nth-child(1) { background: var(--surface); border-top-color: var(--lav); }
 [data-look='new'] .y-how li:nth-child(2) { background: var(--surface); border-top-color: var(--sky); }
@@ -438,10 +438,10 @@ html[data-look='new']:has(.y-top) {
 [data-look='new'] .y-table td { border-top-color: var(--hair); }
 [data-look='new'] .y-table .up { color: var(--up); }
 [data-look='new'] .y-table .down { color: var(--down); }
-[data-look='new'] .y-next .ow-strip { --surface: inherit; --surface-2: inherit; --ink-2: inherit; --muted: inherit; --up: inherit; --down: inherit; --up-soft: inherit; --down-soft: inherit; border: 2px solid var(--ink); }
+[data-look='new'] .y-next .ow-strip { --surface: inherit; --surface-2: inherit; --ink-2: inherit; --muted: inherit; --up: inherit; --down: inherit; --up-soft: inherit; --down-soft: inherit; border: 2px solid var(--edge); }
 [data-look='new'] .y-next :is(.ow-sg, .ow-sg > div, .ow-sn) { --line: var(--hair); }
 [data-look='new'] .y-next .skel { background: var(--hair); }
-[data-look='new'] body:has(.y-top) h2.section { --surface: inherit; --muted: inherit; --sec-blue: inherit; --sec-slate: inherit; padding: 26px 18px 14px; border: 3px solid var(--ink); border-radius: 8px; background: linear-gradient(var(--sec, var(--sec-slate)) 0 9px, var(--ink) 9px 12px, var(--surface) 12px); box-shadow: var(--shadow); font: 700 22px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
+[data-look='new'] body:has(.y-top) h2.section { --surface: inherit; --muted: inherit; --sec-blue: inherit; --sec-slate: inherit; padding: 26px 18px 14px; border: 3px solid var(--edge); border-radius: 8px; background: linear-gradient(var(--sec, var(--sec-slate)) 0 9px, var(--edge) 9px 12px, var(--surface) 12px); box-shadow: var(--shadow); font: 700 22px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
 [data-look='new'] .y-modal { box-shadow: var(--shadow); }
 [data-look='new'] .y-modal-head h2 { font: 700 24px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
 
