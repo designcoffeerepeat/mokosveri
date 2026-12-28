@@ -1,0 +1,8 @@
+/* Back to top button (totop.js). Own fallbacks, because yolo.html does not load styles.css. */
+.totop { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 39; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 50%; background: var(--surface, #fff); color: var(--ink); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); cursor: pointer; }
+.totop[hidden], body.menu-open .totop { display: none; }
+.totop:hover { background: var(--ink); color: var(--bg, #fff); }
+.totop:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Phones: sit above the floating Sections button when the page has one. */
+@media (max-width: 760px) { .totop { width: 44px; height: 44px; } .snav-btn:not([hidden]) ~ .totop { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
+@media print { .totop { display: none; } }
