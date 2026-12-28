@@ -1,7 +1,7 @@
 // Offline tests for the market regime board math (public/regime.js).
 // Run: node test/regime.mjs
 import assert from 'node:assert/strict';
-import { cleanCustom, addCustom, removeCustom, plainRead, gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
+import { verdictFor, overallVerdict, cleanCustom, addCustom, removeCustom, plainRead, gammaBS, contractsFrom, strikeTable, netAt, findFlip, regimeOf, sizeLevels, expectedMove, normalDay, moveRead, agreement, pairRatio, trendAt, expClose } from '../public/regime.js';
 
 const now = Date.UTC(2026, 11, 7, 15, 0, 0); // Monday 10 AM New York
 const exp = Date.UTC(2026, 11, 11) / 1000; // Friday
@@ -152,5 +152,21 @@ assert.equal(A.NQ.act, 'none');
 assert.equal(A.TSLA.act, 'puts'); // own ticker reads on its own
 A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [{ ...spx, levels: { nodes: [{ ...node(6000, 9e9, 6000), inside: true }] } }], ratios));
 assert.equal(A.ES.act, 'none');
+
+// Traffic lights
+assert.deepEqual([verdictFor({ act: 'none', when: 'x' }).color, verdictFor({ act: 'none', when: 'x' }).title], ['yellow', 'Sit out']);
+assert.equal(verdictFor({ act: 'calls', ready: true, when: '' }).title, 'Calls now');
+assert.equal(verdictFor({ act: 'calls', ready: true, when: '' }).solid, true);
+const w = verdictFor({ act: 'puts', ready: false, entry: 'ES 6,010', when: 'Not yet.' });
+assert.deepEqual([w.color, w.solid, w.title], ['red', false, 'Puts, but wait']);
+assert.equal(w.sub, 'Not yet.');
+assert.equal(verdictFor({ act: 'calls', weak: true, when: '' }).color, 'yellow');
+const ov = (acts, r) => overallVerdict(acts.map(([label, act, ready]) => ({ label, act, ready, when: '' })), r);
+assert.equal(ov([['ES', 'none'], ['NQ', 'none']]).color, 'yellow');
+assert.match(ov([['ES', 'calls'], ['NQ', 'puts']]).sub, /^Mixed/);
+assert.deepEqual([ov([['ES', 'calls', true], ['NQ', 'calls']]).title, ov([['ES', 'calls', true], ['NQ', 'calls']]).solid], ['Calls now on ES', true]);
+assert.deepEqual([ov([['ES', 'puts'], ['NQ', 'none']]).color, ov([['ES', 'puts'], ['NQ', 'none']]).solid], ['red', false]);
+assert.match(ov([['ES', 'puts'], ['NQ', 'puts']], 'extending').sub, /twice as much/);
+assert.equal(ov([['TSLA', 'calls', true]]).color, 'yellow'); // own tickers never drive the headline
 
 console.log('regime: all tests passed');
