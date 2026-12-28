@@ -649,15 +649,15 @@ function render() {
   let m = null;
   let a = null;
   // Everything about the trade being modeled sits in one group: the builder,
-  // the stats row, the chart and the price by date table.
+  // the stats row, the price by date table and then the chart.
   let pl = builderHtml();
   if (S.price && S.expiry && S.legs.length) {
     m = positionModel();
     if (m.legs.length) {
       a = analyzeExpiry(m);
       pl += summaryHtml(m, a, greeks(m));
-      pl += chartCard(m, a);
       pl += tableCard(m, a);
+      pl += chartCard(m, a);
     }
   }
   out += `<section class="ox-pl" id="oxPl" aria-labelledby="oxPlH">
