@@ -50,14 +50,16 @@ function parts(a) {
   const more = [
     ...items.slice(1).map((i) => `<li><a href="${link(i)}" title="${esc(whyOf(i))}">${esc(itemText(i))}</a></li>`),
     ...(items[0] ? clusters : clusters.slice(1)).map((c) => `<li><a href="#/t/${encodeURIComponent(c.ticker)}">${esc(clusterText(c))}</a></li>`),
-  ].join('');
-  return { head, headLink, headWhy, more };
+  ];
+  return { head, headLink, headWhy, more: more.join(''), count: more.length };
 }
+const moreLabel = (n) => (n ? `Show ${n} more` : 'Details');
 const hasAny = (a) => a && ((a.items || []).length || (a.clusters || []).length);
 
 // Home page: the alert when there is one, otherwise a small note linking to
 // the past alerts.
-export function alertHtml(d) {
+// Closed it shows only the biggest order; open adds the rest and the notes.
+export function alertHtml(d, open = false) {
   const a = d && d.alert;
   if (!hasAny(a)) {
     if (!d) return '';
@@ -65,19 +67,24 @@ export function alertHtml(d) {
     const when = l ? ` at the latest check (${esc(l.label)} ${esc(dayText(l.day))})` : '';
     return `<div class="big-alert-quiet"><span>No big options alert${when}.</span> <a href="${PAGE}">See past alerts</a></div>`;
   }
-  const { head, headLink, headWhy, more } = parts(a);
+  const { head, headLink, headWhy, more, count } = parts(a);
   return `<div class="uoa uoa-huge big-alert" role="alert">
     <div class="uoa-top">
       <span class="uoa-ico" aria-hidden="true">!</span>
       <div class="uoa-main">
-        <div class="uoa-label">Big options alert</div>
+        <div class="uoa-label">Big options alert, ${esc(a.label || '')} check ${esc(dayText(a.day))}</div>
         <a class="uoa-head" href="${headLink}">${esc(head)}</a>
-        ${headWhy ? `<div class="uoa-meta">${esc(headWhy)}</div>` : ''}
-        <div class="uoa-meta">${esc(whenText(a))}. Data delayed about 15 minutes. <a href="${PAGE}">Past alerts</a></div>
       </div>
+      <button type="button" class="uoa-more" data-big-more="${esc(moreLabel(count))}" aria-expanded="${open}" aria-controls="bigAlertMore">${open ? 'Hide' : esc(moreLabel(count))}</button>
+    </div>
+    <div id="bigAlertMore"${open ? '' : ' hidden'}>
+    <div class="big-alert-meta">
+      ${headWhy ? `<div class="uoa-meta">${esc(headWhy)}</div>` : ''}
+      <div class="uoa-meta">${esc(whenText(a))}. Data delayed about 15 minutes. <a href="${PAGE}">Past alerts</a></div>
     </div>
     ${more ? `<ul class="big-alert-list">${more}</ul>` : ''}
     <p class="uoa-note">Checked twice a trading day, at 10:30 AM and 3:00 PM New York time. Flagged only for extreme activity: ${esc(rulesText(a.rules))}. Buy or sell is a best call from where trades printed against the bid and ask, implied volatility moves and, when those are silent, what big orders like it usually are; the confidence says how sure. Free data cannot show it for sure. Not financial advice.</p>
+    </div>
   </div>`;
 }
 
@@ -114,6 +121,17 @@ export async function renderPastAlerts(app, api) {
 }
 
 let slotEl = null;
+let open = false; // closed on every visit, kept across the 5 minute refresh
+
+function toggle(e) {
+  const btn = e.target.closest('[data-big-more]');
+  if (!btn) return;
+  open = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? 'Hide' : btn.dataset.bigMore;
+  document.getElementById('bigAlertMore').hidden = !open;
+}
+
 async function load(api) {
   let d = null;
   try {
@@ -122,7 +140,7 @@ async function load(api) {
     return; // keep whatever is showing
   }
   if (!slotEl) return;
-  slotEl.innerHTML = alertHtml(d);
+  slotEl.innerHTML = alertHtml(d, open);
   slotEl.hidden = !slotEl.innerHTML;
 }
 
@@ -134,7 +152,9 @@ export function showBigAlert(slot, api, on) {
     if (slotEl === slot) slotEl = null;
     return;
   }
+  if (slotEl !== slot) open = false;
   slotEl = slot;
+  slot.onclick = toggle;
   load(api);
   timer = setInterval(() => document.visibilityState === 'visible' && load(api), REFRESH_MS);
 }

@@ -77,6 +77,13 @@ assert.match(html, /Big options alert/);
 assert.match(html, /XYZ \$110 calls expiring Jan 15: 10,000 contracts, about \$6\.0M in premium, 10x the open interest/);
 assert.match(html, /QQQ: about \$11M across 3 put contracts, betting on a drop/);
 assert.match(html, /10:30 AM check/);
+// Closed by default: only the biggest order is outside the hidden part.
+const [shown, folded] = html.split('id="bigAlertMore"');
+assert.match(shown, /XYZ \$110 calls/);
+assert.ok(!/QQQ/.test(shown), 'the other orders are folded away');
+assert.match(shown, /aria-expanded="false".*>Show \d+ more</);
+assert.match(folded, /^ hidden>/);
+assert.match(alertHtml(alertView({ ...a, label: '10:30 AM' }, NOW), true), /aria-expanded="true".*>Hide</);
 assert.ok(!/\u2014/.test(html), 'no em dashes');
 assert.match(itemText(h({ oi: 0 })), /no open interest before today/);
 // Buy or sell, always labelled as an estimate.
