@@ -152,7 +152,9 @@ export function logHtml(d, shown = LOG_STEP) {
   }).join('');
   const older = Math.max(log.length, d.logTotal || 0) - Math.min(shown, log.length);
   const more = older > 0 ? `<button type="button" class="bo-more" data-pp-more>Load more <span class="muted">${older} older</span></button>` : '';
-  return `<ol class="pp-log">${items}</ol>${more}${totalHtml(d)}`;
+  // The total sits above and below, so it is in view at either end of a long log.
+  const total = totalHtml(d);
+  return `${total}<ol class="pp-log">${items}</ol>${more}${total}`;
 }
 
 export function rulesHtml(r) {
@@ -232,7 +234,7 @@ export function mountPaper(el, opts = {}) {
       </section>
       <h2 class="section">Holdings <small class="muted">what it owns now</small></h2>
       <div class="card pp-hold"></div>
-      <h2 class="section">Activity log <small class="muted">every buy and sell, newest first, with the total below</small></h2>
+      <h2 class="section">Activity log <small class="muted">every buy and sell, newest first</small></h2>
       <div class="card pp-logbox"></div>
       <h2 class="section">How it trades</h2>
       <div class="card pp-rules">${rulesHtml(d.rules)}</div>`;
