@@ -316,3 +316,13 @@ CREATE TABLE IF NOT EXISTS sim_days (
   watch TEXT,                -- JSON: watch id -> price
   PRIMARY KEY (user_id, day)
 ) WITHOUT ROWID;
+
+-- Market regime board forward log (src/regimelog.js, migration 0017): one row
+-- per index and one CALL row per weekday, scored against the close on read.
+CREATE TABLE IF NOT EXISTS regime_log (
+  day TEXT NOT NULL,
+  id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (day, id)
+);
