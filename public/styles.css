@@ -60,7 +60,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+/* 80% of the window on desktop, never narrower than the old 1160px. */
+.wrap { max-width: max(1160px, 80vw + 40px); margin: 0 auto; padding: 0 20px; }
+/* Text keeps the line length it had before the page got wider. */
+:where(#app) :where(p, dd, ul:not([class]) > li) { max-width: 80em; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--mono); font-feature-settings: 'tnum'; }
 .up { color: var(--up); }
