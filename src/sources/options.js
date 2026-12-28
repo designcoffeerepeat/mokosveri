@@ -108,9 +108,14 @@ async function writeStore(env, key, val, now) {
   } catch {}
 }
 
-export async function storedChain(env, key, fetcher, now = Date.now()) {
+// Yahoo's options feed runs about 15 minutes late, and until the first delayed
+// quotes of a session arrive every bid and ask is 0.
+export const blankChain = (c) => !!(c && c.calls && c.calls.length + c.puts.length) && ![...c.calls, ...c.puts].some((x) => x.bid > 0 || x.ask > 0);
+
+// blankMs: how soon to look again when the stored copy has no bid or ask.
+export async function storedChain(env, key, fetcher, now = Date.now(), blankMs = FRESH_MS) {
   const old = await readStore(env, key);
-  if (old && old.at && now - old.at < FRESH_MS) return old;
+  if (old && old.at && now - old.at < (blankMs < FRESH_MS && blankChain(old) ? blankMs : FRESH_MS)) return old;
   try {
     const val = { ...(await fetcher()), at: now };
     if (val.price != null) await writeStore(env, key, val, now);
@@ -121,9 +126,9 @@ export async function storedChain(env, key, fetcher, now = Date.now()) {
   }
 }
 
-export async function optionChain(env, ticker, date = null) {
+export async function optionChain(env, ticker, date = null, { blankMs } = {}) {
   const d = date && /^\d{9,11}$/.test(String(date)) ? String(date) : '';
-  const res = await settle(storedChain(env, `opt:v2:${ticker}:${d || 'next'}`, () => fetchChain(env, ticker, d)));
+  const res = await settle(storedChain(env, `opt:v2:${ticker}:${d || 'next'}`, () => fetchChain(env, ticker, d), Date.now(), blankMs));
   if (res.ok && res.value.price != null) return { ...res.value, chain: true };
   // Price only fallback
   const c = await settle(chart(env, ticker, '5d'));

@@ -68,9 +68,17 @@ export function reportHtml(r, trade) {
 
 const mini = (lights) => (lights ? `<span class="sm-mini" role="img" aria-label="${TIMES.map((t) => `${t.label} ${LIGHT[(lights[t.id] && lights[t.id].light) || lights[t.id]] || 'none'}`).join(', ')}">${TIMES.map((t) => `<i class="sm-dot ${esc((lights[t.id] && lights[t.id].light) || lights[t.id])}" title="${t.label}"></i>`).join('')}</span>` : '');
 
+// Why an option order has no price to fill at. The free options feed runs about
+// 15 minutes late, so every bid and ask is blank for a while after the open.
+export function blankText(at, open) {
+  const by = new Date(open + 20 * 60e3).toLocaleTimeString('en-US', { ...NY, hour: 'numeric', minute: '2-digit' });
+  return at < open + 25 * 60e3
+    ? `Waiting for the first option prices of the day. They reach this site about 15 minutes late, so expect them around ${by} ET. A market order then fills on its own.`
+    : 'Waiting for a price: this option has no bid or ask right now. A market order fills when one shows up or at the next trade, or at the closing quote. With none of those it lapses.';
+}
 export function ordersHtml(d) {
   if (!d.orders.length) return '<div class="empty">No orders are waiting.</div>';
-  return `<ul class="sm-list">${d.orders.map((o) => `<li><div><b>${esc(tradeText(o))}</b><div class="muted small">${esc(TIFS[o.tif])} order, placed ${esc(stamp(o.at))}. ${d.at < d.session.open && !d.session.on ? `The market opens ${esc(opens(d.session.open))}.` : `Now ${money(o.last)}.`}</div></div><button type="button" class="btn-ghost sm" data-cancel="${o.id}">Cancel order</button></li>`).join('')}</ul>`;
+  return `<ul class="sm-list">${d.orders.map((o) => `<li><div><b>${esc(tradeText(o))}</b><div class="muted small">${esc(TIFS[o.tif])} order, placed ${esc(stamp(o.at))}. ${d.at < d.session.open && !d.session.on ? `The market opens ${esc(opens(d.session.open))}.` : o.blank ? esc(blankText(d.at, d.session.open)) : `Now ${money(o.last)}.`}</div></div><button type="button" class="btn-ghost sm" data-cancel="${o.id}">Cancel order</button></li>`).join('')}</ul>`;
 }
 export function holdingsHtml(d) {
   if (!d.positions.length) return '<div class="empty">Nothing held yet. Trades you complete show up here.</div>';
@@ -133,7 +141,7 @@ export function scoreHtml(score) {
     <p class="muted small pp-foot">${total < 30 ? 'Too few to judge yet: wait for at least 30. ' : ''}The lights are useful only if green ones make money clearly more often than red ones.</p>`;
 }
 const RULES = `<div class="pp-rules"><ul>
-  <li><b>Market orders</b> buy at the ask and sell at the bid. Shares use the last price when no close bid and ask are shown. If the market is closed, the order waits for the open.</li>
+  <li><b>Market orders</b> buy at the ask and sell at the bid. Shares use the last price when no close bid and ask are shown. If the market is closed, the order waits for the open. Option bids and asks reach this site about 15 minutes late, so option orders placed before or just after the open fill around 9:45 to 9:50 AM ET.</li>
   <li><b>Limit and stop orders</b> fill when a real trade reaches your price, checked against 5 minute prices, or when the live quote does. A thinly traded option can miss a fill that a real order would get.</li>
   <li><b>Fees:</b> shares are free, options cost ${money(FEE)} a contract. Taxes and margin interest are not counted. Dividends are.</li>
   <li><b>Covered calls</b> lock 100 shares per contract. A call without the shares is uncovered: it needs margin, asks you to confirm, and never gets a green light. A put you sell sets aside the cash to buy the shares.</li>
@@ -480,7 +488,7 @@ export async function renderSim(app, api) {
       } else {
         const box = $('#smNaked');
         const d = await req('POST', '/api/sim/order', { trade: mine.trade, check: mine.check, uncovered: !!(box && box.checked) });
-        mine.msg = d.filled ? `Done. ${d.text}.` : d.open ? `Order placed: ${d.text}. It is waiting for its price.` : `Order placed: ${d.text}. It waits for the open, ${opens(d.opensAt)}.`;
+        mine.msg = d.filled ? `Done. ${d.text}.` : d.blank ? `Order placed: ${d.text}. ${blankText(Date.now(), d.opensAt)}` : d.open ? `Order placed: ${d.text}. It is waiting for its price.` : `Order placed: ${d.text}. It waits for the open, ${opens(d.opensAt)}.`;
       }
       mine.state = 'done';
       if (mine === report) paintReport();

@@ -313,6 +313,47 @@ d = await call('GET', '/api/sim');
 assert.equal(d.log[0].text, 'Bought 5 shares of AAA at $118.00');
 assert.equal(d.watch.find((w) => w.trade.kind === 'stock').pct, 20);
 
+// Just after the open every option bid and ask is still blank: the order waits,
+// says why, and fills by itself once the delayed quotes arrive.
+T = at('2026-12-30T14:42:00Z');
+M.bars.AAA = [];
+M.chain = { bid: 0, ask: 0 };
+const PUT = O('bto', 'P', 90);
+r = await place(PUT, { px: 2.1 });
+assert.ok(r.ok && !r.filled && r.blank, JSON.stringify(r));
+d = await call('GET', '/api/sim/live');
+assert.ok(d.orders[0].blank);
+assert.match(ordersHtml(d), /around 9:50 AM ET/);
+T += 90e3;
+M.chain = { bid: 2, ask: 2.2 };
+d = await call('GET', '/api/sim');
+assert.equal(d.orders.length, 0, 'a blank chain is not kept for five minutes');
+assert.match(d.log[0].text, /\$90 put at \$2\.20/);
+// Blank all day: a market order takes the closing quote, a limit order lapses.
+M.chain = { bid: 0, ask: 0 };
+T = at('2026-12-30T19:00:00Z');
+r = await place(O('stc', 'P', 90), { px: 2.1 });
+assert.ok(!r.filled && r.blank);
+d = await call('GET', '/api/sim/live');
+assert.match(ordersHtml(d), /no bid or ask right now/);
+T = at('2026-12-30T21:10:00Z');
+assert.equal((await call('GET', '/api/sim')).orders.length, 1, 'kept for the run after the close');
+M.chain = { bid: 2, ask: 2.2 };
+T = at('2026-12-30T21:43:00Z');
+await runSim(env, T);
+d = await call('GET', '/api/sim');
+assert.equal(d.orders.length, 0);
+assert.match(d.log[0].text, /Sold to close 1 contract of AAA Jan 15, 2027 \$90 put at \$2\.00/);
+assert.equal(d.log[0].at, at('2026-12-30T21:00:00Z'));
+// Never the next day's quote.
+M.chain = { bid: 0, ask: 0 };
+T = at('2026-12-31T19:00:00Z');
+r = await place(PUT, { px: 2.1 });
+M.chain = { bid: 2, ask: 2.2 };
+T = at('2027-01-04T16:00:00Z');
+d = await call('GET', '/api/sim');
+assert.match(d.log[0].text, /not filled that day, so it lapsed/);
+
 // Expiration: the covered call is assigned, the watched call ends.
 M.daily.AAA = [{ t: at('2027-01-14T14:30:00Z') / 1000, o: 119, h: 119, l: 119, c: 119 }, { t: at('2027-01-15T14:30:00Z') / 1000, o: 125, h: 125, l: 125, c: 125 }];
 M.px.AAA = 125;
