@@ -1,0 +1,21 @@
+/* Section icons and colored top edges (sectionicons.js). No green, red or
+   yellow here: those colors mean buy, sell and wait on this site. */
+:root { --sec-blue: #2563eb; --sec-violet: #7c3aed; --sec-cyan: #0e7fa8; --sec-magenta: #b5179e; --sec-slate: #64748b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --sec-blue: #60a5fa; --sec-violet: #a78bfa; --sec-cyan: #38bdd8; --sec-magenta: #e879f9; --sec-slate: #94a3b8; } }
+:root[data-theme='dark'], .desk { --sec-blue: #60a5fa; --sec-violet: #a78bfa; --sec-cyan: #38bdd8; --sec-magenta: #e879f9; --sec-slate: #94a3b8; }
+[data-tone='blue'] { --sec: var(--sec-blue); }
+[data-tone='violet'] { --sec: var(--sec-violet); }
+[data-tone='cyan'] { --sec: var(--sec-cyan); }
+[data-tone='magenta'] { --sec: var(--sec-magenta); }
+[data-tone='slate'] { --sec: var(--sec-slate); }
+
+.sec-top { border-top: 4px solid var(--sec); }
+.sic { width: 1em; height: 1em; min-width: 20px; min-height: 20px; margin-right: 8px; vertical-align: -0.15em; flex: none; color: var(--sec); }
+
+/* Titles that sit on the page: the line runs above the title. The icon is
+   placed outside the flex row so the title and its note keep their spots. */
+h2.section.sec-top { position: relative; padding: 14px 0 0 30px; }
+h2.section > .sic { position: absolute; left: 0; top: 14px; margin: 0; }
+.bo-head.sec-top { padding-top: 16px; }
+h2.section.sec-top > .hlink { align-self: flex-start; margin-top: -2px; margin-bottom: -2px; }
+.desk h2 > .sic { margin-right: 0; }
