@@ -71,6 +71,8 @@
 
 /* Big options alert (home page, public/bigalert.js) */
 .big-alert-list { margin: 6px 0 0; padding-left: 34px; font-size: 13px; line-height: 1.5; }
+.big-alert-meta { margin: 2px 0 0 38px; }
+@media (max-width: 640px) { .big-alert-meta { margin-left: 0; } .big-alert .uoa-top { flex-wrap: wrap; gap: 8px 12px; } .big-alert .uoa-main { flex-basis: calc(100% - 38px); } .big-alert .uoa-more { margin-left: 38px; } }
 .big-alert-list a { color: inherit; }
 .big-alert .uoa-meta a { color: inherit; }
 .big-alert-quiet { font-size: 13px; color: var(--muted); padding: 2px 2px 0; }

@@ -4,6 +4,7 @@
 //    links to / and /yolo that the site's scripts write.
 // 2. Sets the saved light or dark theme before the first paint, and on the
 //    YOLO page, which has no theme of its own.
+// 3. Tells the stylesheet when the section nav is stuck under the header.
 (() => {
   const inPreview = (href) => {
     if (/^\/yolo(?=$|[?#])/.test(href)) return `/new${href}`;
@@ -44,4 +45,11 @@
   mark();
   new MutationObserver(mark).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   mq.addEventListener('change', mark);
+
+  // The section nav is a box of its own until it sticks under the header.
+  const stick = () => {
+    const bar = document.querySelector('.sbar');
+    if (bar && !bar.hidden) bar.classList.toggle('stuck', scrollY > 0 && bar.getBoundingClientRect().top <= parseFloat(getComputedStyle(bar).top) + 0.5);
+  };
+  for (const type of ['scroll', 'resize', 'hashchange']) window.addEventListener(type, () => requestAnimationFrame(stick), { passive: true });
 })();
