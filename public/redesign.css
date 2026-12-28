@@ -19,6 +19,7 @@ html[data-look='new'] {
   /* Solid signal fills, always with black text. */
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #c4a1ff; --sky: #a1eeff; --tint: #efe6ff; --hover: #dff8ff; --focus: #7c3aed;
+  --band: #ececea; --dot: #cdcdc9;
   --sh: #000; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
   --accent: #000; --radius: 8px;
   --sec-blue: #8fb8ff; --sec-violet: #c4a1ff; --sec-cyan: #a1eeff; --sec-magenta: #ffb0e0; --sec-slate: #d4d4d8;
@@ -33,6 +34,7 @@ html[data-look='new'][data-mode='dark'], html[data-look='new'] body.desk-mode, h
   --up: #4ade80; --up-soft: #17392a; --down: #ff8f7d; --down-soft: #43221f; --warn: #ffd84d;
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #b78cff; --sky: #7fdcf2; --tint: #352c4c; --hover: #2f3a49; --focus: #c4a1ff;
+  --band: #1f1d28; --dot: #3b3749;
   --sh: #63528f; --shadow: 5px 5px 0 var(--sh); --shadow-s: 3px 3px 0 var(--sh);
   --accent: #f7f5fb;
   --sec-blue: #8fb8ff; --sec-violet: #b78cff; --sec-cyan: #7fdcf2; --sec-magenta: #f59ad2; --sec-slate: #a1a1aa;
@@ -69,6 +71,8 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 }
 
 /* ---------- pinned tickers, strips and banners ---------- */
+/* Everything between the header and the page sits on a gray dotted band. */
+[data-look='new'] .top-area { padding-bottom: 18px; border-bottom: 3px solid var(--line); background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px) 0 0 / 12px 12px var(--band); }
 [data-look='new'] .pins { background: none; border: 0; padding-top: 10px; }
 [data-look='new'] .pins-track { padding: 2px 4px 5px 0; }
 [data-look='new'] .pin { padding: 6px 12px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-s); font: 500 13.5px var(--sans); }
@@ -80,6 +84,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] .pin-add button { height: 36px; border-radius: 0 8px 8px 0; }
 [data-look='new'] .disclaimer-strip { background: none; border: 0; }
 [data-look='new'] :is(.vix-quiet, .big-alert-quiet) { padding: 10px 14px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); }
+[data-look='new'] .uoa { background: linear-gradient(var(--uoa-soft), var(--uoa-soft)) var(--surface); }
 [data-look='new'] :is(.uoa, .vix-buy) { border: 3px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
 [data-look='new'] .uoa-calm { border-width: 2px; box-shadow: none; }
 
@@ -88,7 +93,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
    sticks under the header it fills the row (.stuck, set by redesign.js). Both
    states are the same size, so nothing moves and the links that fit still fit.
    The stuck bar's top line is a shadow, so it lands on the header's own line. */
-[data-look='new'] .sbar { margin-top: 14px; background: none; backdrop-filter: none; border: 0; }
+[data-look='new'] .sbar { margin-top: 20px; background: none; backdrop-filter: none; border: 0; }
 [data-look='new'] .sbar.stuck { background: var(--surface); box-shadow: 0 -3px 0 var(--line), 0 3px 0 var(--line); }
 [data-look='new'] .sbar-inner { position: relative; height: 54px; padding: 0 32px; }
 [data-look='new'] .sbar:not(.stuck) .sbar-inner::before { content: ''; position: absolute; z-index: -1; inset: 0 20px; border: 3px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); }
