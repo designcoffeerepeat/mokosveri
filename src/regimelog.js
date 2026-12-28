@@ -69,9 +69,9 @@ export function finalCall(rows) {
   const boards = rows.filter((r) => r && !r.error);
   const agree = agreement(boards.map((b) => b.regime));
   const p = plainRead(agree, boards, {}, []);
-  const has = (id) => boards.some((b) => b.id === id);
-  const src = { ES: has('SPX') ? 'SPX' : 'SPY', NQ: 'QQQ' };
-  const actions = (p.actions || []).map((a) => ({ label: a.label, act: a.act, ready: !!a.ready, weak: !!a.weak, entry: a.entry || null, target: a.target || null, src: src[a.label] || a.label }));
+  // The rows are the indexes themselves (SPY, else SPX, and QQQ), exactly
+  // as the page shows them, so each is scored against its own close.
+  const actions = (p.actions || []).filter((a) => a.main).map((a) => ({ label: a.label, act: a.act, ready: !!a.ready, weak: !!a.weak, entry: a.entry || null, target: a.target || null, src: a.label }));
   return { agree, verdict: overallVerdict(p.actions, agree.state), actions, spots: Object.fromEntries(boards.map((b) => [b.id, b.spot])), regimes: Object.fromEntries(boards.map((b) => [b.id, b.regime])) };
 }
 
@@ -119,7 +119,7 @@ const pct = (a, b) => (a > 0 && b > 0 ? (b / a - 1) * 100 : null);
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 
 // days: [{ day, call, rows }], closes: { SPY: { 'YYYY-MM-DD': close } }.
-// A lean is right when the index closed that day on its side of the price it
+// A lean (SPY or QQQ row) is right when the index closed that day on its side of the price it
 // was logged at. The baseline is the share of the same days that closed up
 // from that price (what always leaning calls would have scored).
 export function scoreCalls(days, closes) {
@@ -129,7 +129,7 @@ export function scoreCalls(days, closes) {
   for (const d of days) {
     const c = d.call;
     if (!c || c.skipped || !c.actions) continue;
-    const fut = c.actions.filter((a) => a.label === 'ES' || a.label === 'NQ');
+    const fut = c.actions;
     const moved = {};
     for (const id of Object.keys(c.spots || {})) {
       const close = closes[id] && closes[id][d.day];
@@ -158,7 +158,7 @@ export function scoreCalls(days, closes) {
         }
       }
     }
-    const spx = moved.SPX ?? moved.SPY;
+    const spx = moved.SPY ?? moved.SPX;
     if (spx != null) {
       const st = c.agree && c.agree.state;
       if (st) {
@@ -170,7 +170,7 @@ export function scoreCalls(days, closes) {
       bucket.n++;
       bucket.moves.push(Math.abs(spx));
     }
-    out.recent.push({ day: d.day, color: c.verdict && c.verdict.color, solid: c.verdict && c.verdict.solid, title: c.verdict && c.verdict.title, regime: c.agree && c.agree.state, es: (fut.find((a) => a.label === 'ES') || {}).act || null, nq: (fut.find((a) => a.label === 'NQ') || {}).act || null, spx: moved.SPX ?? moved.SPY ?? null, qqq: moved.QQQ ?? null });
+    out.recent.push({ day: d.day, color: c.verdict && c.verdict.color, solid: c.verdict && c.verdict.solid, title: c.verdict && c.verdict.title, regime: c.agree && c.agree.state, a: fut[0] ? `${fut[0].label} ${fut[0].act}` : null, b: fut[1] ? `${fut[1].label} ${fut[1].act}` : null, spy: moved.SPY ?? moved.SPX ?? null, qqq: moved.QQQ ?? null });
   }
   for (const r of Object.values(out.regime)) {
     r.avgMove = avg(r.moves);

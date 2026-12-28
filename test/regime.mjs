@@ -99,9 +99,9 @@ const ratios = { SPX: { ratio: 1.01, fut: 'ES' }, QQQ: { ratio: 42, fut: 'NQ' } 
 let pr3 = plainRead({ state: 'absorbing', count: 2, of: 3 }, [spx, qqq, { id: 'SPY', error: 'x' }], ratios);
 assert.equal(pr3.tone, 'up');
 assert.equal(pr3.plays.length, 2);
-assert.match(pr3.plays[0], /^ES: the pull is up toward the biggest size at ES 6,161/);
-assert.match(pr3.plays[0], /pullback into the edge of the level at ES 6,010/);
-assert.match(pr3.plays[1], /^NQ: the pull is down toward/);
+assert.match(pr3.plays[0], /^SPX: the pull is up toward the biggest size at SPX 6,100 \(ES 6,161\)/);
+assert.match(pr3.plays[0], /pullback into the edge of the level at SPX 5,950 \(ES 6,010\)/);
+assert.match(pr3.plays[1], /^QQQ: the pull is down toward/);
 assert.match(pr3.plays[1], /bounce into/);
 assert.match(pr3.points.join(' '), /bigger day/);
 pr3 = plainRead({ state: 'extending', count: 2, of: 3 }, [{ ...spx, regime: 'extending' }], ratios);
@@ -136,22 +136,29 @@ assert.match(plainRead({ state: 'disagree' }, [{ ...tsla, regime: 'flip', flip: 
 // Most likely action: calls, puts or nothing
 const acts = (r) => Object.fromEntries(r.actions.map((a) => [a.label, a]));
 let A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [spx, qqq], ratios));
-assert.equal(A.ES.act, 'calls'); // biggest size above price
-assert.equal(A.NQ.act, 'puts'); // biggest size below price
-assert.match(A.ES.when, /^Not yet\. Wait for a pullback into ES 6,010/);
-assert.ok(!A.ES.weak);
+assert.equal(A.SPX.act, 'calls'); // biggest size above price
+assert.equal(A.QQQ.act, 'puts'); // biggest size below price
+assert.match(A.SPX.when, /^Not yet\. Wait for a pullback into SPX 5,950 \(ES 6,010\)/);
+assert.ok(!A.SPX.weak);
 A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [{ ...spx, spot: 5950.5 }], ratios));
-assert.match(A.ES.when, /at the entry edge/);
+assert.match(A.SPX.when, /at the entry edge/);
 A = acts(plainRead({ state: 'extending', count: 2, of: 3 }, [spx, qqq], ratios));
-assert.equal(A.ES.act, 'calls');
-assert.ok(A.ES.weak); // SPX itself reads absorbing
-assert.match(A.ES.when, /Never the breakout/);
+assert.equal(A.SPX.act, 'calls');
+assert.ok(A.SPX.weak); // SPX itself reads absorbing
+assert.match(A.SPX.when, /Never the breakout/);
 A = acts(plainRead({ state: 'disagree' }, [spx, qqq, tsla], ratios));
-assert.equal(A.ES.act, 'none');
-assert.equal(A.NQ.act, 'none');
+assert.equal(A.SPX.act, 'none');
+assert.equal(A.QQQ.act, 'none');
 assert.equal(A.TSLA.act, 'puts'); // own ticker reads on its own
 A = acts(plainRead({ state: 'absorbing', count: 2, of: 3 }, [{ ...spx, levels: { nodes: [{ ...node(6000, 9e9, 6000), inside: true }] } }], ratios));
-assert.equal(A.ES.act, 'none');
+assert.equal(A.SPX.act, 'none');
+// SPY leads when it is there, on its own levels; your tickers are never main rows
+const spyB = { id: 'SPY', spot: 600, regime: 'absorbing', em: { move: 5 }, levels: { nodes: [node(606, 9e9, 600)] } };
+const tslaC = { ...tsla, ix: { custom: true } };
+const both = plainRead({ state: 'absorbing', count: 2, of: 3 }, [spyB, spx, qqq, tslaC], { SPY: { ratio: 10.1, fut: 'ES' } });
+assert.deepEqual(both.actions.filter((a) => a.main).map((a) => a.label), ['SPY', 'QQQ']);
+assert.equal(both.actions.find((a) => a.label === 'TSLA').main, false);
+assert.equal(both.actions[0].target, 'SPY 606 (ES 6,121)');
 
 // Traffic lights
 assert.deepEqual([verdictFor({ act: 'none', when: 'x' }).color, verdictFor({ act: 'none', when: 'x' }).title], ['yellow', 'Sit out']);
@@ -161,14 +168,14 @@ const w = verdictFor({ act: 'puts', ready: false, entry: 'ES 6,010', when: 'Not 
 assert.deepEqual([w.color, w.solid, w.title], ['red', false, 'Puts, but wait']);
 assert.equal(w.sub, 'Not yet.');
 assert.equal(verdictFor({ act: 'calls', weak: true, when: '' }).color, 'yellow');
-const ov = (acts, r) => overallVerdict(acts.map(([label, act, ready]) => ({ label, act, ready, when: '' })), r);
-assert.equal(ov([['ES', 'none'], ['NQ', 'none']]).color, 'yellow');
-assert.match(ov([['ES', 'calls'], ['NQ', 'puts']]).sub, /^Mixed/);
-assert.deepEqual([ov([['ES', 'calls', true], ['NQ', 'calls']]).title, ov([['ES', 'calls', true], ['NQ', 'calls']]).solid], ['Calls now on ES', true]);
-assert.deepEqual([ov([['ES', 'puts'], ['NQ', 'none']]).color, ov([['ES', 'puts'], ['NQ', 'none']]).solid], ['red', false]);
-assert.match(ov([['ES', 'puts'], ['NQ', 'puts']], 'extending').sub, /twice as much/);
-const ent = overallVerdict([{ label: 'ES', act: 'calls', entry: 'ES 7,435 (SPX 7,375)', when: '' }, { label: 'NQ', act: 'calls', entry: 'QQQ 670', when: '' }]);
-assert.match(ent.sub, /wait for: ES 7,435 \(SPX 7,375\); NQ: QQQ 670\./);
+const ov = (acts, r) => overallVerdict(acts.map(([label, act, ready]) => ({ label, act, ready, when: '', main: label !== 'TSLA' })), r);
+assert.equal(ov([['SPY', 'none'], ['QQQ', 'none']]).color, 'yellow');
+assert.match(ov([['SPY', 'calls'], ['QQQ', 'puts']]).sub, /^Mixed/);
+assert.deepEqual([ov([['SPY', 'calls', true], ['QQQ', 'calls']]).title, ov([['SPY', 'calls', true], ['QQQ', 'calls']]).solid], ['Calls now on SPY', true]);
+assert.deepEqual([ov([['SPY', 'puts'], ['QQQ', 'none']]).color, ov([['SPY', 'puts'], ['QQQ', 'none']]).solid], ['red', false]);
+assert.match(ov([['SPY', 'puts'], ['QQQ', 'puts']], 'extending').sub, /twice as much/);
+const ent = overallVerdict([{ label: 'SPY', act: 'calls', entry: 'SPY 735 (ES 7,435)', when: '', main: true }, { label: 'QQQ', act: 'calls', entry: 'about QQQ 670', when: '', main: true }]);
+assert.match(ent.sub, /wait for: SPY 735 \(ES 7,435\); QQQ: about QQQ 670\./);
 assert.equal(ov([['TSLA', 'calls', true]]).color, 'yellow'); // own tickers never drive the headline
 
 console.log('regime: all tests passed');

@@ -32,23 +32,28 @@ const rows = [
 ];
 const call = finalCall(rows);
 assert.equal(call.agree.state, 'absorbing');
-const es = call.actions.find((a) => a.label === 'ES');
-const nq = call.actions.find((a) => a.label === 'NQ');
-assert.deepEqual([es.act, es.src, es.ready], ['calls', 'SPX', true]); // 5995 edge is within 0.15%
-assert.deepEqual([nq.act, nq.weak], ['puts', true]); // QQQ itself disagrees
+// The saved rows are the page's rows: SPY on its own levels, then QQQ
+assert.deepEqual(call.actions.map((a) => a.label), ['SPY', 'QQQ']);
+const spy = call.actions[0];
+const qq = call.actions[1];
+assert.deepEqual([spy.act, spy.src, spy.ready], ['calls', 'SPY', false]); // 597 edge is 0.5% away
+assert.equal(spy.target, 'SPY 606');
+assert.deepEqual([qq.act, qq.weak], ['puts', true]); // QQQ itself disagrees
 assert.ok(['green', 'yellow', 'red'].includes(call.verdict.color));
-assert.equal(finalCall([{ id: 'SPY', error: 'x' }, rows[1], rows[2]]).actions.find((a) => a.label === 'ES').src, 'SPX');
+// Without SPY the S&P row falls back to SPX (here SPX and QQQ disagree, so sit out)
+const noSpy = finalCall([{ id: 'SPY', error: 'x' }, rows[1], rows[2]]).actions[0];
+assert.deepEqual([noSpy.label, noSpy.src, noSpy.act], ['SPX', 'SPX', 'none']);
 
 // Scoring against the close
-const mk = (day, esAct, nqAct, color, state, ready = false) => ({ day, call: { agree: { state }, verdict: { color, solid: true, title: 't' }, spots: { SPX: 6000, QQQ: 500 }, actions: [{ label: 'ES', act: esAct, ready, weak: false, src: 'SPX' }, { label: 'NQ', act: nqAct, ready: false, weak: false, src: 'QQQ' }] } });
+const mk = (day, esAct, nqAct, color, state, ready = false) => ({ day, call: { agree: { state }, verdict: { color, solid: true, title: 't' }, spots: { SPY: 600, QQQ: 500 }, actions: [{ label: 'SPY', act: esAct, ready, weak: false, src: 'SPY' }, { label: 'QQQ', act: nqAct, ready: false, weak: false, src: 'QQQ' }] } });
 const days = [mk('2026-12-01', 'calls', 'puts', 'green', 'absorbing', true), mk('2026-12-02', 'calls', 'none', 'green', 'absorbing'), mk('2026-12-03', 'none', 'none', 'yellow', 'disagree'), mk('2026-12-04', 'puts', 'puts', 'red', 'extending'), mk('2026-12-05', 'calls', 'calls', 'green', 'absorbing')];
-const closes = { SPX: { '2026-12-01': 6030, '2026-12-02': 5990, '2026-12-03': 6120, '2026-12-04': 5880 }, QQQ: { '2026-12-01': 495, '2026-12-02': 505, '2026-12-03': 500, '2026-12-04': 490 } };
+const closes = { SPY: { '2026-12-01': 603, '2026-12-02': 599, '2026-12-03': 612, '2026-12-04': 588 }, QQQ: { '2026-12-01': 495, '2026-12-02': 505, '2026-12-03': 500, '2026-12-04': 490 } };
 const sc = scoreCalls(days, closes);
 assert.equal(sc.days, 4);
 assert.equal(sc.pending, 1); // no close yet for 12-05
-assert.deepEqual([sc.leans.ES.n, sc.leans.ES.right], [3, 2]); // right on 12-01 and 12-04, wrong on 12-02
-assert.deepEqual([sc.leans.NQ.n, sc.leans.NQ.right], [2, 2]);
-assert.deepEqual([sc.upShare.ES.n, sc.upShare.ES.up], [4, 2]);
+assert.deepEqual([sc.leans.SPY.n, sc.leans.SPY.right], [3, 2]); // right on 12-01 and 12-04, wrong on 12-02
+assert.deepEqual([sc.leans.QQQ.n, sc.leans.QQQ.right], [2, 2]);
+assert.deepEqual([sc.upShare.SPY.n, sc.upShare.SPY.up], [4, 2]);
 assert.deepEqual(sc.ready, { n: 1, right: 1 });
 assert.equal(sc.sitOut.n, 1);
 assert.ok(Math.abs(sc.sitOut.avgMove - 2) < 1e-9);
