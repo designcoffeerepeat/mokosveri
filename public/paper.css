@@ -4,7 +4,6 @@
 :root[data-theme='dark'] { --pp-me: #818cf8; --pp-spy: #8b8b95; }
 .pp-card { padding: 18px; }
 .pp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 16px; margin-bottom: 14px; }
-.pp-head h2 { font: 400 26px/1.2 var(--serif); margin: 0 0 2px; }
 .pp-head p { margin: 0; }
 .pp-live { display: inline-flex; align-items: center; gap: 7px; }
 .pp-top { display: flex; flex-wrap: wrap; gap: 16px 36px; align-items: flex-start; }

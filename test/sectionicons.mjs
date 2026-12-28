@@ -19,10 +19,16 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && n !== 'secti
 assert.ok(seen > 50, `only found ${seen} section titles`);
 assert.deepEqual(missing, [], 'add these section titles to RULES in public/sectionicons.js');
 
-for (const t of ['Holdings', 'All holdings', 'Fund profile', 'Company profile', 'Near term', 'Medium term', 'Long term', 'All 42 matching aristocrats', 'Breakout watch', 'Breakout watchlist', 'What is moving the market', 'Profit and loss calculator', 'What if I had invested?', 'Green right now', 'Chart and technicals', 'Smart money and institutional flow', 'Fundamentals and Wall Street consensus', 'How staying power works', 'How this page works']) assert.ok(styleFor(t).known, t);
+for (const t of ['Holdings', 'All holdings', 'Fund profile', 'Company profile', 'Near term', 'Medium term', 'Long term', 'All 42 matching aristocrats', 'Breakout watch', 'Breakout watchlist', 'What is moving the market', 'What the market is buzzing about', 'Profit and loss calculator', 'What if I had invested?', 'Green right now', 'Chart and technicals', 'Smart money and institutional flow', 'Fundamentals and Wall Street consensus', 'How staying power works', 'How this page works']) assert.ok(styleFor(t).known, t);
 
 for (const [re, icon, tone] of RULES) {
   assert.ok(!iconSvg(icon).includes('undefined'), `${re} has no icon ${icon}`);
   assert.ok(['blue', 'violet', 'cyan', 'magenta', 'slate'].includes(tone), `${re} tone ${tone}`);
+}
+// Page stylesheets must not restyle section titles: one shared style only.
+for (const f of readdirSync(dir).filter((n) => n.endsWith('.css') && n !== 'sectionicons.css')) {
+  for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n')) {
+    if (/(h2\.section|\.rg-title|\.bo-head h2|\.pp-head h2|\.lw-method h2|\.wi-head h2|\.ox-pl-h h3|\.desk h2)[^{]*\{[^}]*font/.test(line)) assert.fail(`${f} restyles section titles: ${line.trim().slice(0, 90)}`);
+  }
 }
 console.log('section icons ok');

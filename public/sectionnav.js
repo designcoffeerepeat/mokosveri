@@ -324,7 +324,9 @@ if (app) {
         a.innerHTML = LINK_SVG;
         a.setAttribute('aria-label', `Link to ${label(h)}`);
         a.title = 'Copy link to this section';
-        h.append(a);
+        const note = h.querySelector(':scope > small');
+        if (note) note.before(a);
+        else h.append(a);
       }
       a.dataset.i = i;
       a.setAttribute('href', hrefFor(slugs[i]));
