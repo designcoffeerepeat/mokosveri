@@ -1,6 +1,5 @@
 /* Breakout watch panels at the top of the home page */
 .breakout { margin-top: 32px; }
-.bo-head h2 { font: 400 clamp(28px, 4vw, 38px)/1.1 var(--serif); margin: 0 0 6px; }
 .bo-head p { margin: 0 0 16px; font-size: 13.5px; max-width: 760px; }
 .bo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 1100px) { .bo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -66,7 +65,6 @@ a.bo-card:hover { border-color: color-mix(in srgb, var(--up) 50%, var(--line)); 
 .bo-more:hover { border-color: color-mix(in srgb, var(--up) 50%, var(--line)); }
 .bo-track { margin-top: 20px; }
 .bo-track:empty { display: none; }
-.bo-track h3 { font: 400 22px/1.2 var(--serif); margin: 0 0 6px; }
 .bo-track > p { font-size: 13.5px; margin: 0 0 10px; max-width: 760px; }
 .bo-tr-note { color: var(--ink-2); }
 .bo-tr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }

@@ -64,6 +64,7 @@ export const RULES = [
   [/^breakout watchlist/, 'bag', 'violet'],
   [/^breakout watch/, 'rocket', 'violet'],
   [/^what is moving the market/, 'news', 'blue'],
+  [/^what the market is buzzing/, 'people', 'magenta'],
   [/^insider buying/, 'person', 'cyan'],
   [/^congress trades/, 'capitol', 'violet'],
   [/^congress scorecard/, 'capitol', 'violet'],
@@ -128,6 +129,8 @@ export const RULES = [
   [/^why /, 'bulb', 'violet'],
   [/^smart money/, 'building', 'blue'],
   [/^fundamentals/, 'hash', 'violet'],
+  // YOLO page
+  [/^did the green ones work/, 'target', 'blue'],
   // Reference sections
   [/^data sources|^where the dates/, 'data', 'slate'],
   [/^not included/, 'minus', 'slate'],
@@ -143,10 +146,11 @@ export function styleFor(title) {
 export const iconSvg = (name) =>
   `<svg class="sic" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>`;
 
-// Section titles, and the box whose top edge gets the color. When the title
-// sits on the page rather than in a card, the title carries the edge itself.
+// Section titles, and the box whose top edge gets the color. A plain
+// h2.section is its own title bar, joined to the card right below it.
+// Keep this list in step with the title rule in sectionicons.css.
 const HEADS = 'h2.section, .rg-title, .ox-pl-h > h3, .ccx-head > h3, .bo-head > h2, .pp-head h2, .lw-method > h2, .wi-head h2, .desk h2';
-const BOX = '.rg, .ox-pl, .ccx, .bo-head, .pp-card, .lw-method, .wi-card, .dk-board, .dk-panel';
+const BOX = '.rg, .ox-pl, .ccx, .sec-box, .pp-card, .lw-method, .wi-card, .dk-board, .dk-panel';
 
 export function decorate(root) {
   root.querySelectorAll(HEADS).forEach((h) => {
@@ -163,7 +167,7 @@ export function decorate(root) {
   });
 }
 
-const app = typeof document !== 'undefined' && document.getElementById('app');
+const app = typeof document !== 'undefined' && (document.getElementById('app') || document.querySelector('main'));
 if (app) {
   // Runs before the browser paints, so titles never flash without an icon.
   new MutationObserver(() => decorate(app)).observe(app, { childList: true, subtree: true });

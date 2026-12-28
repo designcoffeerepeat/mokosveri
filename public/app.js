@@ -167,12 +167,12 @@ async function renderHome() {
   listsEl.setAttribute('aria-label', 'Watchlists and market watch');
   // Breakout watch panels sit above everything else and load on their own.
   const breakEl = document.createElement('section');
-  breakEl.className = 'breakout';
+  breakEl.className = 'breakout sec-box';
   breakEl.setAttribute('aria-label', 'Breakout watch');
   import('/breakout.js').then((m) => m.mountBreakout(breakEl));
   // Market moving news sits right below the breakout watch, also on its own.
   const newsEl = document.createElement('section');
-  newsEl.className = 'mnews';
+  newsEl.className = 'mnews sec-box';
   newsEl.setAttribute('aria-label', 'What is moving the market');
   import('/marketnews.js').then((m) => m.mountMarketNews(newsEl));
   const placeLists = () => {
@@ -186,8 +186,8 @@ async function renderHome() {
   };
   import('/homelists.js').then((m) => m.mountHomeLists(listsEl));
   document.title = 'MX Trader';
-  app.innerHTML = `<section class="hero"><h1>What the market is buzzing about</h1>
-    <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a></section>${loading('Gathering buzz, insider filings and price data…')}`;
+  app.innerHTML = `<section class="sec-box home-buzz"><div class="bo-head"><h2>What the market is buzzing about</h2>
+    <p class="muted">Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a></div></section>${loading('Gathering buzz, insider filings and price data…')}`;
   placeLists();
   let b;
   try {
@@ -227,17 +227,16 @@ async function renderHome() {
     );
   const talked = (b.mostTalked || []).map(buzzRow).join('');
   app.innerHTML = `
-    <section class="hero"><h1>What the market is buzzing about</h1>
-      <p>Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a>
-      <div class="meta-line">Updated ${ago(b.updated)} · ${b.all.length} tickers scored · insider window: last ${b.insiderDays} days</div>
-    </section>
-
-    <div class="grid2" style="margin-top:28px">
+    <section class="sec-box home-buzz"><div class="bo-head"><h2>What the market is buzzing about</h2>
+      <p class="muted">Equities drawing unusual attention from insiders, Congress, Wall Street and social media, scored for the odds of a significant move. Search any ticker above for a full breakdown.</p><a class="lw-link" href="#/outlook?src=buzz">See what could happen next to these stocks</a>
+      <div class="meta-line">Updated ${ago(b.updated)} · ${b.all.length} tickers scored · insider window: last ${b.insiderDays} days</div></div>
+    <div class="grid2">
       <div class="card"><div class="card-h"><h3><span class="dot up"></span>Bullish buzz</h3><span class="muted small">score</span></div>
         <div class="rows">${b.positive.map(buzzRow).join('') || '<div class="empty">Nothing scoring positive right now.</div>'}</div></div>
       <div class="card"><div class="card-h"><h3><span class="dot down"></span>Bearish buzz</h3><span class="muted small">score</span></div>
         <div class="rows">${b.negative.map(buzzRow).join('') || '<div class="empty">Nothing scoring negative right now.</div>'}</div></div>
     </div>
+    </section>
 
     <h2 class="section">Insider buying <small class="muted">open market purchases with their own cash (Form 4, code P), last ${b.insiderDays} days. Grants, bonuses, option exercises and $0 trades are excluded.</small></h2>
     <div class="card">${insRows ? `<div class="tbl-wrap xp-rows"><table><thead><tr><th>Ticker</th><th>Company</th><th class="num">Insiders</th><th class="num">Total bought</th><th></th><th class="num">Latest</th></tr></thead><tbody>${insRows}</tbody></table></div>${foot(b.insiderBuys.length, '#/trades/insiders', 'All insider buys, searchable')}` : '<div class="empty">Insider data is still loading. The SEC feed is ingested every 10 minutes.</div>'}</div>

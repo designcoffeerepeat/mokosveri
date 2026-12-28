@@ -9,13 +9,48 @@
 [data-tone='magenta'] { --sec: var(--sec-magenta); }
 [data-tone='slate'] { --sec: var(--sec-slate); }
 
-.sec-top { border-top: 4px solid var(--sec); }
-.sic { width: 1em; height: 1em; min-width: 20px; min-height: 20px; margin-right: 8px; vertical-align: -0.15em; flex: none; color: var(--sec); }
+/* One style for every section title, set by "Market regime board". Do not
+   restyle section titles in page stylesheets; test/sectionicons.mjs checks. */
+h2.section, .rg-title, .ox-pl-h > h3, .ccx-head > h3, .bo-head > h2, .pp-head h2, .lw-method > h2, .wi-head h2, .desk h2 {
+  font: 600 22px/1.35 var(--sans, Inter, system-ui, sans-serif); letter-spacing: normal; text-transform: none;
+}
+h2.section, .bo-head > h2, .pp-head h2, .lw-method > h2, .wi-head h2 { color: var(--ink); }
+.rg-title { display: inline; margin: 0 6px 0 0; }
+.ox-pl-h > h3, .ccx-head > h3 { margin: 0; display: block; }
+.bo-head > h2, .pp-head h2, .wi-head h2 { margin: 0 0 4px; }
+.lw-method > h2 { margin: 0 0 10px; }
+h2.section small, .desk h2 small { font: 400 13px/1.45 var(--sans, Inter, system-ui, sans-serif); letter-spacing: normal; text-transform: none; color: var(--muted); }
+h2.section small { display: inline-block; max-width: 100%; margin-left: 6px; }
 
-/* Titles that sit on the page: the line runs above the title. The icon is
-   placed outside the flex row so the title and its note keep their spots. */
-h2.section.sec-top { position: relative; padding: 14px 0 0 30px; }
-h2.section > .sic { position: absolute; left: 0; top: 14px; margin: 0; }
-.bo-head.sec-top { padding-top: 16px; }
-h2.section.sec-top > .hlink { align-self: flex-start; margin-top: -2px; margin-bottom: -2px; }
+.sec-top { border-top: 4px solid var(--sec); }
+.sic { width: 22px; height: 22px; margin-right: 8px; vertical-align: -0.15em; flex: none; color: var(--sec); }
 .desk h2 > .sic { margin-right: 0; }
+
+/* A title on its own is a bar with the same box as the regime board. When a
+   card comes right after it, the two join into one box. */
+h2.section { margin: 32px 0 14px; padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--sec, var(--line)); border-radius: var(--radius); }
+h2.section:has(+ .card) { margin-bottom: 0; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+h2.section + .card { margin-top: 0; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+h2.section + :is(.ap-note, .rd-count, .mk-note) { margin-top: 0; }
+
+/* Tinted box around a section made of several cards, like the profit and loss
+   calculator on the options page. */
+.sec-box { margin-top: 32px; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-top: 4px solid var(--sec, var(--line)); border-radius: calc(var(--radius) + 4px); }
+.sec-box .bo-head { padding: 2px 4px 0; }
+.sec-box .bo-head p { font-size: 13px; margin-bottom: 14px; }
+.home-buzz .bo-head { padding-bottom: 14px; }
+.home-buzz .bo-head p { margin-bottom: 8px; }
+.home-buzz .lw-link { margin: 0; }
+/* The box takes some width, so the buzz rows sit a little tighter. */
+@media (min-width: 861px) { .home-buzz .row { grid-template-columns: 56px minmax(0, 1fr) 84px 52px; gap: 8px; padding: 10px 8px; } }
+.home-buzz .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sec-box .bo-tr-cell { background: var(--surface); }
+.sec-box .bo-tr-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; }
+@media (max-width: 600px) { .sec-box { padding: 10px 8px; margin-left: -6px; margin-right: -6px; } h2.section { padding: 12px 14px; } h2.section small { display: block; margin: 2px 0 0; } }
+
+/* Smaller headings inside a section all match each other. */
+.card-h:not(.ccx-head) h3, .bo-track h3, .cr h3, .cl-h h3, .ap-sh h3, .dv-theme h3, .dv-res-c h3, .dc-head h3, .ev-body h3, .ec-title, .ec-dhead h3, .ln-top h3, .mn-col-head h3, .ol-col h3, .ol-h, .ow-mg h3, .mk-score-side h3, .mk-inv-h h3, .mk-explain h3, .sm-h, .sm-light h3, .sc-check h3, .desk h3 {
+  font: 600 16px/1.35 var(--sans); letter-spacing: normal; text-transform: none;
+}
+.desk h3 { color: var(--dk-ink); }
+.bo-track h3 { margin: 0 0 6px; }

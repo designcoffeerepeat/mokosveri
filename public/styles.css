@@ -125,8 +125,6 @@ body.menu-open .snav-btn { display: none !important; }
 .hero p { margin: 0; color: var(--ink-2); max-width: 680px; }
 .meta-line { font-size: 13px; color: var(--muted); margin-top: 10px; }
 
-h2.section { font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 40px 0 14px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-h2.section small { text-transform: none; letter-spacing: 0; font-weight: 400; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
