@@ -641,7 +641,7 @@ export function overallVerdict(actions, regime = null) {
   const now = vs.filter((x) => x.v.color === color && x.v.solid).map((x) => x.a.label);
   const later = vs.filter((x) => x.v.color === color && !x.v.solid).map((x) => x.a.label);
   if (now.length) return { color, solid: true, title: `${side} now on ${now.join(' and ')}`, sub: `Price is at the entry level. Only if it holds there.${big}` };
-  const waits = vs.filter((x) => x.v.color === color && !x.v.solid && x.a.entry).map((x) => `${x.a.label} ${x.a.entry}`);
+  const waits = vs.filter((x) => x.v.color === color && !x.v.solid && x.a.entry).map((x) => `${x.a.entry.startsWith(`${x.a.label} `) ? '' : `${x.a.label}: `}${x.a.entry}`);
   return { color, solid: false, title: `${side}, but wait (${later.join(' and ')})`, sub: `The side is ${side.toLowerCase()}, but price is not at the entry yet, so for right now the answer is wait.${waits.length ? ` Entry to wait for: ${waits.join('; ')}.` : ''}${big}` };
 }
 
