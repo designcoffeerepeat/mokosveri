@@ -3,8 +3,8 @@
 // It serves the live pages themselves (index.html and yolo.html) with the new
 // look's stylesheet and script added on the way out, so every change to the
 // live site shows up here by itself and nothing has to be kept in step. The
-// live addresses never load the new files. To go live, add redesign.css and
-// data-look="new" to the two pages and remove this file.
+// live addresses never load the new files. To go live, make the additions
+// below in the two pages themselves and remove this file.
 const PAGES = { '/new': '/', '/new/yolo': '/yolo' };
 const FONTS = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap';
 
@@ -36,6 +36,9 @@ export async function previewPage(request, env, url) {
       },
     })
     .on('body', { element: (e) => void e.prepend('<nav class="nl-bar" aria-label="Design preview"><span>Design preview</span><a href="/" data-live>See the live site</a></nav>', { html: true }) })
+    // One box around the tickers, notes and alerts, for the dotted band.
+    .on('#pins', { element: (e) => void e.before('<div class="top-area">', { html: true }) })
+    .on('#uoaSlot', { element: (e) => void e.after('</div>', { html: true }) })
     .on('a[href]', {
       element(e) {
         if (!e.hasAttribute('data-live')) e.setAttribute('href', previewHref(e.getAttribute('href')));
