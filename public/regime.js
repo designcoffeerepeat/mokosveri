@@ -541,15 +541,21 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
     const behind = nodes.filter((n) => !n.inside && (up ? n.k < b.spot : n.k > b.spot)).sort((x, y) => Math.abs(x.k - b.spot) - Math.abs(y.k - b.spot))[0];
     const tgt = `toward ${lvl(b, big.k)}`;
     let when;
+    let ready = false;
+    let entry = null;
     if (st === 'absorbing') {
       const at = behind && Math.abs(b.spot - behind.edge) / b.spot < 0.0015;
+      ready = !!at;
+      entry = behind ? lvl(b, behind.edge) : null;
       when = at
         ? `Price is at the entry edge (${lvl(b, behind.edge)}) now. Only if it holds there, ${tgt}.`
         : `Not yet. Wait for a ${up ? 'pullback' : 'bounce'} into ${behind ? lvl(b, behind.edge) : 'a level'} that holds, aiming ${tgt}. Do not chase.`;
     } else {
+      const em = b.em && b.em.move;
+      entry = em ? `about ${lvl(b, up ? b.spot - em : b.spot + em)} (end of today's range)` : null;
       when = `Not yet. Trending, so skip ${up ? 'pullbacks' : 'bounces'}: wait for the end of the range or a retest of a level after it breaks, aiming ${tgt}. Never the breakout itself.`;
     }
-    return { label, act, when, weak: b.regime !== st };
+    return { label, act, when, weak: b.regime !== st, ready, entry, target: lvl(b, big.k), regime: st };
   };
   const regWord = (r) => (r === 'flip' ? 'at the flip' : r === 'absorbing' ? 'calm (absorbing)' : r === 'extending' ? 'trending (extending)' : r);
   // Your own tickers: read on their own regime, whatever the indices say.
@@ -605,6 +611,38 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
   }
   out.actions.push(...ownActs);
   return out;
+}
+
+// ---------- traffic light ----------
+// One color per action so the answer reads at a glance. Green is calls,
+// red is puts, yellow is sit out. A solid light means price is at the entry
+// level now; an outlined light means the side is known but the entry is not
+// there yet, so the answer for right now is still "wait".
+export function verdictFor(a) {
+  if (!a || a.act === 'none') return { color: 'yellow', solid: true, title: 'Sit out', sub: a ? a.when : '' };
+  const side = a.act === 'calls' ? 'Calls' : 'Puts';
+  const color = a.act === 'calls' ? 'green' : 'red';
+  if (a.weak) return { color: 'yellow', solid: true, title: 'Sit out', sub: `It leans ${side.toLowerCase()}, but this index on its own does not agree with the other two. ${a.when}` };
+  if (a.ready) return { color, solid: true, title: `${side} now`, sub: a.when };
+  return { color, solid: false, title: `${side}, but wait`, sub: a.when };
+}
+
+// The headline light for the futures (ES and NQ together).
+export function overallVerdict(actions, regime = null) {
+  const fut = (actions || []).filter((a) => a.label === 'ES' || a.label === 'NQ');
+  const vs = fut.map((a) => ({ a, v: verdictFor(a) }));
+  const big = regime === 'extending' ? ' Trending days have swung about twice as much as calm days in the backtest, so expect bigger moves both ways.' : '';
+  if (!vs.length) return { color: 'yellow', solid: true, title: 'Sit out', sub: 'Not enough data for a read yet.' };
+  const colors = new Set(vs.filter((x) => x.v.color !== 'yellow').map((x) => x.v.color));
+  if (!colors.size) return { color: 'yellow', solid: true, title: 'Sit out', sub: `Nothing lines up right now. ${vs[0].v.sub}`.trim() };
+  if (colors.size > 1) return { color: 'yellow', solid: true, title: 'Sit out', sub: `Mixed: ${vs.map((x) => `${x.a.label} leans ${x.a.act}`).join(', ')}. When the two disagree there is no clear trade.` };
+  const color = [...colors][0];
+  const side = color === 'green' ? 'Calls' : 'Puts';
+  const now = vs.filter((x) => x.v.color === color && x.v.solid).map((x) => x.a.label);
+  const later = vs.filter((x) => x.v.color === color && !x.v.solid).map((x) => x.a.label);
+  if (now.length) return { color, solid: true, title: `${side} now on ${now.join(' and ')}`, sub: `Price is at the entry level. Only if it holds there.${big}` };
+  const waits = vs.filter((x) => x.v.color === color && !x.v.solid && x.a.entry).map((x) => `${x.a.label} ${x.a.entry}`);
+  return { color, solid: false, title: `${side}, but wait (${later.join(' and ')})`, sub: `The side is ${side.toLowerCase()}, but price is not at the entry yet, so for right now the answer is wait.${waits.length ? ` Entry to wait for: ${waits.join('; ')}.` : ''}${big}` };
 }
 
 // ---------- view ----------
@@ -687,21 +725,86 @@ export function removeCustom(t) {
   saveCustom();
 }
 
+// ---------- backtest and track record ----------
+// The proxy backtest is fixed text (scripts/regime_backtest.py reproduces it).
+// The track record comes from the server's daily log (/api/regime/track).
+const PROXY_HTML = `
+  <h5>1. Proxy backtest, S&amp;P 500, May 2011 to Dec 2026 (3,935 days)</h5>
+  <p class="muted">There is no free history of the option chains this board reads, so its exact rules cannot be replayed. The closest free history is SqueezeMetrics' daily S&amp;P 500 dealer gamma estimate, the same idea computed by them. It tests the regime part only, on daily closes. Each day's gamma is used to judge the next day, so nothing looks ahead.</p>
+  <table class="rg-bt"><thead><tr><th>What the board assumes</th><th>What happened next day</th><th>Verdict</th></tr></thead><tbody>
+    <tr><td>Trending (negative gamma) days move more</td><td>Average move 1.55% vs 0.64% on calm days; daily range 2.28% vs 0.99%</td><td class="rg-ok">Held up, strongly</td></tr>
+    <tr><td>In a trending market moves keep going</td><td>The opposite: after a trending day the next day reversed more often than usual (correlation -0.23, calm days -0.05)</td><td class="rg-no">Not supported</td></tr>
+    <tr><td>Buy dips only in a calm market</td><td>After a 0.5%+ drop: calm +0.12% next day (57% up, worst -5.9%); trending +0.22% (53% up, worst -9.5%). About the same per unit of risk, but trending swings were twice as big. Since 2021 trending dips lost a little (-0.04%).</td><td class="rg-mid">Mixed: it is about risk, not direction</td></tr>
+    <tr><td>Sell rallies in a calm market</td><td>After a 0.5%+ rise, shorting the next day averaged about zero (48% right)</td><td class="rg-no">No edge</td></tr>
+  </tbody></table>
+  <p><b>Plain reading:</b> the board is good at telling you how big the day is likely to be. It has not shown it can tell you which way. Treat red or green as the side the framework would take, not as a proven edge, and use the regime mainly to size down on trending days.</p>
+  <p class="muted">Not tested, because the history does not exist for free: the levels (biggest size, walls, edges), building or draining, the 2 of 3 index vote (only S&amp;P 500 history), intraday entries and the 15 minute data delay. That is what the daily log below is for.</p>`;
+
+let track = null;
+async function loadTrack() {
+  if (track && (track.loading || Date.now() - track.at < 30 * 60e3)) return;
+  track = { loading: true, at: Date.now() };
+  try {
+    track = { at: Date.now(), d: await api('/api/regime/track') };
+  } catch (e) {
+    track = { at: Date.now(), error: e.message || 'Could not load the track record.' };
+  }
+  paint();
+}
+
+function trackLogHtml() {
+  if (!track || track.loading) return '<p class="muted">Loading the track record…</p>';
+  if (track.error) return `<p class="muted">${esc(track.error)}</p>`;
+  const d = track.d;
+  if (!d.logged) return '<p class="muted">Nothing logged yet. The server reads the board every weekday at about 10:45 AM New York time and scores it against the close, starting the next market day.</p>';
+  const rate = (r, n) => (n ? `${Math.round((100 * r) / n)}%` : 'n/a');
+  const line = (l) => {
+    const L = d.leans[l];
+    const U = d.upShare[l];
+    if (!L || !L.n) return `<li><b>${l}:</b> no calls or puts yet.</li>`;
+    return `<li><b>${l}:</b> ${L.n} leans (${L.calls} calls, ${L.puts} puts), right by the close ${rate(L.right, L.n)}. Baseline: the index closed up from the same moment on ${rate(U.up, U.n)} of days, which is what always saying calls would score.</li>`;
+  };
+  const mv = (x) => (x && x.n ? `${x.avgMove.toFixed(2)}% (${x.n} days)` : 'n/a');
+  const rows = (d.recent || [])
+    .map((r) => `<tr><td class="mono">${esc(r.day)}</td><td><span class="rg-light ${esc(r.color || 'yellow')}${r.solid ? '' : ' wait'}">${esc(r.title || 'n/a')}</span></td><td>${esc(r.regime || 'n/a')}</td><td class="mono">${esc(r.es || '-')} / ${esc(r.nq || '-')}</td><td class="mono ${r.spx > 0 ? 'up' : r.spx < 0 ? 'down' : ''}">${r.spx == null ? 'n/a' : `${r.spx > 0 ? '+' : ''}${r.spx.toFixed(2)}%`}</td><td class="mono ${r.qqq > 0 ? 'up' : r.qqq < 0 ? 'down' : ''}">${r.qqq == null ? 'n/a' : `${r.qqq > 0 ? '+' : ''}${r.qqq.toFixed(2)}%`}</td></tr>`)
+    .join('');
+  const few = d.days < 60 ? `<p class="rg-few">Only ${d.days} scored day${d.days === 1 ? '' : 's'} so far. Anything under about 60 days is mostly luck either way, so do not read much into these numbers yet.</p>` : '';
+  return `<p class="muted">Logged since ${esc(d.since)}: ${d.logged} days, ${d.days} scored${d.pending ? `, ${d.pending} waiting for the close` : ''}. Each call is the board read at about 10:45 AM New York time, scored against that day's close. A lean counts as right if the index closed on its side of the price at the time of the call (a simpler test than the real entry rules).</p>
+    ${few}
+    <ul class="rg-bt-list">${line('ES')}${line('NQ')}
+      <li><b>Solid lights (at the entry):</b> ${d.ready.n ? `${d.ready.n} calls, right ${rate(d.ready.right, d.ready.n)}` : 'none yet'}.</li>
+      <li><b>Move from the call to the close:</b> calm days ${mv(d.regime.absorbing)}, trending days ${mv(d.regime.extending)}. Sit out days ${mv(d.sitOut)}, other days ${mv(d.inPlay)}.</li></ul>
+    ${rows ? `<div class="tbl-wrap"><table class="rg-tbl rg-hist"><thead><tr><th>Day</th><th>Light</th><th>Regime</th><th>ES / NQ</th><th>SPX to close</th><th>QQQ to close</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+}
+
+function trackHtml() {
+  return `<details class="rg-how rg-track"${R.trackOpen ? ' open' : ''}><summary data-rg="track">Has this worked? Backtest and live track record</summary>
+    ${PROXY_HTML}
+    <h5>2. Live track record of this board</h5>
+    ${R.trackOpen ? trackLogHtml() : ''}
+  </details>`;
+}
+
+function bannerHtml() {
+  if (!R.agree || !R.boards.some((b) => !b.error)) return '';
+  const p = plainRead(R.agree, R.boards, R.ratios, R.snaps);
+  const v = overallVerdict(p.actions, R.agree.state);
+  const icon = v.color === 'green' ? '\u25B2' : v.color === 'red' ? '\u25BC' : '\u25A0';
+  return `<div class="rg-banner ${v.color}${v.solid ? '' : ' wait'}" role="status"><span class="rg-banner-i" aria-hidden="true">${icon}</span><div><div class="rg-banner-t">${esc(v.title)}</div><div class="rg-banner-s">${esc(v.sub)}</div></div></div>`;
+}
+
 function plainHtml() {
   const p = plainRead(R.agree, R.boards, R.ratios, R.snaps);
   if (!p.headline) return '';
-  const ACT = { calls: ['Lean calls', 'up', '\u25B2'], puts: ['Lean puts', 'down', '\u25BC'], none: ['Nothing', 'flat', '\u25CF'] };
   const acts = (p.actions || [])
     .map((a) => {
-      const [txt, cls, icon] = ACT[a.act];
-      const fut = a.label === 'ES' || a.label === 'NQ';
-      const sub = a.act === 'none' ? '' : fut ? (a.act === 'calls' ? ' (long)' : ' (short)') : '';
-      return `<div class="rg-act"><span class="rg-act-l mono">${esc(a.label)}</span><span class="rg-act-p ${cls}">${icon} ${txt}${sub}</span>${a.weak ? '<span class="rg-act-w">low conviction</span>' : ''}<span class="rg-act-when">${esc(a.when)}</span></div>`;
+      const v = verdictFor(a);
+      return `<div class="rg-act"><span class="rg-act-l mono">${esc(a.label)}</span><span class="rg-light ${v.color}${v.solid ? '' : ' wait'}">${esc(v.title)}</span><span class="rg-act-when">${esc(v.sub)}</span></div>`;
     })
     .join('');
   return `<div class="rg-plain tone-${p.tone}">
     <div class="rg-plain-top"><h4>In plain English</h4><button type="button" class="rg-explain" data-rg="explain">What is all this? Explain it simply</button></div>
-    ${acts ? `<div class="rg-acts"><div class="rg-acts-h">Most likely action right now</div>${acts}<p class="muted rg-acts-note">Lean calls means the read favours price going up toward the biggest size; lean puts, down toward it; nothing means stand aside. Even when it leans one way, the framework only acts at the level named, never in the middle and never on a breakout. A rules based read of delayed data, not a recommendation.</p></div>` : ''}
+    ${acts ? `<div class="rg-acts"><div class="rg-acts-h">Each market</div>${acts}<p class="muted rg-acts-note">Green is calls (long), red is puts (short), yellow is sit out. A solid color means price is at the entry level now; an outlined color means the side is known but price is not there yet, so wait. The framework never enters in the middle of a level or on a breakout. A rules based read of delayed data, not a recommendation.</p></div>` : ''}
     <p class="rg-plain-h"><b>${esc(p.headline)}</b></p>
     ${p.points.map((x) => `<p>${esc(x)}</p>`).join('')}
     ${p.plays.length ? `<h5>What a good setup would look like</h5><ul>${p.plays.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -815,11 +918,13 @@ function bodyHtml() {
     .map((id) => (r[id] ? `${r[id].fut}/${id} ${fmt(r[id].ratio, id === 'SPX' ? 4 : 3)}${r[id].matched ? '' : ' (last prices)'}` : null))
     .filter(Boolean)
     .join(', ');
-  return `${agreeHtml()}
+  return `${bannerHtml()}
+    ${agreeHtml()}
     <div class="rg-grid">${R.boards.map(cardHtml).join('')}</div>
     ${addHtml()}
     ${plainHtml()}
     ${levelsHtml()}
+    ${trackHtml()}
     <div class="rg-meta muted">
       <span>Updated ${R.at ? clock(R.at) : 'n/a'}${R.loading ? ', refreshing…' : ''}.${R.stale ? ' Yahoo did not answer, so some chains are the last saved copy.' : ''} Refreshes every 5 minutes while you are on this page.</span>
       <button class="ox-btn" data-rg="refresh"${R.loading ? ' disabled' : ''}>Refresh</button>
@@ -858,13 +963,15 @@ const EXPLAIN = `
   <p>It checks SPY, QQQ and SPX, three versions of the stock market. If at least two are in the same mood, it trusts the read. If they disagree, the answer is to do nothing.</p>
   <h4>ES and NQ</h4>
   <p>These are the futures. They move almost exactly with SPX and QQQ, just at different price numbers, so the board converts each level into the futures price.</p>
-  <h4>What the action line means</h4>
+  <h4>What the colors mean</h4>
   <ul>
-    <li><b>Lean calls:</b> the magnet is above price, so the bet is on going up.</li>
-    <li><b>Lean puts:</b> the magnet is below price, so the bet is on going down.</li>
-    <li><b>Nothing:</b> the markets disagree or nothing is clear.</li>
+    <li><b>Green:</b> calls (long). The magnet is above price, so the side is up.</li>
+    <li><b>Red:</b> puts (short). The magnet is below price, so the side is down.</li>
+    <li><b>Yellow:</b> sit out. The markets disagree or nothing is clear.</li>
   </ul>
-  <p>Even with a lean, the method waits for price to come back to the named level and hold there. It never jumps in on a breakout.</p>
+  <p>A <b>solid</b> green or red means price is at the entry level right now. An <b>outlined</b> one means the side is known but price is not there yet, so for now the answer is wait. The method never jumps in on a breakout.</p>
+  <h4>Has it worked?</h4>
+  <p>The backtest (open "Has this worked?" on the board) found the mood is good at predicting how big the day will be, but not which way it goes. So use green and red as the side the method would take, not as a sure thing.</p>
   <h4>The honest catch</h4>
   <p>Nobody can see the bookie's real book. The board assumes the usual setup, and the free data is about 15 minutes late. Treat it as a weather forecast, not a guarantee, and not advice.</p>`;
 
@@ -903,6 +1010,10 @@ export function startRegime(apiFn) {
       } else if (t.dataset.rg === 'explain-close') {
         const d = document.getElementById('rgExplain');
         if (d && d.open) d.close();
+      } else if (t.dataset.rg === 'track') {
+        // The click lands before the details element toggles itself.
+        R.trackOpen = !t.parentElement.open;
+        if (R.trackOpen) loadTrack();
       } else if (t.dataset.rg === 'refresh') refresh(true);
       else if (t.dataset.rg === 'toggle') {
         // The click lands before the details element toggles itself.
