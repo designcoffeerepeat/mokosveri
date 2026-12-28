@@ -27,7 +27,7 @@ import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
-import { runPaper, paperPage } from './paper.js';
+import { runPaper, paperPage, paperLog } from './paper.js';
 import { handleSim, runSim } from './sim/store.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
@@ -326,6 +326,10 @@ async function handleApi(request, env, ctx, url) {
   if ((path === '/api/paper' || path === '/api/paper/live') && request.method === 'GET') {
     const b = await env.CACHE.get(BREAKOUT_KEY, 'json').catch(() => null);
     return json(await paperPage(env, b, path === '/api/paper'));
+  }
+  if (path === '/api/paper/log' && request.method === 'GET') {
+    const l = await paperLog(env, url.searchParams.get('before'));
+    return l ? json(l) : json({ error: 'Bad request.' }, 400);
   }
   // Breakout watch track record, in its own request so a scoring run gets a
   // fresh fetch allowance.

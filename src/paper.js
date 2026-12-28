@@ -28,7 +28,7 @@ export const MISSES = 2;
 const MAX_BUILD_AGE = 3 * 3600e3; // an older list is not acted on
 const OUTAGE_MAX = 7 * 864e5; // a feed out this long no longer protects a holding
 const BASIS_JUMP = 0.25; // previous close off by this much from ours: a split not reported yet
-const LOG_LIMIT = 200;
+export const LOG_PAGE = 50; // log entries per request
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const good = (v) => typeof v === 'number' && isFinite(v) && v > 0;
@@ -228,12 +228,20 @@ export async function paperPage(env, build, full = true) {
   if (!full) return out;
   const [marks, log, done] = await env.DB.batch([
     env.DB.prepare('SELECT seq, day, value, spy FROM paper_marks ORDER BY seq'),
-    env.DB.prepare('SELECT * FROM paper_trades ORDER BY id DESC LIMIT ?').bind(LOG_LIMIT),
-    env.DB.prepare("SELECT COUNT(*) AS n, SUM(gain > 0) AS won, SUM(gain) AS gain FROM paper_trades WHERE side = 'sell'"),
+    env.DB.prepare('SELECT * FROM paper_trades ORDER BY id DESC LIMIT ?').bind(LOG_PAGE),
+    env.DB.prepare("SELECT COUNT(*) AS n, SUM(gain > 0) AS won, SUM(gain) AS gain, (SELECT COUNT(*) FROM paper_trades) AS entries FROM paper_trades WHERE side = 'sell'"),
   ]);
   // The last value of each day, after the $10,000 it started with.
   const byDay = new Map();
   for (const m of marks.results || []) byDay.set(m.day, { day: m.day, value: m.value, spy: r2((START_CASH * m.spy) / first.spy) });
   const d = (done.results || [])[0] || {};
-  return { ...out, days: [...byDay.values()], log: log.results || [], logLimit: LOG_LIMIT, sold: { n: d.n || 0, won: d.won || 0, gain: d.gain || 0 } };
+  return { ...out, days: [...byDay.values()], log: log.results || [], logTotal: d.entries || 0, sold: { n: d.n || 0, won: d.won || 0, gain: d.gain || 0 } };
+}
+
+// Older log entries, for "Load more": the ones before entry id `before`.
+export async function paperLog(env, before) {
+  const id = Number(before);
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  const { results } = await env.DB.prepare('SELECT * FROM paper_trades WHERE id < ? ORDER BY id DESC LIMIT ?').bind(id, LOG_PAGE).all();
+  return { log: results || [] };
 }

@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as sqlite from 'node:sqlite';
-import { planRun, phaseAt, runPaper, paperPage, cannotTell, START_CASH } from '../src/paper.js';
+import { planRun, phaseAt, runPaper, paperPage, paperLog, LOG_PAGE, cannotTell, START_CASH } from '../src/paper.js';
 import { alertJobsAt, UNUSUAL_CRON } from '../src/index.js';
-import { summaryHtml, holdingsHtml, logHtml, chartHtml, rulesHtml } from '../public/paper.js';
+import { summaryHtml, holdingsHtml, totals, totalHtml, logHtml, joinLog, chartHtml, rulesHtml } from '../public/paper.js';
 
 for (const f of ['src/paper.js', 'public/paper.js', 'public/paper.css', 'migrations/0015_paper_portfolio.sql']) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes(String.fromCharCode(0x2014)), `${f} has no em dash`);
 
@@ -196,7 +196,36 @@ assert.match(html, /Sold 50\.000 shares of .*CCC/);
 assert.match(html, /\+\$200\.00 \(\+20\.00%\)/);
 assert.match(logHtml(pg), /^<ol class="pp-log"><li><span class="pp-side sell">/, 'newest first');
 assert.ok(!html.includes(String.fromCharCode(0x2014)));
+// The total under the log: sold plus still held, equal to the gain up top.
+assert.deepEqual(totals(pg), { total: 200, sold: 200, held: 0, nSold: 1, nHeld: 2 });
+assert.match(logHtml(pg), /so far<\/span>/, 'open buys show their gain so far');
+assert.match(logHtml(pg, 1), /all 3 trades/, 'the total counts trades the log is not showing');
+{
+  const x = { ...pg, value: 9950.004, holdings: pg.holdings.slice(0, 1), sold: { n: 2, won: 1, gain: 19.344 } };
+  const t = totals(x);
+  near(t.sold + t.held, t.total, 'parts add up as shown');
+  assert.match(totalHtml(x), /class="down">-\$50\.00 <small>\(-0\.50%\)/);
+  assert.match(summaryHtml(x), /-\$50\.00 \(-0\.50%\)/, 'same figure at the top');
+  assert.equal(totalHtml({ ...x, started: false }), '');
+}
 assert.ok(!('log' in (await paperPage(env, null, false))), 'polling skips the log');
+// Load more: older entries page in from the server, the total stays complete.
+{
+  const ins = db.prepare("INSERT INTO paper_trades (at, side, ticker, shares, price, amount, gain, gain_pct, reason) VALUES (?, 'sell', 'OLD', 1, 1, 1, 1, 1, 'x')");
+  for (let i = 0; i < 120; i++) ins.run(clock);
+  const p = await paperPage(env, null);
+  assert.deepEqual([p.log.length, p.logTotal, p.sold.n], [LOG_PAGE, 124, 121]);
+  assert.match(logHtml(p), /Load more <span class="muted">104 older/);
+  assert.match(logHtml(p), /121 finished trades/, 'total counts what is not loaded');
+  let all = p.log;
+  for (let o; (o = (await paperLog(env, all[all.length - 1].id)).log).length; ) all = [...all, ...o];
+  assert.deepEqual(all.map((t) => t.id), Array.from({ length: 124 }, (_, i) => 124 - i), 'every entry once, newest first');
+  assert.ok(!/data-pp-more/.test(logHtml({ ...p, log: all }, 200)), 'no button once everything shows');
+  const L = (...ids) => ids.map((id) => ({ id }));
+  assert.deepEqual(joinLog(L(9, 8, 7), L(8, 7, 6, 5)).map((t) => t.id), [9, 8, 7, 6, 5]);
+  assert.deepEqual(joinLog(L(9, 8), L(5, 4)).map((t) => t.id), [9, 8], 'never leaves a gap');
+  for (const bad of [null, 'x', '-1', '1.5']) assert.equal(await paperLog(env, bad), null);
+}
 Date.now = realNow;
 
 assert.match(chartHtml([{ day: '2026-12-22', value: 10000, spy: 10000 }], 10000), /after the second trading day/);
