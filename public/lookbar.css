@@ -1,8 +1,0 @@
-/* Strip at the top of the two homepage test pages, to flip between looks. */
-.lookbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; padding: 7px 12px; background: #000; color: #fff; font: 700 13px/1.3 var(--sans); }
-.lookbar span { margin-right: 6px; color: #c9c9c9; font-weight: 500; }
-.lookbar a { padding: 4px 10px; border: 2px solid #6b7280; color: #fff; text-decoration: none; }
-.lookbar a:hover { border-color: #fff; }
-.lookbar a[aria-current] { background: #fff; border-color: #fff; color: #000; }
-.lookbar a:focus-visible { outline: 2px solid #8c9eff; outline-offset: 2px; }
-@media (max-width: 480px) { .lookbar span { display: none; } .lookbar a { padding: 4px 8px; font-size: 12px; } }

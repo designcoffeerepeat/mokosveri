@@ -18,6 +18,7 @@ import { topStrikes } from './topstrikes.js';
 import { priceHistory, RANGES, customPlan } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
 import { handleAuth } from './auth.js';
+import { isPreview, previewPage } from './preview.js';
 import { handleWatchlist, handlePins, rememberScore } from './watchlist.js';
 import { buildSentiment } from './market.js';
 import { buildEvents } from './events.js';
@@ -888,6 +889,7 @@ export default {
         ctx.waitUntil(flushLater());
       }
     }
+    if (isPreview(url.pathname)) return previewPage(request, env, url);
     return env.ASSETS.fetch(request);
   },
 
