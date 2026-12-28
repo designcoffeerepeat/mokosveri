@@ -501,7 +501,7 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
   const nf = (v) => (ok(v) ? Number(v).toLocaleString('en-US', { maximumFractionDigits: v > 1000 ? 0 : 2 }) : 'n/a');
   const lvl = (b, k) => {
     const r = ratios[b.id];
-    return r && ok(k) ? `${r.fut} ${nf(k * r.ratio)} (${b.id} ${nf(k)})` : `${b.id} ${nf(k)}`;
+    return r && ok(k) ? `${b.id} ${nf(k)} (${r.fut} ${nf(k * r.ratio)})` : `${b.id} ${nf(k)}`;
   };
 
   // The setup for one name in one regime.
@@ -529,7 +529,7 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
   // The one basic action the framework leans toward: calls (long), puts
   // (short) or nothing, plus the condition that has to happen first.
   const actionFor = (label, b, st, reasonNone = '') => {
-    const none = (when) => ({ label, act: 'none', when });
+    const none = (when) => ({ label, act: 'none', when, main: !(b && b.ix && b.ix.custom) });
     if (reasonNone) return none(reasonNone);
     if (!b || !b.levels || !b.levels.nodes.length) return none('No clear size near price.');
     if (st !== 'absorbing' && st !== 'extending') return none(`Sitting on its flip level, no settled regime. Wait until it moves clear of ${b.flip != null ? lvl(b, b.flip) : 'the flip'}.`);
@@ -555,17 +555,16 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
       entry = em ? `about ${lvl(b, up ? b.spot - em : b.spot + em)} (end of today's range)` : null;
       when = `Not yet. Trending, so skip ${up ? 'pullbacks' : 'bounces'}: wait for the end of the range or a retest of a level after it breaks, aiming ${tgt}. Never the breakout itself.`;
     }
-    return { label, act, when, weak: b.regime !== st, ready, entry, target: lvl(b, big.k), regime: st };
+    return { label, act, when, weak: b.regime !== st, ready, entry, target: lvl(b, big.k), regime: st, main: !(b.ix && b.ix.custom) };
   };
   const regWord = (r) => (r === 'flip' ? 'at the flip' : r === 'absorbing' ? 'calm (absorbing)' : r === 'extending' ? 'trending (extending)' : r);
   // Your own tickers: read on their own regime, whatever the indices say.
   const own = mine.map((b) => playFor(`${b.id} (its own read: ${regWord(b.regime)})`, b, b.regime)).filter(Boolean);
   const ownActs = mine.map((b) => actionFor(b.id, b, b.regime));
   const pick = (ids) => ids.map((id) => live.find((b) => b.id === id)).find(Boolean);
-  const futs = [
-    ['ES', pick(['SPX', 'SPY'])],
-    ['NQ', pick(['QQQ'])],
-  ].filter(([, b]) => b);
+  // The rows that lead: SPY (else SPX) for the S&P 500 and QQQ for the
+  // Nasdaq 100, each read on its own levels. ES and NQ only appear in brackets.
+  const futs = [pick(['SPY', 'SPX']), pick(['QQQ'])].filter(Boolean).map((b) => [b.id, b]);
 
   if (!agree || agree.state === 'unknown' || !live.length) return { tone: 'muted', headline: own.length ? 'Not enough index data for a market read yet.' : 'Not enough data for a read yet.', points: [], plays: [], own, actions: ownActs };
 
@@ -580,7 +579,7 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
     );
     out.plays.push('Wait. Check back after the next refresh or after a decent move, and act only once two of the three agree.');
     const why = st === 'flip' ? 'No settled regime across the indices. Wait.' : 'The indices disagree. Wait until two of three line up.';
-    out.actions = [...futs.map(([fut]) => actionFor(fut, null, st, why)), ...ownActs];
+    out.actions = [...futs.map(([id]) => ({ ...actionFor(id, null, st, why), main: true })), ...ownActs];
     return out;
   }
   out.tone = st === 'absorbing' ? 'up' : 'down';
@@ -594,7 +593,7 @@ export function plainRead(agree, boards, ratios = {}, snaps = []) {
       : 'Big option dealers are positioned so that their hedging sells when price drops and buys when it rises. That adds fuel to moves, so a move can run further than expected and pullbacks often do not hold.'
   );
 
-  // One read per future: ES from SPX (else SPY), NQ from QQQ.
+  // One read per index row: SPY (else SPX) and QQQ.
   for (const [fut, b] of futs) {
     out.actions.push(actionFor(fut, b, st));
     const note = b.regime !== st ? ` Note: ${b.id} on its own reads ${b.regime === 'flip' ? 'at the flip' : b.regime}, so this side has less backing.` : '';
@@ -627,9 +626,10 @@ export function verdictFor(a) {
   return { color, solid: false, title: `${side}, but wait`, sub: a.when };
 }
 
-// The headline light for the futures (ES and NQ together).
+// The headline light for the index rows (SPY and QQQ together). Your own
+// tickers never drive it.
 export function overallVerdict(actions, regime = null) {
-  const fut = (actions || []).filter((a) => a.label === 'ES' || a.label === 'NQ');
+  const fut = (actions || []).filter((a) => a.main);
   const vs = fut.map((a) => ({ a, v: verdictFor(a) }));
   const big = regime === 'extending' ? ' Trending days have swung about twice as much as calm days in the backtest, so expect bigger moves both ways.' : '';
   if (!vs.length) return { color: 'yellow', solid: true, title: 'Sit out', sub: 'Not enough data for a read yet.' };
@@ -766,15 +766,15 @@ function trackLogHtml() {
   };
   const mv = (x) => (x && x.n ? `${x.avgMove.toFixed(2)}% (${x.n} days)` : 'n/a');
   const rows = (d.recent || [])
-    .map((r) => `<tr><td class="mono">${esc(r.day)}</td><td><span class="rg-light ${esc(r.color || 'yellow')}${r.solid ? '' : ' wait'}">${esc(r.title || 'n/a')}</span></td><td>${esc(r.regime || 'n/a')}</td><td class="mono">${esc(r.es || '-')} / ${esc(r.nq || '-')}</td><td class="mono ${r.spx > 0 ? 'up' : r.spx < 0 ? 'down' : ''}">${r.spx == null ? 'n/a' : `${r.spx > 0 ? '+' : ''}${r.spx.toFixed(2)}%`}</td><td class="mono ${r.qqq > 0 ? 'up' : r.qqq < 0 ? 'down' : ''}">${r.qqq == null ? 'n/a' : `${r.qqq > 0 ? '+' : ''}${r.qqq.toFixed(2)}%`}</td></tr>`)
+    .map((r) => `<tr><td class="mono">${esc(r.day)}</td><td><span class="rg-light ${esc(r.color || 'yellow')}${r.solid ? '' : ' wait'}">${esc(r.title || 'n/a')}</span></td><td>${esc(r.regime || 'n/a')}</td><td class="mono">${esc(r.a || '-')} / ${esc(r.b || '-')}</td><td class="mono ${r.spy > 0 ? 'up' : r.spy < 0 ? 'down' : ''}">${r.spy == null ? 'n/a' : `${r.spy > 0 ? '+' : ''}${r.spy.toFixed(2)}%`}</td><td class="mono ${r.qqq > 0 ? 'up' : r.qqq < 0 ? 'down' : ''}">${r.qqq == null ? 'n/a' : `${r.qqq > 0 ? '+' : ''}${r.qqq.toFixed(2)}%`}</td></tr>`)
     .join('');
   const few = d.days < 60 ? `<p class="rg-few">Only ${d.days} scored day${d.days === 1 ? '' : 's'} so far. Anything under about 60 days is mostly luck either way, so do not read much into these numbers yet.</p>` : '';
   return `<p class="muted">Logged since ${esc(d.since)}: ${d.logged} days, ${d.days} scored${d.pending ? `, ${d.pending} waiting for the close` : ''}. Each call is the board read at about 10:45 AM New York time, scored against that day's close. A lean counts as right if the index closed on its side of the price at the time of the call (a simpler test than the real entry rules).</p>
     ${few}
-    <ul class="rg-bt-list">${line('ES')}${line('NQ')}
+    <ul class="rg-bt-list">${(Object.keys(d.upShare || {}).length ? Object.keys(d.upShare) : ['SPY', 'QQQ']).map(line).join('')}
       <li><b>Solid lights (at the entry):</b> ${d.ready.n ? `${d.ready.n} calls, right ${rate(d.ready.right, d.ready.n)}` : 'none yet'}.</li>
       <li><b>Move from the call to the close:</b> calm days ${mv(d.regime.absorbing)}, trending days ${mv(d.regime.extending)}. Sit out days ${mv(d.sitOut)}, other days ${mv(d.inPlay)}.</li></ul>
-    ${rows ? `<div class="tbl-wrap"><table class="rg-tbl rg-hist"><thead><tr><th>Day</th><th>Light</th><th>Regime</th><th>ES / NQ</th><th>SPX to close</th><th>QQQ to close</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+    ${rows ? `<div class="tbl-wrap"><table class="rg-tbl rg-hist"><thead><tr><th>Day</th><th>Light</th><th>Regime</th><th>SPY / QQQ</th><th>SPY to close</th><th>QQQ to close</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
 }
 
 function trackHtml() {
@@ -961,8 +961,8 @@ const EXPLAIN = `
   <p>During the day the board watches whether the pile at each magnet is growing (more likely to hold) or shrinking (likely to give way).</p>
   <h4>Three markets voting</h4>
   <p>It checks SPY, QQQ and SPX, three versions of the stock market. If at least two are in the same mood, it trusts the read. If they disagree, the answer is to do nothing.</p>
-  <h4>ES and NQ</h4>
-  <p>These are the futures. They move almost exactly with SPX and QQQ, just at different price numbers, so the board converts each level into the futures price.</p>
+  <h4>SPY and QQQ first, ES and NQ in brackets</h4>
+  <p>The answer is given for SPY (the S&amp;P 500) and QQQ (the Nasdaq 100, mostly big tech), with prices from their own option chains, so they match the options you trade. ES and NQ are the futures versions of the same two markets, shown in brackets for futures traders. Same direction, different price numbers.</p>
   <h4>What the colors mean</h4>
   <ul>
     <li><b>Green:</b> calls (long). The magnet is above price, so the side is up.</li>
@@ -980,7 +980,7 @@ function explainDialog() {
 }
 
 export function regimeHtml() {
-  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, mapped to ES and NQ, plus your own tickers</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details>${explainDialog()}</section>`;
+  return `<section class="card rg" id="rgBoard"><details${R.open ? ' open' : ''}><summary class="rg-sum" data-rg="toggle"><span><h3 class="rg-title">Market regime board</h3> <span class="muted">SPY, QQQ and SPX off the option chain, with ES and NQ in brackets, plus your own tickers</span></span></summary><div class="rg-body" id="rgBody">${bodyHtml()}</div></details>${explainDialog()}</section>`;
 }
 
 function paint() {
