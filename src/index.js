@@ -5,6 +5,7 @@ import { buildDeskReport, cardOf } from './desk/report.js';
 import { boardPage, saveBoardRow, deskScanStep } from './desk/board.js';
 import { yoloList } from './yololist.js';
 import { logYoloDay, yoloTrack } from './yolotrack.js';
+import { regimeLogStep, regimeTrack, isRegimeLogTime } from './regimelog.js';
 import { tickerSnapshot } from './snapshot.js';
 import { buildBuzz, mergedInsiderBuys } from './buzz.js';
 import { ingestForm4, refreshTickerTable, pruneOld, tickerList, searchTickerList } from './sources/sec.js';
@@ -26,7 +27,7 @@ import { rateLimit } from './auth.js';
 import { dividendsPage, dividendCalc, incomeFunds } from './dividends.js';
 import { buildBreakout } from './breakout.js';
 import { evalPicks, trackSummary } from './botrack.js';
-import { runPaper, paperPage } from './paper.js';
+import { runPaper, paperPage, paperLog } from './paper.js';
 import { handleSim, runSim } from './sim/store.js';
 import { winnersBoard } from './winners.js';
 import { radarPage, saveRadar } from './radar.js';
@@ -154,8 +155,8 @@ async function runDaily(env) {
 // caught up it only does work twice a day (see runCongressBoard). It was
 // every 10 to 15 minutes, and its full-table scans of congress_tx used up
 // D1's free 5 million daily row reads, which took logins down with it.
-const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3, outlook: 50 * 60e3, sim: 20 * 3600e3 };
-const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob, outlook: runOutlookJob, sim: runSimJob };
+const JOB_EVERY = { ingest: 10 * 60e3, buzz: 30 * 60e3, daily: 24 * 3600e3, breakout: 55 * 60e3, cboard: 55 * 60e3, deskscan: 50 * 60e3, botrack: 3 * 3600e3, radar: 100 * 60e3, aipicks: 5 * 60e3, unusual: 100e3, bigalert: 100e3, paper: 50 * 60e3, outlook: 50 * 60e3, sim: 20 * 3600e3, regimelog: 90e3 };
+const JOBS = { ingest: runIngest, buzz: runBuzz, daily: runDaily, breakout: runBreakout, cboard: runCboard, botrack: runBotrack, radar: runRadar, aipicks: runAiPicks, unusual: runUnusual, bigalert: runBigAlert, deskscan: runDeskScan, paper: runPaperJob, outlook: runOutlookJob, sim: runSimJob, regimelog: runRegimeLog };
 // Pro desk Green list: one step of the universe scan per hourly run.
 async function runDeskScan(env) {
   // After the close, the day's green YOLO lights are logged for the back test.
@@ -200,7 +201,15 @@ export const PAPER_MINUTE = 13;
 // The paper trading simulator (src/sim/) takes one run a day, 4:43 PM New York
 // time, to fill orders, save the day's values and score old lights.
 export const SIM_MINUTE = 43;
+// Market regime board forward log (src/regimelog.js): five runs from 10:41
+// to 10:49 AM New York time on weekdays, one index (then the call) per run.
+async function runRegimeLog(env) {
+  const r = await regimeLogStep(env);
+  await logJob(env, 'regimelog', r);
+  return r;
+}
 export function alertJobsAt(ms) {
+  if (isRegimeLogTime(ms)) return ['regimelog'];
   if (new Date(ms).getUTCMinutes() === SIM_MINUTE && nyHour(ms) === 16) return ['sim'];
   const jobs = cronAlertJobs(ms);
   return new Date(ms).getUTCMinutes() === PAPER_MINUTE ? ['paper', ...jobs.filter((j) => j !== 'unusual')] : jobs;
@@ -317,6 +326,10 @@ async function handleApi(request, env, ctx, url) {
   if ((path === '/api/paper' || path === '/api/paper/live') && request.method === 'GET') {
     const b = await env.CACHE.get(BREAKOUT_KEY, 'json').catch(() => null);
     return json(await paperPage(env, b, path === '/api/paper'));
+  }
+  if (path === '/api/paper/log' && request.method === 'GET') {
+    const l = await paperLog(env, url.searchParams.get('before'));
+    return l ? json(l) : json({ error: 'Bad request.' }, 400);
   }
   // Breakout watch track record, in its own request so a scoring run gets a
   // fresh fetch allowance.
@@ -556,6 +569,11 @@ async function handleApi(request, env, ctx, url) {
   // hours while it rebuilds.
   // Mid and large caps scoring Green right now (src/desk/board.js).
   // YOLO back test: every stock that was listed green, with results so far.
+  if (path === '/api/regime/track' && request.method === 'GET') {
+    const r = await settle(cached(env, 'regime:track:v1', 1800, () => regimeTrack(env)));
+    return json(r.ok ? r.value : { error: r.error }, r.ok ? 200 : 502);
+  }
+
   if (path === '/api/yolo/track' && request.method === 'GET') {
     const r = await settle(cached(env, 'yolo:track:v1', 1800, () => yoloTrack(env)));
     return r.ok ? json(r.value) : json({ error: r.error }, 500);

@@ -33,6 +33,7 @@ export function parseChain(d) {
     symbol: r.underlyingSymbol || q.symbol,
     name: q.longName || q.shortName || '',
     price: num(q.regularMarketPrice),
+    quoteTime: num(q.regularMarketTime),
     dividendYield: num(q.trailingAnnualDividendYield),
     expirations: r.expirationDates || [],
     expiration: o.expirationDate || (r.expirationDates || [])[0] || null,

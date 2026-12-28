@@ -226,6 +226,7 @@ export const NOT_USED = {
   paper: 'follows Breakout watch, which is used', yolo: 'the Pro desk score, which is used', homedefault: 'the home page list', marketnews: 'market wide headlines; the stock score reads the stock\'s own news',
   events: 'the dates that matter come with the likely range', earnings: 'the earnings date comes with the likely range', dividends: 'the yield comes with the stock score', cryptolong: 'coins, which the simulator does not trade',
   lens: 'AI answers with a daily limit, run by hand on the stock page',
+  regime: 'the track record of the regime board; the board itself is read live from the chains',
 };
 
 // Loads every feed. onStep(done, total) reports progress. A feed that fails is
