@@ -57,11 +57,20 @@ export async function ticketQuote(env, ticker) {
 export const occ = (t) => `${t.ticker.replace(/[^A-Z0-9]/g, '')}${expDay(t.exp).slice(2).replace(/-/g, '')}${t.type}${String(Math.round(t.strike * 1000)).padStart(8, '0')}`;
 
 // Chains for a list of contracts, one request per ticker and expiration.
+// While the market is open, a chain without bids and asks is looked at again
+// after a minute: orders may be waiting for them.
+const again = () => (sessionAt(Date.now()).on ? { blankMs: 55e3 } : {});
 async function chainsFor(env, items) {
   const keys = [...new Set(items.filter((t) => t.kind === 'option').map((t) => `${t.ticker}|${t.exp}`))].slice(0, 20);
-  const got = await pool(keys, 5, (k) => optionChain(env, k.split('|')[0], k.split('|')[1]));
+  const got = await pool(keys, 5, (k) => optionChain(env, k.split('|')[0], k.split('|')[1], again()));
   return new Map(keys.map((k, i) => [k, got[i] && got[i].chain && String(got[i].expiration) === k.split('|')[1] ? got[i] : null]));
 }
+// No price to fill at yet: nobody quoted on the side this order needs.
+const noQuote = (o, ch) => {
+  if (o.kind !== 'option') return false;
+  const c = contractIn(ch, o);
+  return !c || !((ACTIONS[o.action].side > 0 ? c.ask : c.bid) > 0);
+};
 const chainOf = (chains, t) => chains.get(`${t.ticker}|${t.exp}`) || null;
 function priceOf(t, quotes, chains) {
   const q = quotes.get(t.ticker);
@@ -140,7 +149,9 @@ export async function catchUp(env, acct, now = Date.now()) {
   if (s.orders.length) {
     const orders = [...s.orders].sort((a, b) => a.at - b.at).slice(0, MAX_CHARTS);
     const live = sess.on ? await liveQuotes(env, [...new Set(orders.map((o) => o.ticker))]).catch(() => new Map()) : new Map();
-    const chains = sess.on ? await chainsFor(env, orders) : new Map();
+    // Option market orders still open at the close get that day's closing quote.
+    const closing = (o) => o.kind === 'option' && o.otype === 'market' && now >= o.until && nyDay(now) === nyDay(o.until);
+    const chains = await chainsFor(env, sess.on ? orders : orders.filter(closing));
     const bars = await pool(orders, 6, async (o) => {
       // No session has run since it was placed: nothing to look at.
       if (o.day > today || now < openOf(o.day)) return [];
@@ -161,6 +172,11 @@ export async function catchUp(env, acct, now = Date.now()) {
         const trig = !!(fill && fill.triggered);
         fill = fillFromQuote(trig ? { ...o, triggered: true } : o, quote, now) || fill;
       }
+      if (!(fill && fill.px) && closing(o)) {
+        const ch = chainOf(chains, o);
+        const c = contractIn(ch, o);
+        if (c && !ch.stale && ch.at >= openOf(o.day)) fill = fillFromQuote(o, { bid: c.bid, ask: c.ask, last: c.last }, o.until);
+      }
       if (fill && fill.px) {
         applyFill(s, o, fill, events);
         changed = true;
@@ -172,7 +188,8 @@ export async function catchUp(env, acct, now = Date.now()) {
         if (list && list.length) o.seen = list[list.length - 1].t * 1000;
         // Lapses only once its bars have been read. An option that never
         // traded has none, and a day's grace covers a source that fails.
-        if (now >= o.until + 5 * 60e3 && (list || now > o.until + DAY || o.kind === 'option')) {
+        // The run at 4:43 PM gets a last try at a closing quote.
+        if (now >= o.until + (closing(o) ? 60 : 5) * 60e3 && (list || now > o.until + DAY || o.kind === 'option')) {
           drop(s, o.id);
           events.push({ at: o.until, kind: 'lapsed', ticker: o.ticker, text: `${tradeText(o)}: not filled${o.tif === 'gtc' ? '' : ' that day'}, so it lapsed`, order_id: o.id, check_id: o.check });
           changed = true;
@@ -248,7 +265,7 @@ export async function simPage(env, uid, full, now = Date.now()) {
   const out = {
     seq: acct.seq, startCash: acct.start_cash, startedAt: acct.created_at, cash: s.cash, value: valueOf(s), available: available(s), reserved: reserved(s), stats: s.stats,
     spyValue: acct.start_spy && v.spy ? r2((acct.start_cash * v.spy) / acct.start_spy) : null, spy: v.spy,
-    positions: v.positions, orders: s.orders.map((o) => ({ ...o, text: tradeText(o), last: r4(priceOf(o, v.quotes, v.chains)) })),
+    positions: v.positions, orders: s.orders.map((o) => ({ ...o, text: tradeText(o), last: r4(priceOf(o, v.quotes, v.chains)), blank: sess.on && noQuote(o, chainOf(v.chains, o)) })),
     watch: watch.map((w) => watchView(w, priceOf(w.trade, v.quotes, v.chains))),
     market: marketLabel(v.quotes), refreshSec: Math.max(60, refreshSeconds(v.quotes)), session: sess, at: now,
   };
@@ -401,7 +418,7 @@ async function placeOrder(env, uid, body, now) {
   if (check.decision) return { error: 'This analysis was already used. Run it again for a new trade.' };
   if (JSON.stringify(cleanTrade(JSON.parse(check.trade)).trade) !== JSON.stringify(trade)) return { error: 'The trade changed after the analysis. Run it again.' };
   const acct = await current(env, uid, now);
-  const [q, ch] = await Promise.all([ticketQuote(env, trade.ticker), trade.kind === 'option' ? settle(optionChain(env, trade.ticker, trade.exp)) : null]);
+  const [q, ch] = await Promise.all([ticketQuote(env, trade.ticker), trade.kind === 'option' ? settle(optionChain(env, trade.ticker, trade.exp, again())) : null]);
   if (!q) return { error: `No price for ${trade.ticker} right now. Try again in a minute.` };
   const chain = ch && ch.ok && ch.value.chain && ch.value.expiration === trade.exp ? ch.value : null;
   const c = chain ? contractIn(chain, trade) : null;
@@ -427,7 +444,7 @@ async function placeOrder(env, uid, body, now) {
     else if (f) o.triggered = true;
   }
   await save(env, acct, s, events, [env.DB.prepare("UPDATE sim_checks SET decision = 'placed' WHERE id = ? AND decision IS NULL").bind(check.id)]);
-  return { ok: true, filled, text: events[events.length - 1].text, open: sess.on, opensAt: sess.open };
+  return { ok: true, filled, text: events[events.length - 1].text, open: sess.on, opensAt: sess.open, blank: !filled && sess.on && noQuote(trade, chain) };
 }
 
 export async function handleSim(request, env, path) {
