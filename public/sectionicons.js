@@ -98,6 +98,13 @@ export const RULES = [
   [/^next on the radar/, 'radar', 'cyan'],
   [/^had the signals/, 'rocket', 'magenta'],
   [/^recently fell off/, 'clock', 'magenta'],
+  // Year-ahead outlook
+  [/^consensus$|^consensus /, 'people', 'blue'],
+  [/^shortlist/, 'star', 'violet'],
+  [/^where they disagree/, 'fork', 'magenta'],
+  [/^what to ignore/, 'minus', 'slate'],
+  [/^scoreboard/, 'trophy', 'cyan'],
+  [/^sources/, 'data', 'slate'],
   // Events, sentiment, dividends
   [/^next high impact events/, 'bolt', 'magenta'],
   [/^earnings calendar/, 'calendar', 'blue'],

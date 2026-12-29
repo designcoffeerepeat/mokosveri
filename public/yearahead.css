@@ -1,0 +1,82 @@
+/* Year-ahead outlook (#/year-ahead). Green and red only on an idea's buy or
+   sell label. How far desks agree is shown in lavender and gray. */
+.ya-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.ya-year select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.ya-draft, .ya-warn { margin: 14px 0 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); line-height: 1.55; }
+.ya-draft { background: var(--tint); }
+.ya-tiles, .ya-splits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ya-tile, .ya-split, .ya-score, .ya-how, .ya-sect { padding: 18px; }
+.ya-tile { display: flex; flex-direction: column; align-items: flex-start; }
+.ya-tile p { margin: 10px 0 18px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.ya-tile h3, .ya-split h3, .ya-sect h3, .ya-score h3, .ya-panel h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+.ya-big { margin: 6px 0; font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -0.04em; }
+.ya-tag { display: inline-block; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ya-dots { position: relative; align-self: stretch; height: calc(var(--rows) * 11px + 4px); margin: auto 6px 0; border-bottom: 1px solid var(--line); }
+.ya-dots i { position: absolute; width: 10px; height: 10px; margin: 0 0 3px -5px; border-radius: 50%; background: var(--lav); border: 1px solid var(--ink); }
+.ya-mid { position: absolute; top: -8px; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.ya-ends { display: flex; justify-content: space-between; align-self: stretch; margin-top: 6px; font: 400 12.5px var(--mono); color: var(--muted); }
+.ya-all, .ya-c, .ya-term { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ya-term { text-decoration-style: dotted; letter-spacing: inherit; text-transform: inherit; }
+.ya-c { font-weight: 600; text-decoration-color: var(--muted); }
+.ya-c:hover, .ya-all:hover, .ya-term:hover { background: var(--hover); }
+.ya-all { margin-top: 12px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.ya-desks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+.ya-desks li { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.ya-desks .ya-c { text-decoration: none; font-weight: 500; }
+.ya-sect { margin-top: 14px; }
+.ya-sect > ul { margin: 0; padding: 0; list-style: none; }
+.ya-sect > ul > li { padding: 14px 0; border-bottom: 1px solid var(--hair, var(--line)); }
+.ya-sect > ul > li:last-child { border: 0; padding-bottom: 0; }
+.ya-sect li > span { margin-left: 10px; color: var(--muted); font-size: 14px; }
+.ya-ideas { display: grid; gap: 14px; }
+.ya-idea > summary { display: flex; gap: 16px; padding: 18px; cursor: pointer; list-style: none; }
+.ya-idea > summary::-webkit-details-marker { display: none; }
+.ya-idea > summary:hover { background: var(--hover); border-radius: var(--radius); }
+.ya-rank { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; background: var(--lav); color: #000; font-weight: 700; }
+.ya-it { display: grid; gap: 6px; flex: 1; min-width: 0; line-height: 1.5; }
+.ya-it > b { font-size: 20px; line-height: 1.3; letter-spacing: -0.02em; }
+.ya-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 4px; font-size: 14px; color: var(--muted); }
+.ya-act { padding: 3px 10px; border-radius: 6px; font-weight: 700; color: #000; background: var(--go, var(--up)); }
+.ya-act.sell { background: var(--stop, var(--down)); }
+.ya-more { flex: none; width: 12px; height: 12px; margin: 10px 6px 0 0; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ya-idea[open] .ya-more { transform: rotate(225deg); margin-top: 16px; }
+.ya-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 28px; margin: 0 18px; padding: 18px 0 20px; border-top: 1px solid var(--hair, var(--line)); }
+.ya-body h4, .ya-sides h4 { margin: 0 0 6px; font-size: 14px; }
+.ya-body p, .ya-split p, .ya-noise p, .ya-how p, .ya-how li, .ya-score p { margin: 0; line-height: 1.6; }
+.ya-body .ya-kv { grid-column: 1 / -1; }
+.ya-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; margin: 0; }
+.ya-kv dt { font-size: 13px; color: var(--muted); }
+.ya-kv dd { margin: 3px 0 0; line-height: 1.5; }
+.ya-kv small { display: block; color: var(--muted); }
+.ya-split { display: flex; flex-direction: column; gap: 14px; }
+.ya-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ya-sides .ya-desks { flex-direction: column; align-items: flex-start; }
+.ya-when { margin-top: auto !important; padding-top: 12px; border-top: 1px solid var(--hair, var(--line)); font-size: 14px; }
+.ya-noise, .ya-srcs, .ya-list { margin: 0; padding: 0 18px; list-style: none; }
+.ya-noise > li, .ya-srcs > li { padding: 16px 0; border-bottom: 1px solid var(--hair, var(--line)); }
+.ya-noise > li:last-child, .ya-srcs > li:last-child { border: 0; }
+.ya-nh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; }
+.ya-srcs > li { display: grid; gap: 3px; padding: 12px 0; line-height: 1.45; }
+.ya-srcs a { font-weight: 600; }
+.ya-srcs span { font-size: 13.5px; }
+.ya-score h3 { margin: 24px 0 8px; }
+.ya-score table { width: 100%; }
+.ya-score td:first-child { min-width: 150px; }
+.ya-score p.small { margin-top: 16px; }
+.ya-how { display: grid; gap: 12px; }
+.ya-how ol { margin: 0; padding-left: 22px; }
+.ya-panel { position: fixed; inset: 0 0 0 auto; width: min(420px, 100%); height: 100%; max-height: none; margin: 0; padding: 26px 24px; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--ink); overflow-y: auto; line-height: 1.55; }
+.ya-panel::backdrop { background: rgb(0 0 0 / 0.35); }
+.ya-panel h3 { padding-right: 44px; font-size: 22px; letter-spacing: -0.03em; }
+.ya-x { position: absolute; top: 16px; right: 16px; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+.ya-src { display: block; margin: 20px 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; font-weight: 600; }
+.ya-src small { display: block; margin-top: 3px; font-weight: 400; color: var(--muted); }
+.ya-list { padding: 0; }
+.ya-list li { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--hair, var(--line)); }
+.ya-list li b { white-space: nowrap; }
+@media (max-width: 760px) {
+  .ya-tiles, .ya-splits, .ya-body { grid-template-columns: minmax(0, 1fr); }
+  .ya-idea > summary { gap: 12px; padding: 16px; }
+  .ya-panel { inset: auto 0 0 0; width: 100%; max-width: none; height: auto; max-height: 82vh; border: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; }
+}
+@media (max-width: 480px) { .ya-kv { grid-template-columns: minmax(0, 1fr); } .ya-more { display: none; } }

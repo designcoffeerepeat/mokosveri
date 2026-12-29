@@ -1,0 +1,3766 @@
+{
+ "schemaVersion": 1,
+ "year": 2027,
+ "status": "draft",
+ "cutoff": "2026-12-31",
+ "publishedAt": null,
+ "checkedAt": "2026-12-29",
+ "startLevel": {
+  "series": "^GSPC",
+  "value": 7418.97,
+  "date": "2026-12-28",
+  "final": false,
+  "sourceId": "src-site"
+ },
+ "trackRecord": {
+  "claimId": "claim-crowd-miss",
+  "plain": "Year-end forecasts have a poor record. Over the past seventeen years the average one missed by about fourteen percentage points. Read this page as a map of what professionals expect, not as a promise."
+ },
+ "desks": [
+  {
+   "id": "desk-ms",
+   "firm": "Morgan Stanley",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-jpm",
+   "firm": "JPMorgan",
+   "desk": "Global Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-jpmam",
+   "firm": "JPMorgan",
+   "desk": "Asset Management",
+   "kind": "asset manager"
+  },
+  {
+   "id": "desk-gs",
+   "firm": "Goldman Sachs",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-bofa",
+   "firm": "Bank of America",
+   "desk": "Global Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-citi",
+   "firm": "Citi",
+   "desk": "US Equity Strategy",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-ubs",
+   "firm": "UBS",
+   "desk": "Global Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-ubsgwm",
+   "firm": "UBS",
+   "desk": "Global Wealth Management",
+   "kind": "wealth manager"
+  },
+  {
+   "id": "desk-db",
+   "firm": "Deutsche Bank",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-dbpb",
+   "firm": "Deutsche Bank",
+   "desk": "Private Bank",
+   "kind": "wealth manager"
+  },
+  {
+   "id": "desk-barc",
+   "firm": "Barclays",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-wf",
+   "firm": "Wells Fargo",
+   "desk": "Securities",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-wfii",
+   "firm": "Wells Fargo",
+   "desk": "Investment Institute",
+   "kind": "wealth manager"
+  },
+  {
+   "id": "desk-jef",
+   "firm": "Jefferies",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-hsbc",
+   "firm": "HSBC",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-opco",
+   "firm": "Oppenheimer",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-socgen",
+   "firm": "Societe Generale",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-seaport",
+   "firm": "Seaport Research Partners",
+   "desk": "Research",
+   "kind": "research firm"
+  },
+  {
+   "id": "desk-stifel",
+   "firm": "Stifel",
+   "desk": "Research",
+   "kind": "bank"
+  },
+  {
+   "id": "desk-lpl",
+   "firm": "LPL Financial",
+   "desk": "Research",
+   "kind": "wealth manager"
+  },
+  {
+   "id": "desk-schwab",
+   "firm": "Charles Schwab",
+   "desk": "Center for Financial Research",
+   "kind": "wealth manager"
+  },
+  {
+   "id": "desk-vanguard",
+   "firm": "Vanguard",
+   "desk": "Research",
+   "kind": "asset manager"
+  },
+  {
+   "id": "desk-blackrock",
+   "firm": "BlackRock",
+   "desk": "Investment Institute",
+   "kind": "asset manager"
+  },
+  {
+   "id": "desk-fms",
+   "firm": "Bank of America",
+   "desk": "Fund manager survey",
+   "kind": "survey"
+  },
+  {
+   "id": "desk-investinglive",
+   "firm": "investingLive",
+   "desk": "Analysis",
+   "kind": "news"
+  }
+ ],
+ "sources": [
+  {
+   "id": "src-ms",
+   "grade": "A",
+   "title": "2027 Global Investment Outlook: The Year to Embrace Risk",
+   "publisher": "Morgan Stanley",
+   "url": "https://www.morganstanley.com/insights/articles/stock-market-investment-outlook-2027",
+   "publishedAt": "2026-11-18",
+   "capturedAt": "2026-12-28",
+   "textSha256": "93e3eccf71ac63dd262e57538b1579f7d57b33b87bf6b06a72b1ae6d5e40667a"
+  },
+  {
+   "id": "src-jpmgr",
+   "grade": "A",
+   "title": "2027 Market Outlook",
+   "publisher": "J.P. Morgan",
+   "url": "https://www.jpmorgan.com/insights/global-research/outlook/market-outlook",
+   "publishedAt": "2026-12-07",
+   "capturedAt": "2026-12-28",
+   "textSha256": "008bacd987c801ff2d06ff17d66807106ced47efdf0346940b33099662169b41"
+  },
+  {
+   "id": "src-jpmam",
+   "grade": "A",
+   "title": "2027 Investment Outlook",
+   "publisher": "J.P. Morgan Asset Management",
+   "url": "https://am.jpmorgan.com/us/en/asset-management/adv/insights/market-insights/investment-outlook/",
+   "publishedAt": "2026-11-10",
+   "capturedAt": "2026-12-28",
+   "textSha256": "8455886c868a939be51f6d1911d4696cb753bdcd5307d58f1bd12df56e7a2dd1"
+  },
+  {
+   "id": "src-vanguard",
+   "grade": "A",
+   "title": "Economic and market outlook for 2027",
+   "publisher": "Vanguard",
+   "url": "https://corporate.vanguard.com/content/dam/corp/research/pdf/isg_vemo_2027.pdf",
+   "publishedAt": "2026-12-15",
+   "capturedAt": "2026-12-28",
+   "textSha256": "a9683f83f693f5f09588f0ec9078fd2f7d50c266e7b8bf5c9583c5b8fcf3a69f"
+  },
+  {
+   "id": "src-schwab",
+   "grade": "A",
+   "title": "2027 Market Outlook",
+   "publisher": "Charles Schwab",
+   "url": "https://www.schwab.com/learn/story/market-outlook",
+   "publishedAt": "2026-12-11",
+   "capturedAt": "2026-12-28",
+   "textSha256": "ed0c5b766d5c9be4af46c458474f13bad980431974ba07f4a9f5e065a48fe1ed"
+  },
+  {
+   "id": "src-blackrock",
+   "grade": "A",
+   "title": "2027 outlook: a consequential juncture",
+   "publisher": "BlackRock",
+   "url": "https://www.blackrock.com/us/individual/literature/market-commentary/weekly-investment-commentary-en-us-20261207-2027-outlook-a-consequential-juncture.pdf",
+   "publishedAt": "2026-12-07",
+   "capturedAt": "2026-12-28",
+   "textSha256": "ac68dfd24ab7eea497140ca8ae64539e3e04fb0d8f9d4909aa997460bf030632"
+  },
+  {
+   "id": "src-lpl",
+   "grade": "A",
+   "title": "Outlook 2027",
+   "publisher": "LPL Financial",
+   "url": "https://deliveryapi.lpl.com/adobe/assets/urn:aaid:aem:28fd17b7-85cc-42a3-a222-ae27b1621e4d/renditions/original/as/outlook-2027-report.pdf",
+   "publishedAt": "2026-11-30",
+   "capturedAt": "2026-12-28",
+   "textSha256": "4085b2b91759ef8d94dee3a2064768119244cd7da55f11aa5b453162fab818d1"
+  },
+  {
+   "id": "src-dbpb",
+   "grade": "A",
+   "title": "Perspektiven 2027 (in German)",
+   "publisher": "Deutsche Bank",
+   "url": "https://www.deutsche-bank.de/dam/deutschebank/de/shared/pdf/investments/perspektiven-jahresausblick-2027-lang.pdf",
+   "publishedAt": "2026-12-01",
+   "capturedAt": "2026-12-28",
+   "textSha256": "090678185eebfba925096486103dd15455749103aecda0dfd58afc0ba27937cd"
+  },
+  {
+   "id": "src-bofapr",
+   "grade": "A",
+   "title": "Global Research outlook press release",
+   "publisher": "Bank of America",
+   "url": "https://finance.yahoo.com/economy/articles/bofa-global-research-sees-steady-163000963.html",
+   "publishedAt": "2026-12-01",
+   "capturedAt": "2026-12-28",
+   "textSha256": "06ac5632c35fb7ba7ec1755ef51e61604e79b220f4e841efee26599b877e01aa"
+  },
+  {
+   "id": "src-gsyahoo",
+   "grade": "B",
+   "title": "Goldman Sachs is looking for a big year for stocks in 2027",
+   "publisher": "Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/article/goldman-sachs-is-looking-for-a-big-year-for-stocks-in-2027-142151047.html",
+   "publishedAt": "2026-11-17",
+   "capturedAt": "2026-12-28",
+   "textSha256": "c1ee409ba05b1b9f24d84f979b1fc4c38815b1be2d25ea7efa6f9e5d720f8b62"
+  },
+  {
+   "id": "src-gsinv",
+   "grade": "B",
+   "title": "Goldman sees S&P 500 at 8,700 by end-2027",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stocks/goldman-sees-s-p-500-at-8-700-by-end-2027-as-defensive-rally-hinges-on-earnings-not-p-es/",
+   "publishedAt": "2026-12-14",
+   "capturedAt": "2026-12-28",
+   "textSha256": "3775b4a0ff1556a9159239d44d0b32b9a8639b888b10ba8466afc7c363b70dd4"
+  },
+  {
+   "id": "src-dbinv",
+   "grade": "B",
+   "title": "Deutsche Bank sees S&P 500 at 9,000 by end-2027",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stock-market-update/deutsche-bank-sees-s-p-500-at-9-000-by-end-2027-25-upside-on-ai-driven-earnings/",
+   "publishedAt": "2026-11-24",
+   "capturedAt": "2026-12-28",
+   "textSha256": "c1f091e1ad32918c2595f3bbeed53228df6a9a8a40480814430ace5ff33e124a"
+  },
+  {
+   "id": "src-ubsr",
+   "grade": "B",
+   "title": "UBS keeps 8,900 S&P 500 target for end-2027",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stock-market-update/ubs-keeps-8-900-s-p-500-target-for-end-2027-says-20-derating-sets-up-strong-gains/",
+   "publishedAt": "2026-11-10",
+   "capturedAt": "2026-12-28",
+   "textSha256": "86b346066066678b2a8a165580c5be6c2457e704fae4fe446960ae27a303670c"
+  },
+  {
+   "id": "src-bofainv",
+   "grade": "B",
+   "title": "BofA sees S&P 500 at 7,800 by end-2027",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stock-market-update/bofa-sees-s-p-500-at-7-800-by-end-2027-a-target-that-only-takes-it-back-to-october/",
+   "publishedAt": "2026-11-25",
+   "capturedAt": "2026-12-28",
+   "textSha256": "81f3e3b14aa0b1fea250f8795134951d06ff30f5fe30a89258927092e5d9b24c"
+  },
+  {
+   "id": "src-jpmcut2",
+   "grade": "B",
+   "title": "JPMorgan cuts 2027 S&P 500 target to 7,700",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stocks/icymi-jpmorgan-cuts-2027-s-p-500-target-to-7-700-weeks-after-setting-it-at-8-200/",
+   "publishedAt": "2026-12-15",
+   "capturedAt": "2026-12-28",
+   "textSha256": "26929be3f774e92b7d3940b5529f28652ccf1c71ee88b471dfb1f2dd312b9248"
+  },
+  {
+   "id": "src-msjpm",
+   "grade": "B",
+   "title": "One Fed, two S&P 500 views",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stock-market-update/morgan-stanley-says-buy-the-dip-jpmorgan-cuts-its-target-one-fed-two-s-p-500-views/",
+   "publishedAt": "2026-12-15",
+   "capturedAt": "2026-12-28",
+   "textSha256": "cb69ffe455c265c10cfb2e3e5d2b27c469e98ad631ca70af1558bfceba197694"
+  },
+  {
+   "id": "src-fedbanks",
+   "grade": "B",
+   "title": "Big banks are 125bp apart on where rates end 2027",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/central-banks/fed-seen-hiking-in-january-but-big-banks-are-125bp-apart-on-where-rates-end-2027/",
+   "publishedAt": "2026-12-23",
+   "capturedAt": "2026-12-28",
+   "textSha256": "340fa1e2276cd2bb6b7794f982a9015373c1fa05fa2f4c2ead38efea2397ad37"
+  },
+  {
+   "id": "src-fms",
+   "grade": "B",
+   "title": "Fund managers fear an AI bubble but buy more stocks anyway",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stocks/fund-managers-fear-an-ai-bubble-but-buy-more-stocks-anyway-bofa-survey-shows/",
+   "publishedAt": "2026-12-16",
+   "capturedAt": "2026-12-28",
+   "textSha256": "ab1f9507dfab32b779d738bfa33140b33561af1467aea37f5bc252d928961770"
+  },
+  {
+   "id": "src-fmsgold",
+   "grade": "B",
+   "title": "Fund managers flip on gold",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/commodities/fund-managers-flip-on-gold-record-share-now-say-it-is-undervalued-bofa-survey-shows/",
+   "publishedAt": "2026-12-16",
+   "capturedAt": "2026-12-28",
+   "textSha256": "12de1bf99a9f360cc017d711dd4dd71757a05e83c95fbd064e617be1a4b3d21f"
+  },
+  {
+   "id": "src-crowd",
+   "grade": "B",
+   "title": "Where will the S&P 500 end 2027? We put the wisdom of the crowd to the test",
+   "publisher": "investingLive",
+   "url": "https://investinglive.com/stocks/where-will-the-s-p-500-end-2027-we-put-the-wisdom-of-the-crowd-to-the-test/",
+   "publishedAt": "2026-12-25",
+   "capturedAt": "2026-12-28",
+   "textSha256": "32ce3720bf7b1841c4fe82fce43bb1881469482bf9850301ab6ba1a42a6d813f"
+  },
+  {
+   "id": "src-factbox",
+   "grade": "B",
+   "title": "Factbox: major brokerages on the S&P 500 in 2027",
+   "publisher": "Reuters, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/world-indices/articles/factbox-major-brokerages-expect-p-093505993.html",
+   "publishedAt": "2026-12-15",
+   "capturedAt": "2026-12-28",
+   "textSha256": "5c9e152b35f9f3a386ef295bc4423e0342fbf3b77dd64abd6d989ada2d3d492c"
+  },
+  {
+   "id": "src-jefcut",
+   "grade": "B",
+   "title": "Jefferies and JPMorgan cut 2027 S&P 500 targets",
+   "publisher": "Reuters, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/jefferies-cuts-2027-p-500-062941683.html",
+   "publishedAt": "2026-12-15",
+   "capturedAt": "2026-12-28",
+   "textSha256": "276cbbd2b488c9db3669df3faabf8ee04916c4347576694098ef8f8dd52d90f3"
+  },
+  {
+   "id": "src-citi",
+   "grade": "B",
+   "title": "Citi is bullish on the S&P 500 for 2027",
+   "publisher": "Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/article/citi-is-bullish-on-the-sp-500-for-2027-the-damage-beneath-the-surface-says-be-careful-164403214.html",
+   "publishedAt": "2026-12-22",
+   "capturedAt": "2026-12-28",
+   "textSha256": "fc49cbd906a9d94874f745e905055db84fda30e65b164e610801d060c5bd96bf"
+  },
+  {
+   "id": "src-ubsnews",
+   "grade": "B",
+   "title": "UBS cuts global equity target but sees more gains",
+   "publisher": "Investing.com, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/ubs-cuts-global-equity-target-125145491.html",
+   "publishedAt": "2026-12-18",
+   "capturedAt": "2026-12-28",
+   "textSha256": "02f7b17b116edee232043e88bc813fe1ab486a69c7334f32cb05af2d3825207e"
+  },
+  {
+   "id": "src-barc",
+   "grade": "B",
+   "title": "Barclays joins Morgan Stanley in seeing S&P 500 at 8,700",
+   "publisher": "Investing.com, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/barclays-joins-morgan-stanley-seeing-123117791.html",
+   "publishedAt": "2026-11-16",
+   "capturedAt": "2026-12-28",
+   "textSha256": "aab2b27290d066b443e225a0379bf09a5b989cc9e52e2885b14e73bb0f1e917f"
+  },
+  {
+   "id": "src-shocks",
+   "grade": "B",
+   "title": "Market shocks leave Wall Street far apart",
+   "publisher": "Bloomberg, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/market-shocks-leaves-wall-street-181450340.html",
+   "publishedAt": "2026-12-24",
+   "capturedAt": "2026-12-28",
+   "textSha256": "881a8704db91af29aed3cdf5027af84079f2e009108808fff40311f3eae6b139"
+  },
+  {
+   "id": "src-bloom",
+   "grade": "B",
+   "title": "Chastened stock watchers see rocky path to gains in 2027",
+   "publisher": "Bloomberg, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/chastened-stock-watchers-sees-rocky-140001020.html",
+   "publishedAt": "2026-12-20",
+   "capturedAt": "2026-12-28",
+   "textSha256": "98003ee8441bc004a323a998f77078b6b9c009cd2b34be65e3380b884de27eb7"
+  },
+  {
+   "id": "src-jpmrev",
+   "grade": "B",
+   "title": "JPMorgan revamps its S&P 500 target",
+   "publisher": "TheStreet, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/jpmorgan-revamps-p-500-target-021700138.html",
+   "publishedAt": "2026-12-17",
+   "capturedAt": "2026-12-28",
+   "textSha256": "390e6f57c5d0afea5853c567bd52f14c8fa7350ec9a97a086321de085431524b"
+  },
+  {
+   "id": "src-mssig",
+   "grade": "B",
+   "title": "Morgan Stanley on where stocks are headed",
+   "publisher": "TheStreet, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/morgan-stanley-sends-strong-signal-204700821.html",
+   "publishedAt": "2026-11-17",
+   "capturedAt": "2026-12-28",
+   "textSha256": "93a8fa5949e081a95d0089268d7f5cf1cdd43ba97502afaf269f7a1c7b23609a"
+  },
+  {
+   "id": "src-gsgold",
+   "grade": "B",
+   "title": "Goldman Sachs offers clear advice to gold investors for 2027",
+   "publisher": "TheStreet, on Yahoo Finance",
+   "url": "https://finance.yahoo.com/markets/commodities/articles/goldman-sachs-offers-clear-advice-000000003.html",
+   "publishedAt": "2026-12-28",
+   "capturedAt": "2026-12-28",
+   "textSha256": "6610e9723958f2d205a64b5e1fcd2258bf4aad6d0f34cdb049f6131b18742f7f"
+  },
+  {
+   "id": "src-site",
+   "grade": "B",
+   "title": "S&P 500 closing price",
+   "publisher": "This site, from Yahoo Finance prices",
+   "url": "https://finance.yahoo.com/quote/%5EGSPC/",
+   "publishedAt": "2026-12-28",
+   "capturedAt": "2026-12-29",
+   "textSha256": null
+  }
+ ],
+ "claims": [
+  {
+   "id": "claim-db-spx",
+   "deskId": "desk-db",
+   "sourceId": "src-dbinv",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 9000,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-24",
+   "says": "Expects 9,000 at the end of 2027 and a bumpy path there.",
+   "quoteSha256": "b95090839d6ac83593329fefd26e58adf223213f265363aecb5551576bc96c63",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-spx",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8900,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Kept its 8,900 target for the end of 2027.",
+   "quoteSha256": "422ad78ff3bf999b0da94cbd7afbe4c5b6e9571a1ecdee069b39bcff0233e080",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-gs-spx",
+   "deskId": "desk-gs",
+   "sourceId": "src-gsyahoo",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8700,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-17",
+   "says": "Forecasts 8,700 at the end of 2027.",
+   "quoteSha256": "b7e589ca3222eb96be798039de18aefd8299cdc33fcee7d846bae0daae62a890",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-spx",
+   "deskId": "desk-ms",
+   "sourceId": "src-ms",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8700,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-18",
+   "says": "Its base case is 8,700 by the end of 2027.",
+   "quoteSha256": "6f697a0fe33048dbf2b18985393a46bb797d19966395d4bb8ff9e5c5ddcd8d67",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-barc-spx",
+   "deskId": "desk-barc",
+   "sourceId": "src-barc",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8700,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-16",
+   "says": "Trimmed its target for the end of 2027 to 8,700, from 8,800.",
+   "quoteSha256": "0ba8bae67d18cf66b940ed8d38bbd6760907e489f3c8340a728890dc07b69e67",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-opco-spx",
+   "deskId": "desk-opco",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8550,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters at 8,550 for the end of 2027.",
+   "quoteSha256": "d67fc16d94b7a57affcd666119d37f6dc382685349fd766f3b8694114bc08602",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-hsbc-spx",
+   "deskId": "desk-hsbc",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8500,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters at 8,500 for the end of 2027.",
+   "quoteSha256": "973faf496a49e4b46378646f817608da89bf19d2be1148d5414ebfb1deab6839",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-socgen-spx",
+   "deskId": "desk-socgen",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8500,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters at 8,500 for the end of 2027.",
+   "quoteSha256": "de36a1e3c7ed2556f876fbdc6644a76da5129d9b992416d29806b3c1f7ec22bd",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-seaport-spx",
+   "deskId": "desk-seaport",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8400,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters at 8,400 for the end of 2027.",
+   "quoteSha256": "66f9f0d8f2f6199312fea399944a603c67f8662ea958c1eafb7190acdc826f5d",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-citi-spx",
+   "deskId": "desk-citi",
+   "sourceId": "src-citi",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8300,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-22",
+   "says": "Expects 8,300 by the end of 2027.",
+   "quoteSha256": "c65b0e1d9e29466323ffbb1e367743d9d3e6fba409286175d088632e95e87489",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-wfii-spx",
+   "deskId": "desk-wfii",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": null,
+   "low": 8200,
+   "high": 8400,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters with a range of 8,200 to 8,400 for the end of 2027.",
+   "quoteSha256": "f6f63267d788225dd062563f52d16142bec6501cf06c160427aa1a5b5723c0ab",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-wf-spx",
+   "deskId": "desk-wf",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8200,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Listed by Reuters at 8,200 for the end of 2027.",
+   "quoteSha256": "5cbfbcab1797a840ea5d3f32568aeb3fe472ab85f5f9ce49e72aa3e3f8ccb1b6",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-spx",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "spx-target",
+   "subject": null,
+   "value": null,
+   "low": 8150,
+   "high": 8250,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Sees fair value at 8,150 to 8,250 at the end of 2027.",
+   "quoteSha256": "3144c3adf815945aca4ed268b0979d7ad3b39c9f82fdbbb0be3a6e364cbc3107",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-dbpb-spx",
+   "deskId": "desk-dbpb",
+   "sourceId": "src-dbpb",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8200,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects 8,200 at the end of 2027 (our translation from German).",
+   "quoteSha256": "dade5775a10ea96ceaf74a3dc497f9e8ce4fa487b52faf1e305f8924091550a8",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jef-spx-old",
+   "deskId": "desk-jef",
+   "sourceId": "src-jefcut",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 9000,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Its earlier target was 9,000.",
+   "quoteSha256": "5f3aa229aaba59b845284c65f5d785b1fce300b85993693e02f2848b75535e0d",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jef-spx",
+   "deskId": "desk-jef",
+   "sourceId": "src-jefcut",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8200,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Cut its target for the end of 2027 to 8,200.",
+   "quoteSha256": "5f3aa229aaba59b845284c65f5d785b1fce300b85993693e02f2848b75535e0d",
+   "supersedes": "claim-jef-spx-old",
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-spx",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 7800,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects 7,800 at the end of 2027.",
+   "quoteSha256": "eda40305c6182f395156e1e66105716560d1d96aafa498fdb1da366d33c1b3bc",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-spx-old",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmcut2",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8200,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Its earlier target was 8,200.",
+   "quoteSha256": "915f9ae5933e5b36f9c276bcf485678c3c58ff78e8e26d558b3308aba87c94ee",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-spx",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmcut2",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 7700,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Cut its target for the end of 2027 to 7,700 because of Fed rate rises and doubts about how AI spending is paid for.",
+   "quoteSha256": "915f9ae5933e5b36f9c276bcf485678c3c58ff78e8e26d558b3308aba87c94ee",
+   "supersedes": "claim-jpm-spx-old",
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubsgwm-spx-old",
+   "deskId": "desk-ubsgwm",
+   "sourceId": "src-factbox",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 8200,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Its earlier target was 8,200.",
+   "quoteSha256": "88c594308bc3a59956380e13c5e19f0154d5685a7a156a8dc4f6cab8a2c01a16",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubsgwm-spx",
+   "deskId": "desk-ubsgwm",
+   "sourceId": "src-ubsnews",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 7700,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-18",
+   "says": "Cut its target for December 2027 to 7,700 and advises staying invested but choosier.",
+   "quoteSha256": "d37e51897b9729c481b299d261c307813384247745bbafd796ab7dbe9265a520",
+   "supersedes": "claim-ubsgwm-spx-old",
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-stifel-spx",
+   "deskId": "desk-stifel",
+   "sourceId": "src-shocks",
+   "metric": "spx-target",
+   "subject": null,
+   "value": 7000,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-24",
+   "says": "The lowest forecast in the group: a fall to 7,000.",
+   "quoteSha256": "45eac7d3f144de87d212f9fe8627504f187b56ae86653b4e648e488a0b8ebc53",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-growth",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 18,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Expects company profits per share to grow 18% in 2027, to $430.",
+   "quoteSha256": "a5b76c40315b9dc4bf312baf41677dea91f47046381adac08c9f43568141de35",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-growth",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 14,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects profits to rise 14% in 2027, slower than in 2026.",
+   "quoteSha256": "79505a5c7799c763e294557dc8ad9eb120af70402ca8f2260d7a1ab009d15f81",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-growth",
+   "deskId": "desk-ms",
+   "sourceId": "src-msjpm",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 14,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects profits to grow 14% in 2027.",
+   "quoteSha256": "43ec4afa756b55cc038d204b8c78420a844f36e7bb762a6440a4e4041c84f904",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-growth",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmcut2",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 13,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects profits to grow about 13% in 2027.",
+   "quoteSha256": "efe9e1193d211690de7811fc139db94273775f259758e8a1853dd17c02d828a1",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jef-growth",
+   "deskId": "desk-jef",
+   "sourceId": "src-jefcut",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 13,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects profits to rise about 13% in 2027.",
+   "quoteSha256": "6f8350a7f7c97a717cf088f4361c966fc049c0348baa6b670ff7a04bcd62b568",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-gs-growth",
+   "deskId": "desk-gs",
+   "sourceId": "src-gsyahoo",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 11,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-17",
+   "says": "Expects profits to grow 11% in 2027.",
+   "quoteSha256": "1e1d619773b0efcec2217840f7f434c82e5ed63b7469801d8b44c6dd27e74615",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-citi-growth",
+   "deskId": "desk-citi",
+   "sourceId": "src-citi",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 11,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-22",
+   "says": "Expects profits to grow 11% in 2027.",
+   "quoteSha256": "62d680c8ed1a0aa2004a9858d637b9b68f94b4092584bcd1c384913d308d9515",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-growth",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "spx-eps-growth",
+   "subject": null,
+   "value": 8,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Expects profits to grow roughly 8% in 2027, well below the rest.",
+   "quoteSha256": "20a8a0633812a0efdc3a8f6c21274aedcc591bbe571abf3789ccbbf45a9fcfd9",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-eps",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmcut2",
+   "metric": "spx-eps",
+   "subject": null,
+   "value": 415,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects $415 of profit per share in 2027.",
+   "quoteSha256": "7c82e837d408b84bae030dd1b3dac77890ca80faf786b95404153ab39134f4ce",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jef-eps",
+   "deskId": "desk-jef",
+   "sourceId": "src-jefcut",
+   "metric": "spx-eps",
+   "subject": null,
+   "value": 415,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects $415 of profit per share in 2027.",
+   "quoteSha256": "fcb96af1594f337510198829fc99b2bc794b03f7d70a84199c99c40dbdb66e3e",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-stifel-eps",
+   "deskId": "desk-stifel",
+   "sourceId": "src-jpmrev",
+   "metric": "spx-eps",
+   "subject": null,
+   "value": 415,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-17",
+   "says": "Uses $415 of profit per share in 2027, the same as JPMorgan and Jefferies.",
+   "quoteSha256": "efdbe156b3cb63f9f7e9357291dda03fe5586d146d18663e265f557c537027d6",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-fed",
+   "deskId": "desk-ms",
+   "sourceId": "src-fedbanks",
+   "metric": "fed-funds",
+   "subject": null,
+   "value": null,
+   "low": 4.75,
+   "high": 5,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-23",
+   "says": "Expects three more rises, to 4.75% to 5.00%.",
+   "quoteSha256": "1155c50ea5b8c0d2ad85ae511e03a6440a341f67a62a3ce4397aa170cd5f9075",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-fed",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "fed-funds",
+   "subject": null,
+   "value": null,
+   "low": 4.5,
+   "high": 4.75,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Expected rises in December, January and March, to 4.5% to 4.75%.",
+   "quoteSha256": "92310a36ee252dd2a4a32f25821edf5846a98dc67244e945e887daf1d4b76a64",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-fed",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "fed-funds",
+   "subject": null,
+   "value": null,
+   "low": 4.5,
+   "high": 4.75,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expected rises in December, January and March, topping out at 4.5% to 4.75%.",
+   "quoteSha256": "980a19fdec29a3fa25374bb98f5b156fc0247597f5f2df7717867d2d09cd8075",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-vanguard-fed",
+   "deskId": "desk-vanguard",
+   "sourceId": "src-vanguard",
+   "metric": "fed-funds",
+   "subject": null,
+   "value": null,
+   "low": 4.25,
+   "high": 4.5,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Expects the Fed to stop and hold at about 4.25% to 4.5%.",
+   "quoteSha256": "efc84f15f002bc9c017ef429d804b7d78e560ee0a2d4c6c2b9c0a05b229a529e",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-citi-fed",
+   "deskId": "desk-citi",
+   "sourceId": "src-fedbanks",
+   "metric": "fed-funds",
+   "subject": null,
+   "value": null,
+   "low": 3.5,
+   "high": 3.75,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-23",
+   "says": "Expects one more rise in January, then three cuts, to 3.50% to 3.75%.",
+   "quoteSha256": "7137c760067810ff3b5dc7a8aabc7e757e93940d829b4e150cba9125cf0e7f80",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-us10y",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "us10y",
+   "subject": null,
+   "value": 4.95,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Expects a peak early in the year, then 4.95% at the end of 2027.",
+   "quoteSha256": "7e4dd3b8a2b232295e19484a87597bb8d7819caff059ca3b23e7fa3a413f07ea",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-us10y",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "us10y",
+   "subject": null,
+   "value": 4.75,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects 4.75% at the end of 2027.",
+   "quoteSha256": "ffc5078f6a8a27aca2c63af92e331bd1e0a8c60e320202fd16b1d82ef3034bff",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-dbpb-us10y",
+   "deskId": "desk-dbpb",
+   "sourceId": "src-dbpb",
+   "metric": "us10y",
+   "subject": null,
+   "value": 4.7,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "year-end",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects 4.70% at the end of 2027.",
+   "quoteSha256": "def42ae4f6c7bbb20b6f6e83695db05af28a107a738249d6cda4a09997c77525",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpmam-us10y",
+   "deskId": "desk-jpmam",
+   "sourceId": "src-jpmam",
+   "metric": "us10y",
+   "subject": null,
+   "value": null,
+   "low": 4.75,
+   "high": 5.25,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Expects a range of 4.75% to 5.25% for much of 2027.",
+   "quoteSha256": "8b71d79cff3cd0de72b04bde286084109ed9a6af54415d5d1a4726cc80576d42",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-us10y",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "us10y",
+   "subject": null,
+   "value": null,
+   "low": 4.75,
+   "high": 5.25,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Expects a range of 4.75% to 5.25%.",
+   "quoteSha256": "0bd3f9e01514428fbd83128cce8a8d50a93d4418ce62d016674b3c3225cda027",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-us10y",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "us10y",
+   "subject": null,
+   "value": null,
+   "low": 4.5,
+   "high": 5,
+   "stance": null,
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Expects a range of 4.5% to 5%.",
+   "quoteSha256": "c7e8b478af47a1f0da87816ff3b8f332af3afbf29d0d333a2acca31cb0d7e5f8",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-health",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofainv",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-25",
+   "says": "Favors health care, financials, communication services and consumer discretionary.",
+   "quoteSha256": "d88c92fb62d91ff7c5df9b2b12c340c66c4920d24b29e159a728760b1ecfddd9",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-health",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Owns more than usual of health care, financials, software and the big cloud companies.",
+   "quoteSha256": "b11c2805db1b3245892d04caf1222a680a547adf467fc0176cfdd820241d68e9",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-health",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Favors health care, financials, industrials and energy.",
+   "quoteSha256": "1d303f786edde0ef2d534cba21b46c156702650160d07b2dd8803c154eb240b4",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-health",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Lists technology, health care and energy as its overweights.",
+   "quoteSha256": "ae6f10c449274b1b060f741f019ecec38d3b75ac07928ba4d3db986554dbfd4f",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-barc-health",
+   "deskId": "desk-barc",
+   "sourceId": "src-barc",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-16",
+   "says": "Raised health care to positive, as protection.",
+   "quoteSha256": "c8862b993505b71fb86b3822527490ae465b95ca1f20eec681081e8e37371b8a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-health",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Calls health care a bright spot after a long weak stretch.",
+   "quoteSha256": "195005f19557ef1d00318269725f6233047852075189237821ebab85e9ef543e",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-gs-health",
+   "deskId": "desk-gs",
+   "sourceId": "src-gsinv",
+   "metric": "sector-view",
+   "subject": "Health care",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-14",
+   "says": "Warns that analysts are now cutting more health care profit forecasts than they raise.",
+   "quoteSha256": "7c0cf388d59ec833e6e1e5637d99265a4b903cae2f01c2ba2a7afaf60d3954de",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-fin",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofainv",
+   "metric": "sector-view",
+   "subject": "Financials",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-25",
+   "says": "Favors financials.",
+   "quoteSha256": "845548c708484100c6a62f9fd2cdc188871f6ea457b9e872c6dd1e075e9c3506",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-fin",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "sector-view",
+   "subject": "Financials",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Owns more than usual of financials.",
+   "quoteSha256": "a5d140e194a49b5e0bb5c87dd053bb306a48f8fe3e061f3b99cac793c697cf31",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-fin",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "sector-view",
+   "subject": "Financials",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Favors financials.",
+   "quoteSha256": "37a4484053f0ca72ea68044ef018b895f74a5859ede07fed4fee16b6b6350392",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-ind",
+   "deskId": "desk-ms",
+   "sourceId": "src-mssig",
+   "metric": "sector-view",
+   "subject": "Industrials",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-17",
+   "says": "Top pick is industrials, then financials.",
+   "quoteSha256": "8470be2603eeec6de59e4178884a575354d50e6f5c81ebdbfd817db5283ce907",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-ind",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "sector-view",
+   "subject": "Industrials",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Favors industrials.",
+   "quoteSha256": "829195403de24841276b850e034103e8909865b8647ebd4568de97c0831467cd",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-chips",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Sees the best short to medium term odds in the companies that supply the AI buildout, after investors sold out of them.",
+   "quoteSha256": "e8b42bef6739740a8fffb129f67552a4fa4a44fee3680a8154f2cab017c7ce32",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-chips",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Prefers chipmakers to other hardware makers.",
+   "quoteSha256": "488988b2a62baa5117f933a9fec662ed69f5ea9847c8c3931b8412a874743587",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-citi-chips",
+   "deskId": "desk-citi",
+   "sourceId": "src-citi",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-22",
+   "says": "Thinks chip stocks could rise even while profit forecasts are cut, because bad news is already in the price.",
+   "quoteSha256": "d2b6c0e273a54e1af5d18ea32176bbe4017d8d9fdb84d9c9659e18d643afe32b",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpmam-chips",
+   "deskId": "desk-jpmam",
+   "sourceId": "src-jpmam",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Says shortages of power and computing should keep helping chipmakers.",
+   "quoteSha256": "e34387677dad363408c80d7ceda631d3a9099249007d56aeaab638fb44578ae1",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-vanguard-chips",
+   "deskId": "desk-vanguard",
+   "sourceId": "src-vanguard",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Puts new money outside AI companies, and says a profit slowdown would hurt them the most.",
+   "quoteSha256": "8f01a66dfbd3a7ea1ac9e629b406e000830db16af3ba68cd39897ca8e3e7a743",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-chips",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Warns that so much money in tech and chips makes any disappointment worse.",
+   "quoteSha256": "fc96e9ea1e1f0ea400d43519a91a50a8517c7bffc1eff3ea56d1bfed5a8ea73e",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-wf-chips",
+   "deskId": "desk-wf",
+   "sourceId": "src-bloom",
+   "metric": "theme-view",
+   "subject": "AI chipmakers",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-20",
+   "says": "Works out that a cut in spending by smaller AI cloud companies would lower chip profits.",
+   "quoteSha256": "f7c7ffe05e819239799b0e7c34687514d85582704cbd8499befdfcad9edcf369",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-aifund",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmcut2",
+   "metric": "theme-view",
+   "subject": "AI funding",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Its worry about AI is how it is paid for and regulated, not whether people want it.",
+   "quoteSha256": "20b78426775d16f91eb97deeea0ba8d75acecf48a3bfb662b4d3c28cc8dca8b3",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-fms-capex",
+   "deskId": "desk-fms",
+   "sourceId": "src-fms",
+   "metric": "positioning",
+   "subject": null,
+   "value": 56,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "undated",
+    "end": null
+   },
+   "madeAt": "2026-12-16",
+   "says": "56% of fund managers expect a big AI spender to announce cuts within six months.",
+   "quoteSha256": "8bfb5c87360f9f78ebd960d7c46e5895a54fcb2045e2a78c8bb91e9b58039195",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-bonds",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Favors short and medium term bonds.",
+   "quoteSha256": "375d9bfdc529ddabb5dfc331661950e7f68864b9322b6959232db465ffc53177",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-bonds",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Says medium-term Treasuries gain the most if AI spending slows and the Fed turns.",
+   "quoteSha256": "0431cecae7c55502614b54b3d4a4489908b0d68991f815871e9d8c54e2d32308",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-vanguard-bonds",
+   "deskId": "desk-vanguard",
+   "sourceId": "src-vanguard",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Says short and medium term government bonds pay well and protect if growth weakens.",
+   "quoteSha256": "eca21521db609d60b52848d618dc30d652b48e6e24f89d9cc2423ceeee3f899a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-blackrock-bonds",
+   "deskId": "desk-blackrock",
+   "sourceId": "src-blackrock",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Owns more than usual of short-term Treasuries, for the income.",
+   "quoteSha256": "67b4087bbbb7be7378b5d2410e8024e9f868406ef53d0aef8830bb7fc093d3ec",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-bonds",
+   "deskId": "desk-ms",
+   "sourceId": "src-ms",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-18",
+   "says": "Neutral on Treasuries: it would rather own stocks.",
+   "quoteSha256": "e926c1afce299dbae26994daace9493db7b14e7a0cf6c3f05728316ff53ad44c",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-bonds",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "theme-view",
+   "subject": "Short to medium Treasuries",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects long-term company bonds to be the strong performer instead.",
+   "quoteSha256": "2e1e304576d77ddae7b6e97d7f9e2aa180752c87468df6398fa1dee68117db5a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpmam-under",
+   "deskId": "desk-jpmam",
+   "sourceId": "src-jpmam",
+   "metric": "positioning",
+   "subject": null,
+   "value": 80,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "undated",
+    "end": null
+   },
+   "madeAt": "2026-11-10",
+   "says": "80% of investors still hold fewer longer-dated bonds than the benchmark.",
+   "quoteSha256": "2fa79fd4833a414df65994fa2e21c5aa90c1a524a84f2dc13730be7f414ead1a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-vanguard-ew",
+   "deskId": "desk-vanguard",
+   "sourceId": "src-vanguard",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Steers new money to fairly priced stocks outside AI.",
+   "quoteSha256": "f1a1942eb2dbb1add21cc2b28962093e784195dfa7465a9e0d3ce5908b956ad4",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-ew",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Suggests leaning less on the giant AI companies.",
+   "quoteSha256": "0a0644756f9cc05f60556b9dfeb2904458477704fb970250e72a254d578c618a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-ew",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Shows that the equal-weight index costs less than its own ten-year average.",
+   "quoteSha256": "1c600cc5b0c7f063edd5ea2eacfc362097399f72e927e96c578cd5082b392854",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpmam-ew",
+   "deskId": "desk-jpmam",
+   "sourceId": "src-jpmam",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Points to health care, financials and some industrials as places where profits do not depend on AI.",
+   "quoteSha256": "4ae4f9b9f9bc07c9fd2be0e2e56b844d0840d6f447a8ac4a15354a2e608684ae",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-ew",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Prefers the giant AI companies to smaller ones.",
+   "quoteSha256": "d87e0bb492a41a75095a67294a01a89f8821c187a4abd4b797be7fd4a455c29e",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-barc-ew",
+   "deskId": "desk-barc",
+   "sourceId": "src-barc",
+   "metric": "theme-view",
+   "subject": "Average company over the giants",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-16",
+   "says": "Still owns AI and fast-growing companies.",
+   "quoteSha256": "8337f2579f90f3b3fd17860f7b813dfae4f9d8d5b69bbb7301a11eba539bff9f",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-usd",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "theme-view",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Expects a stronger dollar.",
+   "quoteSha256": "0c26eff433f977e683c2dfb88903089dd743122b8e547766e3a3146afafc44fe",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-usd",
+   "deskId": "desk-ms",
+   "sourceId": "src-ms",
+   "metric": "theme-view",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-18",
+   "says": "Expects a small gain for the dollar.",
+   "quoteSha256": "5760ac918532dd92ec9409f11ea7182f634134775c718bbf67fa97e07faeb5f5",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-lpl-usd",
+   "deskId": "desk-lpl",
+   "sourceId": "src-lpl",
+   "metric": "theme-view",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-30",
+   "says": "Leans toward a stronger dollar.",
+   "quoteSha256": "27e891c3c4b850194b4434f2bbbd68a557e9d00a74b15186f7de180f47113bd4",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-usd",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "theme-view",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects a weaker dollar over the year.",
+   "quoteSha256": "f3eb7b79670a7dbbc000f89e0df847afc70b02a0b5643df23f96ca7de807594a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-dbpb-usd",
+   "deskId": "desk-dbpb",
+   "sourceId": "src-dbpb",
+   "metric": "theme-view",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects a very small fall in the dollar (our translation from German).",
+   "quoteSha256": "953eabffe0eed3af487dbf4b5bb1b48db4678e88e08263cb432a77440d0ba8d5",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-fms-usd",
+   "deskId": "desk-fms",
+   "sourceId": "src-fmsgold",
+   "metric": "positioning",
+   "subject": "US dollar",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-16",
+   "says": "Named the most crowded trade in the December survey of fund managers.",
+   "quoteSha256": "54498f3ed844c79c4b247ce5fe2d0e9d9dd02e43641bd0389aee2b03341da6fe",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubsgwm-eu",
+   "deskId": "desk-ubsgwm",
+   "sourceId": "src-ubsnews",
+   "metric": "region-view",
+   "subject": "European stocks",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-18",
+   "says": "The euro area is its favorite region.",
+   "quoteSha256": "ab555569441fa5532b59344c7b10b18691beefe832aeb2f26a49ddea8ba278b3",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-eu",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "region-view",
+   "subject": "European stocks",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Expects strong profit growth in the euro area.",
+   "quoteSha256": "5d9ec04626ceadd8789a295f1905bfec870469fd6656149798e8fc9386aab8f3",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-vanguard-eu",
+   "deskId": "desk-vanguard",
+   "sourceId": "src-vanguard",
+   "metric": "region-view",
+   "subject": "European stocks",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-15",
+   "says": "Positive on European stocks.",
+   "quoteSha256": "38b64289eb1bf83c022e69171b1b046b186a5ad7f11fa0c6d471af0223946742",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-schwab-eu",
+   "deskId": "desk-schwab",
+   "sourceId": "src-schwab",
+   "metric": "region-view",
+   "subject": "European stocks",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-11",
+   "says": "Says Europe could pull further ahead if money moves from AI makers to AI users.",
+   "quoteSha256": "a5e237133e11e8c3d33fe01bdfd782d114eba651d897d189427363e575825a36",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-bofa-eu",
+   "deskId": "desk-bofa",
+   "sourceId": "src-bofapr",
+   "metric": "region-view",
+   "subject": "European stocks",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "against",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Owns fewer European stocks than usual.",
+   "quoteSha256": "62f0c6ba99a226217fef89427d8591bdaa7dfe7e40eec1db40c6abc4f6ec3d1b",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-gs-hyper",
+   "deskId": "desk-gs",
+   "sourceId": "src-bloom",
+   "metric": "theme-view",
+   "subject": "Big cloud companies",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-20",
+   "says": "Expects the big cloud companies to earn more as their spending slows.",
+   "quoteSha256": "e1dfdc83e5fdaacb703893e9afb0a11b6291203e19fcf370fa1bbb98ed2597d8",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-citi-hyper",
+   "deskId": "desk-citi",
+   "sourceId": "src-bloom",
+   "metric": "theme-view",
+   "subject": "Big cloud companies",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-20",
+   "says": "Says trouble for chipmakers could help the companies that rent out computing.",
+   "quoteSha256": "856c4a1583af140d27cb16091150b078c9ab76112688d0e28441b47376bd8cd5",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubs-hyper",
+   "deskId": "desk-ubs",
+   "sourceId": "src-ubsr",
+   "metric": "theme-view",
+   "subject": "Big cloud companies",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-10",
+   "says": "Owns more than usual of the big cloud companies.",
+   "quoteSha256": "0bb7fbfbfe524027859c1c44e1164d6fe0a6c3895b079ac70768a9deeffb09a0",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-gold",
+   "deskId": "desk-ms",
+   "sourceId": "src-ms",
+   "metric": "theme-view",
+   "subject": "Gold",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-18",
+   "says": "Its top pick among commodities.",
+   "quoteSha256": "5dcd5ccb17dff1a949ac8ab6261a22df0512eea7f57bd282c3bd71d97a7f2007",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-jpm-gold",
+   "deskId": "desk-jpm",
+   "sourceId": "src-jpmgr",
+   "metric": "theme-view",
+   "subject": "Gold",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Forecasts a recovery to $4,500 an ounce by the end of 2027.",
+   "quoteSha256": "3f7759481f9aee2c959d615384b66b8788e977e621468550680b489e2d4507b4",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-gs-gold",
+   "deskId": "desk-gs",
+   "sourceId": "src-gsgold",
+   "metric": "theme-view",
+   "subject": "Gold",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-28",
+   "says": "Forecasts $4,650 an ounce at the end of 2027, after two cuts.",
+   "quoteSha256": "ee31b5697f3204a733403299a2b9557af781c9e7403c46fb4aed2a83c953400a",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-dbpb-gold",
+   "deskId": "desk-dbpb",
+   "sourceId": "src-dbpb",
+   "metric": "theme-view",
+   "subject": "Gold",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-01",
+   "says": "Expects central bank buying to support gold (our translation from German).",
+   "quoteSha256": "9d093c6f8d93e4cddddbfada7d24f19fdd9644e964baace4ebb7c740fcc14ca6",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-blackrock-adopt",
+   "deskId": "desk-blackrock",
+   "sourceId": "src-blackrock",
+   "metric": "theme-view",
+   "subject": "AI adopters",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-07",
+   "says": "Looks for companies that use AI well, across many sectors.",
+   "quoteSha256": "554871e2bc1dacbaa06528ff9415eaa55d00ffcf395302885f8893de122b9f2b",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ubsgwm-sel",
+   "deskId": "desk-ubsgwm",
+   "sourceId": "src-ubsnews",
+   "metric": "theme-view",
+   "subject": "Quality and selectivity",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-12-18",
+   "says": "Advises quality, spreading out and being choosy.",
+   "quoteSha256": "486f6a5a518a9313aa740266ddd174da16f571c0b0204162c9ef7ab4cece5575",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-ms-quality",
+   "deskId": "desk-ms",
+   "sourceId": "src-ms",
+   "metric": "theme-view",
+   "subject": "Quality and selectivity",
+   "value": null,
+   "low": null,
+   "high": null,
+   "stance": "for",
+   "horizon": {
+    "kind": "full-year",
+    "end": "2027-12-31"
+   },
+   "madeAt": "2026-11-18",
+   "says": "Advises taking risk, but in quality companies.",
+   "quoteSha256": "d069b35c3e85887383ca218815f99c3a07ba7d41cb66f85e7b32f6bced70191c",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  },
+  {
+   "id": "claim-crowd-miss",
+   "deskId": "desk-investinglive",
+   "sourceId": "src-crowd",
+   "metric": "positioning",
+   "subject": null,
+   "value": 14.24,
+   "low": null,
+   "high": null,
+   "stance": null,
+   "horizon": {
+    "kind": "undated",
+    "end": null
+   },
+   "madeAt": "2026-12-25",
+   "says": "Over 17 past years, the average year-end forecast missed by 14.24 percentage points.",
+   "quoteSha256": "39996d7f965a71146bfcbe3ccbe75fd31cd9b4cadbc1036639a5a3a8581f064c",
+   "supersedes": null,
+   "check": {
+    "quoteFound": true,
+    "secondRead": true,
+    "checkedAt": "2026-12-29"
+   }
+  }
+ ],
+ "consensus": [
+  {
+   "metric": "spx-target",
+   "label": "S&P 500",
+   "plain": "Where each desk expects the main US stock index to be at the end of 2027.",
+   "claimIds": [
+    "claim-db-spx",
+    "claim-ubs-spx",
+    "claim-gs-spx",
+    "claim-ms-spx",
+    "claim-barc-spx",
+    "claim-opco-spx",
+    "claim-hsbc-spx",
+    "claim-socgen-spx",
+    "claim-seaport-spx",
+    "claim-citi-spx",
+    "claim-wfii-spx",
+    "claim-wf-spx",
+    "claim-lpl-spx",
+    "claim-dbpb-spx",
+    "claim-jef-spx",
+    "claim-bofa-spx",
+    "claim-jpm-spx",
+    "claim-ubsgwm-spx",
+    "claim-stifel-spx"
+   ],
+   "stats": {
+    "n": 19,
+    "median": 8300,
+    "low": 7000,
+    "high": 9000
+   },
+   "agreement": "mixed"
+  },
+  {
+   "metric": "spx-eps-growth",
+   "label": "Profit growth",
+   "plain": "How much more S&P 500 companies are expected to earn per share than in 2026.",
+   "claimIds": [
+    "claim-ubs-growth",
+    "claim-bofa-growth",
+    "claim-ms-growth",
+    "claim-jpm-growth",
+    "claim-jef-growth",
+    "claim-gs-growth",
+    "claim-citi-growth",
+    "claim-lpl-growth"
+   ],
+   "stats": {
+    "n": 8,
+    "median": 13,
+    "low": 8,
+    "high": 18
+   },
+   "agreement": "tight"
+  },
+  {
+   "metric": "fed-funds",
+   "label": "Fed rate",
+   "plain": "Where each desk sees the main US interest rate settling in 2027. A range counts as its midpoint.",
+   "claimIds": [
+    "claim-ms-fed",
+    "claim-jpm-fed",
+    "claim-bofa-fed",
+    "claim-vanguard-fed",
+    "claim-citi-fed"
+   ],
+   "stats": {
+    "n": 5,
+    "median": 4.625,
+    "low": 3.625,
+    "high": 4.875
+   },
+   "agreement": "tight"
+  },
+  {
+   "metric": "us10y",
+   "label": "10-year yield",
+   "plain": "What the US government is expected to pay to borrow for ten years. It sets the tone for mortgages and stock prices.",
+   "claimIds": [
+    "claim-jpm-us10y",
+    "claim-bofa-us10y",
+    "claim-dbpb-us10y",
+    "claim-jpmam-us10y",
+    "claim-lpl-us10y",
+    "claim-schwab-us10y"
+   ],
+   "stats": {
+    "n": 6,
+    "median": 4.85,
+    "low": 4.7,
+    "high": 5
+   },
+   "agreement": "tight"
+  }
+ ],
+ "sectors": [
+  {
+   "name": "Health care",
+   "claimIds": [
+    "claim-bofa-health",
+    "claim-ubs-health",
+    "claim-schwab-health",
+    "claim-lpl-health",
+    "claim-barc-health",
+    "claim-jpm-health"
+   ]
+  },
+  {
+   "name": "Financials",
+   "claimIds": [
+    "claim-bofa-fin",
+    "claim-ubs-fin",
+    "claim-schwab-fin",
+    "claim-ms-ind"
+   ]
+  },
+  {
+   "name": "Industrials",
+   "claimIds": [
+    "claim-ms-ind",
+    "claim-schwab-ind"
+   ]
+  }
+ ],
+ "ideas": [
+  {
+   "id": "idea-chips",
+   "rank": 1,
+   "title": "A rebound in AI chip stocks",
+   "direction": "buy",
+   "plain": "Chip stocks fell hard in the fall. Several desks think the selling went too far.",
+   "thesis": "JPMorgan sees the best odds of the next few months here, because investors have already sold. Citi makes a similar point: prices can rise even while profit forecasts come down, since the bad news is known. UBS prefers chipmakers to other hardware.",
+   "bearCase": "Chip profits depend on a few very large customers. {{claim-fms-capex}} of fund managers expect one of them to announce cuts within six months. JPMorgan itself has since lowered its S&P 500 target to {{claim-jpm-spx}}, partly over how AI is being paid for.",
+   "catalyst": {
+    "event": "Big tech and chip company results, with new spending plans",
+    "from": "2027-01-25",
+    "to": "2027-02-28"
+   },
+   "wrongIf": {
+    "text": "SMH closes below $400, under its November low.",
+    "series": "SMH",
+    "rule": "below",
+    "value": 400,
+    "basis": "site-rule"
+   },
+   "timeframe": {
+    "from": "2027-01-04",
+    "to": "2027-06-30"
+   },
+   "instruments": [
+    {
+     "ticker": "SMH",
+     "name": "VanEck Semiconductor ETF",
+     "kind": "etf",
+     "role": "main"
+    }
+   ],
+   "benchmark": "SPY",
+   "crowding": {
+    "sameViewDesks": 4,
+    "desksWithAView": 7,
+    "mostCrowdedTrade": false,
+    "ourAngle": "Most desks prefer the big cloud companies. Preferring the beaten-down chipmakers is the less popular side."
+   },
+   "supportClaimIds": [
+    "claim-jpm-chips",
+    "claim-ubs-chips",
+    "claim-citi-chips",
+    "claim-jpmam-chips"
+   ],
+   "againstClaimIds": [
+    "claim-vanguard-chips",
+    "claim-schwab-chips",
+    "claim-wf-chips"
+   ],
+   "evidence": {
+    "supportingFirms": 3
+   }
+  },
+  {
+   "id": "idea-treasuries",
+   "rank": 2,
+   "title": "Medium-term government bonds for the end of rate rises",
+   "direction": "buy",
+   "plain": "These bonds pay good income now, and their price rises if the Fed stops raising rates.",
+   "thesis": "Four firms like short and medium term Treasuries for the income. LPL adds that medium-term ones gain the most if AI spending slows. Most investors are not there yet: {{claim-jpmam-under}} still hold fewer longer-dated bonds than their benchmark.",
+   "bearCase": "If the Fed keeps going, bond prices fall. Morgan Stanley expects rates to reach {{claim-ms-fed}} and would rather own stocks. Bank of America expects long-term company bonds to do better.",
+   "catalyst": {
+    "event": "The Fed meetings in January and March",
+    "from": "2027-01-26",
+    "to": "2027-03-17"
+   },
+   "wrongIf": {
+    "text": "IEI closes below $113, under its October low.",
+    "series": "IEI",
+    "rule": "below",
+    "value": 113,
+    "basis": "site-rule"
+   },
+   "timeframe": {
+    "from": "2027-01-04",
+    "to": "2027-12-31"
+   },
+   "instruments": [
+    {
+     "ticker": "IEI",
+     "name": "iShares 3-7 Year Treasury Bond ETF",
+     "kind": "etf",
+     "role": "main"
+    }
+   ],
+   "benchmark": null,
+   "crowding": {
+    "sameViewDesks": 4,
+    "desksWithAView": 6,
+    "mostCrowdedTrade": false,
+    "ourAngle": "The desks lean this way, right at our limit of two in three, but most investors have not acted on it."
+   },
+   "supportClaimIds": [
+    "claim-schwab-bonds",
+    "claim-lpl-bonds",
+    "claim-vanguard-bonds",
+    "claim-blackrock-bonds"
+   ],
+   "againstClaimIds": [
+    "claim-ms-bonds",
+    "claim-bofa-bonds"
+   ],
+   "evidence": {
+    "supportingFirms": 4
+   }
+  },
+  {
+   "id": "idea-equal",
+   "rank": 3,
+   "title": "The average company over the giants",
+   "direction": "buy",
+   "plain": "Own all S&P 500 companies in equal amounts, so a few giants do not decide the result.",
+   "thesis": "Vanguard and Schwab both suggest leaning less on the giant AI companies. J.P. Morgan Asset Management sees profit drivers outside AI. LPL, which likes tech too, shows that the equal-weight index still costs less than its own ten-year average.",
+   "bearCase": "UBS and Barclays still favor the big AI and growth companies. If those lead again, the equal-weight fund falls behind the regular one, even in a good year.",
+   "catalyst": {
+    "event": "Fourth quarter results season: do smaller companies catch up?",
+    "from": "2027-01-14",
+    "to": "2027-03-05"
+   },
+   "wrongIf": {
+    "text": "RSP divided by SPY drops below 0.271, which wipes out its lead since early October.",
+    "series": "RSP/SPY",
+    "rule": "below",
+    "value": 0.271,
+    "basis": "site-rule"
+   },
+   "timeframe": {
+    "from": "2027-01-04",
+    "to": "2027-12-31"
+   },
+   "instruments": [
+    {
+     "ticker": "RSP",
+     "name": "Invesco S&P 500 Equal Weight ETF",
+     "kind": "etf",
+     "role": "main"
+    }
+   ],
+   "benchmark": "SPY",
+   "crowding": {
+    "sameViewDesks": 4,
+    "desksWithAView": 6,
+    "mostCrowdedTrade": false,
+    "ourAngle": "This pulls against the chip idea. Chips are a bet on the first half of the year, this one on the whole year, and both can fail."
+   },
+   "supportClaimIds": [
+    "claim-vanguard-ew",
+    "claim-schwab-ew",
+    "claim-jpmam-ew",
+    "claim-lpl-ew"
+   ],
+   "againstClaimIds": [
+    "claim-ubs-ew",
+    "claim-barc-ew"
+   ],
+   "evidence": {
+    "supportingFirms": 4
+   }
+  }
+ ],
+ "dispersion": [
+  {
+   "id": "split-price",
+   "question": "Same profits, so why are the targets so far apart?",
+   "plain": "JPMorgan, Jefferies and Stifel all expect {{claim-jpm-eps}} of profit per share, yet their targets run from {{claim-stifel-spx}} to {{claim-jef-spx}}. They disagree on what investors will pay for those profits.",
+   "sides": [
+    {
+     "label": "Investors will pay up",
+     "claimIds": [
+      "claim-db-spx",
+      "claim-ubs-spx",
+      "claim-ms-spx"
+     ]
+    },
+    {
+     "label": "Investors will pay less",
+     "claimIds": [
+      "claim-jpm-spx",
+      "claim-bofa-spx",
+      "claim-stifel-spx"
+     ]
+    }
+   ],
+   "settledBy": {
+    "event": "Fed meeting: how firm the message on inflation is",
+    "date": "2027-01-27"
+   }
+  },
+  {
+   "id": "split-fed",
+   "question": "Will the Fed keep raising rates, or cut?",
+   "plain": "Morgan Stanley sees {{claim-ms-fed}}. Citi sees {{claim-citi-fed}}. That gap is wide enough to change what every other forecast here is worth.",
+   "sides": [
+    {
+     "label": "Rates keep rising",
+     "claimIds": [
+      "claim-ms-fed",
+      "claim-jpm-fed",
+      "claim-bofa-fed"
+     ]
+    },
+    {
+     "label": "One more, then cuts",
+     "claimIds": [
+      "claim-citi-fed"
+     ]
+    }
+   ],
+   "settledBy": {
+    "event": "Fed meeting, with new projections",
+    "date": "2027-03-17"
+   }
+  },
+  {
+   "id": "split-ubs",
+   "question": "Why does UBS have two answers?",
+   "plain": "The research desk says {{claim-ubs-spx}}. The wealth desk, which advises private clients, says {{claim-ubsgwm-spx}}. They are separate teams, so we count them separately.",
+   "sides": [
+    {
+     "label": "Research",
+     "claimIds": [
+      "claim-ubs-spx"
+     ]
+    },
+    {
+     "label": "Wealth management",
+     "claimIds": [
+      "claim-ubsgwm-spx"
+     ]
+    }
+   ],
+   "settledBy": {
+    "event": "End of first quarter results",
+    "date": "2027-04-30"
+   }
+  },
+  {
+   "id": "split-dollar",
+   "question": "Does the dollar rise or fall?",
+   "plain": "Three desks lean toward a stronger dollar and two toward a weaker one. Fund managers call owning dollars the most crowded trade there is.",
+   "sides": [
+    {
+     "label": "Stronger",
+     "claimIds": [
+      "claim-jpm-usd",
+      "claim-ms-usd",
+      "claim-lpl-usd"
+     ]
+    },
+    {
+     "label": "Weaker",
+     "claimIds": [
+      "claim-bofa-usd",
+      "claim-dbpb-usd"
+     ]
+    }
+   ],
+   "settledBy": {
+    "event": "Fed meeting, with new projections",
+    "date": "2027-03-17"
+   }
+  }
+ ],
+ "noise": [
+  {
+   "id": "noise-dollar",
+   "theme": "Buying the US dollar",
+   "reason": "crowded",
+   "claimIds": [
+    "claim-fms-usd",
+    "claim-jpm-usd"
+   ],
+   "plain": "The most crowded trade in the December fund manager survey. When everyone already owns something, few buyers are left."
+  },
+  {
+   "id": "noise-health",
+   "theme": "Health care as a safe place",
+   "reason": "crowded",
+   "claimIds": [
+    "claim-bofa-health",
+    "claim-ubs-health",
+    "claim-schwab-health",
+    "claim-lpl-health",
+    "claim-barc-health",
+    "claim-jpm-health",
+    "claim-gs-health"
+   ],
+   "plain": "Six of the seven desks with a view like it. Only Goldman Sachs points out that its profit forecasts are being cut."
+  },
+  {
+   "id": "noise-cloud",
+   "theme": "Big cloud companies",
+   "reason": "crowded",
+   "claimIds": [
+    "claim-gs-hyper",
+    "claim-citi-hyper",
+    "claim-ubs-hyper"
+   ],
+   "plain": "Bloomberg says strategists rarely agree on a favorite as much as they do on these. Good businesses, but not a view that others have missed."
+  },
+  {
+   "id": "noise-europe",
+   "theme": "European stocks",
+   "reason": "crowded",
+   "claimIds": [
+    "claim-ubsgwm-eu",
+    "claim-jpm-eu",
+    "claim-vanguard-eu",
+    "claim-schwab-eu",
+    "claim-bofa-eu"
+   ],
+   "plain": "Four of the five desks with a view like Europe. Bank of America is the one that does not."
+  },
+  {
+   "id": "noise-gold",
+   "theme": "Gold",
+   "reason": "one-sided",
+   "claimIds": [
+    "claim-ms-gold",
+    "claim-jpm-gold",
+    "claim-gs-gold",
+    "claim-dbpb-gold"
+   ],
+   "plain": "This came close. Every desk we read expects a recovery and none argues against it, so it fails two of our tests. Goldman Sachs also warns that the wait could last most of the year."
+  },
+  {
+   "id": "noise-adopters",
+   "theme": "Companies that adopt AI",
+   "reason": "vague",
+   "claimIds": [
+    "claim-blackrock-adopt"
+   ],
+   "plain": "A popular idea with no list of stocks and no date that would prove it right or wrong."
+  },
+  {
+   "id": "noise-quality",
+   "theme": "Quality, and being selective",
+   "reason": "vague",
+   "claimIds": [
+    "claim-ubsgwm-sel",
+    "claim-ms-quality"
+   ],
+   "plain": "Sensible, but it is true in any year, so it tells you nothing about this one."
+  }
+ ],
+ "calls": [
+  {
+   "id": "call-db-spx",
+   "from": "claim-db-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ubs-spx",
+   "from": "claim-ubs-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-gs-spx",
+   "from": "claim-gs-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ms-spx",
+   "from": "claim-ms-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-barc-spx",
+   "from": "claim-barc-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-opco-spx",
+   "from": "claim-opco-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-hsbc-spx",
+   "from": "claim-hsbc-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-socgen-spx",
+   "from": "claim-socgen-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-seaport-spx",
+   "from": "claim-seaport-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-citi-spx",
+   "from": "claim-citi-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-wfii-spx",
+   "from": "claim-wfii-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-wf-spx",
+   "from": "claim-wf-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-lpl-spx",
+   "from": "claim-lpl-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-dbpb-spx",
+   "from": "claim-dbpb-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jef-spx",
+   "from": "claim-jef-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-bofa-spx",
+   "from": "claim-bofa-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jpm-spx",
+   "from": "claim-jpm-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ubsgwm-spx",
+   "from": "claim-ubsgwm-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-stifel-spx",
+   "from": "claim-stifel-spx",
+   "check": "auto",
+   "rule": "distance",
+   "series": "^GSPC",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ubs-growth",
+   "from": "claim-ubs-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-bofa-growth",
+   "from": "claim-bofa-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ms-growth",
+   "from": "claim-ms-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jpm-growth",
+   "from": "claim-jpm-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jef-growth",
+   "from": "claim-jef-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-gs-growth",
+   "from": "claim-gs-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-citi-growth",
+   "from": "claim-citi-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-lpl-growth",
+   "from": "claim-lpl-growth",
+   "check": "manual",
+   "rule": "distance",
+   "series": "spx-eps-growth",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-ms-fed",
+   "from": "claim-ms-fed",
+   "check": "manual",
+   "rule": "distance",
+   "series": "fed-funds",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jpm-fed",
+   "from": "claim-jpm-fed",
+   "check": "manual",
+   "rule": "distance",
+   "series": "fed-funds",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-bofa-fed",
+   "from": "claim-bofa-fed",
+   "check": "manual",
+   "rule": "distance",
+   "series": "fed-funds",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-vanguard-fed",
+   "from": "claim-vanguard-fed",
+   "check": "manual",
+   "rule": "distance",
+   "series": "fed-funds",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-citi-fed",
+   "from": "claim-citi-fed",
+   "check": "manual",
+   "rule": "distance",
+   "series": "fed-funds",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jpm-us10y",
+   "from": "claim-jpm-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-bofa-us10y",
+   "from": "claim-bofa-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-dbpb-us10y",
+   "from": "claim-dbpb-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-jpmam-us10y",
+   "from": "claim-jpmam-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-lpl-us10y",
+   "from": "claim-lpl-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-schwab-us10y",
+   "from": "claim-schwab-us10y",
+   "check": "manual",
+   "rule": "distance",
+   "series": "us10y",
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-idea-chips",
+   "from": "idea-chips",
+   "check": "auto",
+   "rule": "beats",
+   "series": "SMH",
+   "versus": "SPY",
+   "due": "2027-06-30",
+   "result": null
+  },
+  {
+   "id": "call-idea-treasuries",
+   "from": "idea-treasuries",
+   "check": "auto",
+   "rule": "above-start",
+   "series": "IEI",
+   "versus": null,
+   "due": "2027-12-31",
+   "result": null
+  },
+  {
+   "id": "call-idea-equal",
+   "from": "idea-equal",
+   "check": "auto",
+   "rule": "beats",
+   "series": "RSP",
+   "versus": "SPY",
+   "due": "2027-12-31",
+   "result": null
+  }
+ ],
+ "glossary": [
+  {
+   "term": "S&P 500",
+   "plain": "An index of about five hundred of the largest US companies. When people say the market, they usually mean this."
+  },
+  {
+   "term": "Profit growth",
+   "plain": "The change in earnings per share: company profit divided by the number of shares."
+  },
+  {
+   "term": "Fed rate",
+   "plain": "The interest rate the US central bank sets. When it rises, borrowing costs more and stock prices tend to come under pressure."
+  },
+  {
+   "term": "10-year yield",
+   "plain": "The yearly interest on a ten-year loan to the US government. Bond prices fall when it rises."
+  },
+  {
+   "term": "Middle figure",
+   "plain": "The median: half of the desks are above it and half are below. One extreme forecast does not move it."
+  },
+  {
+   "term": "Crowded",
+   "plain": "More than two in three desks with a view agree, or fund managers named it the most crowded trade."
+  },
+  {
+   "term": "Equal weight",
+   "plain": "Every company counts the same, however big it is."
+  },
+  {
+   "term": "Desk",
+   "plain": "One team at a firm. A big bank can have two desks that disagree."
+  }
+ ],
+ "review": null
+}
