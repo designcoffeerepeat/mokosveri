@@ -95,7 +95,6 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] :is(.pin-edit, .pin-done) { height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 [data-look='new'] .pin-add input { height: 36px; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; }
 [data-look='new'] .pin-add button { height: 36px; border-radius: 0 8px 8px 0; }
-[data-look='new'] .disclaimer-strip { background: none; border: 0; }
 [data-look='new'] :is(.vix-quiet, .big-alert-quiet) { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); }
 [data-look='new'] .uoa { background: linear-gradient(var(--uoa-soft), var(--uoa-soft)) var(--surface); }
 [data-look='new'] :is(.uoa, .vix-buy) { border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
@@ -363,7 +362,6 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
   --dk-bg: var(--bg); --dk-card: var(--surface); --dk-card2: var(--surface-2); --dk-line: var(--hair); --dk-ink: var(--ink); --dk-ink2: var(--ink-2); --dk-mute: var(--muted);
   --dk-up: var(--up); --dk-down: var(--down); --dk-amber: var(--wait); --dk-blue: #8fb8ff; --dk-violet: #c4a1ff;
 }
-html[data-look='new'] body.desk-mode .disclaimer-strip { background: none; border: 0; color: var(--muted); }
 [data-look='new'] .desk h1 { font-size: clamp(30px, 3.6vw, 46px); font-weight: 700; letter-spacing: -0.05em; text-transform: uppercase; }
 [data-look='new'] .desk h1 small { letter-spacing: 0; text-transform: none; }
 [data-look='new'] :is(.dk-card, .dk-panel, .dk-board, .dk-sticky) { border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-s); }

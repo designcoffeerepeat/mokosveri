@@ -116,8 +116,6 @@ body.menu-open .snav-btn { display: none !important; }
 .suggest b { font-family: var(--mono); font-weight: 500; min-width: 64px; }
 .suggest span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; display: grid; place-items: center; flex: none; }
-.disclaimer-strip { font-size: 12.5px; color: var(--ink-2); background: var(--surface-2); border-bottom: 1px solid var(--line); }
-.disclaimer-strip .wrap { padding-top: 7px; padding-bottom: 7px; }
 
 /* Headline */
 .hero { padding: 40px 0 8px; }
