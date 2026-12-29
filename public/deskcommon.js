@@ -166,7 +166,7 @@ export async function addTicker(t) {
   if (st.mode === 'account') {
     const { req } = await import('/session.js');
     await req('POST', '/api/watchlist', { ticker: t, list: st.listId });
-    st.tickers = [...st.tickers, t];
+    st.tickers = [t, ...st.tickers];
   } else {
     st.tickers = [t, ...st.tickers];
     saveLocal(st.tickers);

@@ -118,7 +118,7 @@ export async function mountWatchButton(el, ticker) {
     try {
       if (box.checked) await req('POST', '/api/watchlist', { list: id, ticker });
       else await req('DELETE', `/api/watchlist/${encodeURIComponent(ticker)}?list=${id}`);
-      if (box.checked) l.tickers.push(ticker);
+      if (box.checked) l.tickers.unshift(ticker);
       else l.tickers = l.tickers.filter((t) => t !== ticker);
       msg = '';
     } catch (e) {
