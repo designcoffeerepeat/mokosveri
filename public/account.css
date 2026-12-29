@@ -38,7 +38,9 @@ a.pin:hover { border-color: var(--ink-2); }
 .pin-msg:empty { display: none; }
 
 /* Watch button on ticker pages */
-.watch-slot { margin-top: 10px; }
+/* The watchlist and Paper trade buttons share a row. They wrap only when a
+   narrow phone has no room for both. */
+.tk-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; min-height: 32px; margin-top: 10px; }
 .watch-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); color: var(--ink-2); font: 500 13px var(--sans); cursor: pointer; text-decoration: none; }
 .watch-btn:hover { color: var(--ink); border-color: var(--ink-2); }
 .watch-btn.on { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
@@ -221,6 +223,10 @@ td.flash-down { animation: flashDown 1.4s ease-out; }
 .watch-msg { font-size: 12.5px; color: var(--muted); padding: 0 8px; }
 .watch-msg:not(:empty) { padding: 6px 8px 4px; }
 @media (max-width: 600px) { .watch-menu { left: 0; right: auto; } }
+/* Next to the Paper trade button the menu opens rightward, over that button, so
+   it cannot run off the left edge of a tablet. */
+.tk-acts:has(.sim-link) .watch-menu { left: 0; right: auto; }
+@media (max-width: 600px) { .tk-acts { justify-content: flex-start; } }
 
 /* CSV import */
 #impBox:not(:empty) { margin-bottom: 14px; }

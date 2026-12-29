@@ -375,7 +375,7 @@ function headHtml(h) {
       <div class="price-big"><div class="p">${fmtNum(h.price)} <span class="muted" style="font-size:14px">${esc(h.currency || '')}</span></div>
         <div class="c ${cls(h.change1d)}">${fmtPct(h.change1d, 2)} today · ${retLine(h)}</div>
         <div class="ext-line" id="extLine" hidden></div>
-        <div class="watch-slot" id="watchSlot"></div>${chainOk(h) ? `<a class="sim-link" href="#/sim?t=${encodeURIComponent(h.ticker)}">Paper trade this</a>` : ''}</div>
+        <div class="tk-acts"><div class="watch-slot" id="watchSlot"></div>${chainOk(h) ? `<a class="sim-link" href="#/sim?t=${encodeURIComponent(h.ticker)}">Paper trade this</a>` : ''}</div></div>
     </div>`;
 }
 // 1M and 1Y returns, or the return since the first trade for a listing too
