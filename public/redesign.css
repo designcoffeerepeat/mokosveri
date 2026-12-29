@@ -64,10 +64,24 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] .menu .menu-list a[aria-current='page'], [data-look='new'] .menu .menu-list a[aria-current='page'] small { background: var(--lav); color: #000; box-shadow: none; }
 [data-look='new'] .menu .menu-list a[aria-current='page'] > svg { color: #000; }
 @media (min-width: 901px) {
-  [data-look='new'] .menu .menu-list { top: 74px; max-height: calc(100dvh - 124px); }
   [data-look='new'] .menu .menu-list a > svg { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
   [data-look='new'] .menu .menu-list a:is(:hover, :focus-visible, [aria-current='page']) > svg { border-color: var(--line); background: var(--surface); color: var(--ink); }
 }
+
+/* ---------- the open menu hangs from its button ---------- */
+/* The panel starts at the header's bottom line, its right side under the button.
+   The open button becomes a tab: its sides run down to the panel, and it covers
+   the line between them so the two read as one shape. */
+[data-look='new'] .menu { position: relative; }
+[data-look='new'] .menu .menu-list { position: absolute; top: calc(100% + 12px); left: auto; right: 0; transform: none; border-top: 0; border-radius: 0 0 8px 8px; max-height: calc(100dvh - 85px - env(safe-area-inset-bottom, 0px)); animation: menu-drop 0.18s ease-out; }
+[data-look='new'] .menu-btn[aria-expanded='true'] { position: relative; z-index: 1; border-bottom-color: transparent; border-radius: 8px 8px 0 0; background: var(--surface); color: var(--ink); }
+[data-look='new'] .menu-btn[aria-expanded='true']::after { content: ''; position: absolute; z-index: 1; top: calc(100% - 1px); left: -1px; right: -1px; height: 14px; border: 1px solid var(--line); border-width: 0 1px; background: var(--surface); }
+@keyframes menu-drop { from { opacity: 0; clip-path: inset(0 0 70% 70%); } to { opacity: 1; clip-path: inset(0 -8px -8px 0); } }
+@media (prefers-reduced-motion: reduce) { [data-look='new'] .menu .menu-list { animation: none; } }
+@media (max-width: 600px) { [data-look='new'] .menu .menu-list { position: fixed; top: 65px; left: 12px; right: 12px; } }
+@media (min-width: 901px) { [data-look='new'] .menu .menu-list { width: min(1040px, calc(100vw - 40px)); } }
+/* Too narrow for three columns left of the button: run to the end of the header. */
+@media (min-width: 901px) and (max-width: 1240px) { [data-look='new'] .menu .menu-list { right: -116px; } }
 
 /* ---------- pinned tickers, strips and banners ---------- */
 /* Everything between the header and the page sits on a gray dotted band. */

@@ -457,6 +457,9 @@ export async function handleWatchlist(request, env, path) {
   }
 
   // ---------- tickers in a list ----------
+  // New tickers go to the top: one below the lowest position, so the rows
+  // already there are never rewritten. Positions can go negative; saving a
+  // hand made order numbers them from 0 again.
   if (path === '/api/watchlist' && method === 'POST') {
     const body = await readJson(request);
     const t = cleanTicker(body && body.ticker);
@@ -466,7 +469,7 @@ export async function handleWatchlist(request, env, path) {
     const now = Date.now();
     const r = await env.DB.prepare(
       `INSERT OR IGNORE INTO watchlist_items (list_id, ticker, position, added_at)
-       SELECT ?1, ?2, COALESCE((SELECT MAX(position) + 1 FROM watchlist_items WHERE list_id = ?1), 0), ?3
+       SELECT ?1, ?2, COALESCE((SELECT MIN(position) - 1 FROM watchlist_items WHERE list_id = ?1), 0), ?3
        WHERE (SELECT COUNT(*) FROM watchlist_items WHERE list_id = ?1) < ?4`
     )
       .bind(list.id, t, now, MAX_WATCH)
@@ -519,7 +522,8 @@ export async function handleWatchlist(request, env, path) {
     const overCap = fresh.slice(room);
     if (add.length) {
       const now = Date.now();
-      const start = current.reduce((m, i) => Math.max(m, i.position), -1) + 1;
+      // One block above the rest, in the file's own order.
+      const start = current.reduce((m, i) => Math.min(m, i.position), 0) - add.length;
       await env.DB.batch(add.map((t, i) => env.DB.prepare('INSERT OR IGNORE INTO watchlist_items (list_id, ticker, position, added_at) VALUES (?, ?, ?, ?)').bind(list.id, t, start + i, now + i)));
       await stampAddedPrices(env, list.id, add);
     }

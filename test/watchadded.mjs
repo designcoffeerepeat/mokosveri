@@ -53,3 +53,53 @@ import { dateHistory, pickAddedDate } from '../src/watchlist.js';
   assert.equal(pickAddedDate(undefined, past, now), null);
 }
 console.log('watchadded history ok');
+
+// New tickers go to the top of the list, through the real API and schema.
+import { readFileSync } from 'node:fs';
+import * as sqlite from 'node:sqlite';
+import { handleWatchlist } from '../src/watchlist.js';
+{
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  const run = (sql, a) => {
+    const q = db.prepare(sql);
+    if (/^\s*SELECT/i.test(sql)) return { results: q.all(...a), meta: {} };
+    const r = q.run(...a);
+    return { results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+  };
+  const stmt = (sql, a = []) => ({ bind: (...x) => stmt(sql, x), first: async () => run(sql, a).results[0] ?? null, all: async () => run(sql, a), run: async () => run(sql, a) });
+  const env = { CACHE: { get: async () => null, put: async () => {} }, DB: { prepare: (s) => stmt(s), batch: (l) => Promise.all(l.map((x) => x.run())) } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('no', { status: 404 });
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('one')))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  db.prepare('INSERT INTO users (id, username, pass_hash, created_at) VALUES (1, ?, ?, 1)').run('one', 'x');
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, 1, ?, ?)').run(hash, Date.now(), Date.now() + 864e5);
+  // A list saved before this change: positions 0, 1, 2.
+  db.prepare('INSERT INTO watchlists (id, user_id, name, position, created_at) VALUES (1, 1, ?, 0, 1)').run('Old');
+  ['AAA', 'BBB', 'CCC'].forEach((t, i) => db.prepare('INSERT INTO watchlist_items (list_id, ticker, position, added_at) VALUES (1, ?, ?, ?)').run(t, i, i + 1));
+
+  const call = async (method, path, body) => {
+    const r = await handleWatchlist(new Request(`https://x.test${path}`, { method, headers: { cookie: 'mk_session=one', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }), env, path);
+    const d = await r.json();
+    assert.equal(r.status, 200, d.error);
+    return d;
+  };
+  const order = async (id = 1) => (await call('GET', '/api/watchlist/tickers')).lists.find((l) => l.id === id).tickers.join(' ');
+
+  await call('POST', '/api/watchlist', { list: 1, ticker: 'DDD' });
+  await call('POST', '/api/watchlist', { list: 1, ticker: 'EEE' });
+  assert.equal(await order(), 'EEE DDD AAA BBB CCC', 'newest first, the rest unmoved');
+  assert.deepEqual(db.prepare("SELECT position FROM watchlist_items WHERE ticker IN ('AAA','BBB','CCC') ORDER BY ticker").all().map((r) => r.position), [0, 1, 2], 'saved rows not rewritten');
+  await call('POST', '/api/watchlist', { list: 1, ticker: 'BBB' });
+  assert.equal(await order(), 'EEE DDD AAA BBB CCC', 'one already there stays put');
+  await call('POST', '/api/watchlist/import', { list: 1, tickers: ['XXX', 'AAA', 'YYY', 'ZZZ'] });
+  assert.equal(await order(), 'XXX YYY ZZZ EEE DDD AAA BBB CCC', 'an import is a block on top in file order');
+  await call('PUT', '/api/watchlist/order', { list: 1, tickers: ['CCC', 'BBB', 'AAA', 'DDD', 'EEE', 'XXX', 'YYY', 'ZZZ'] });
+  await call('POST', '/api/watchlist', { list: 1, ticker: 'FFF' });
+  assert.equal(await order(), 'FFF CCC BBB AAA DDD EEE XXX YYY ZZZ', 'a hand made order holds, new one on top');
+  const { list } = await call('POST', '/api/watchlist/import', { newName: 'New', tickers: ['AAA', 'BBB'] });
+  await call('POST', '/api/watchlist', { list: list.id, ticker: 'CCC' });
+  assert.equal(await order(list.id), 'CCC AAA BBB', 'works on a new list too');
+  globalThis.fetch = realFetch;
+}
+console.log('watchadded top of list ok');

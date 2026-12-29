@@ -73,6 +73,9 @@ Each stock page has six AI lenses (stress test my thesis, margin trends, earning
 ## Watchlist columns
 Each watchlist picks its own columns with the Columns button (saved per list in `watchlists.columns`, migration 0005). The catalog, groups and defaults live in `public/wlcols.js`, shared by the page and the Worker. Price, returns, YTD, RSI, moving average gaps and the 52 week range come from the 1 year chart; P/E, forward P/E, P/B, market cap, analyst rating, EPS, next earnings date, dividend yield, ex-dividend date and volume come from one batched Yahoo quote call (`src/sources/quotestats.js`, cached 30 minutes, only fetched when one of those columns is shown); beta is worked out from a year of daily returns against SPY.
 
+## Watchlist order
+A new ticker goes to the top of its list, and a CSV import goes on top as one block in the file's order. Drag to rearrange, or sort by a column.
+
 ## Watchlist Added dates
 Click a ticker's Added date to open its date history. Whenever a ticker is removed from a list, or its Added date is changed, the old date (and the price then) is kept in `watchlist_past_adds` (migration 0013), so after removing a ticker by mistake and adding it again you can put the original date back with Use this date. The hover card also says when an earlier first add date is saved. Any date since 1990 can also be set by hand; its price fills in from the daily close when it is within the last year. Only removals made after migration 0013 are kept.
 
