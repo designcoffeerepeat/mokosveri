@@ -75,13 +75,16 @@ const bars = {
 const before = scoreOf(base, bars, '2026-12-29');
 assert.ok(!before.live && before.ideas.every((x) => x.ret == null && !x.wrongOn), 'nothing is scored before the start');
 const fin = { ...base, startLevel: { ...base.startLevel, value: 7500, date: '2026-12-31', final: true } };
+const auto = scoreOf(base, bars, '2027-07-01');
+assert.deepEqual([auto.live, auto.start, auto.now], [true, 7500, 8000], 'the start is read from the last close of the old year');
+assert.ok(!scoreOf(base, {}, '2027-07-01').live, 'no prices, no score');
 const mid = scoreOf(fin, bars, '2027-07-01');
 const got = Object.fromEntries(mid.ideas.map((x) => [x.ticker, x]));
 assert.equal(got.SMH.ret.toFixed(1), '20.0');
 assert.equal(got.SMH.edge.toFixed(1), '10.0');
 assert.deepEqual([got.SMH.wrongOn, got.SMH.done, got.IEI.wrongOn, got.RSP.wrongOn, got.RSP.done], ['2027-02-10', true, null, null, false]);
 assert.equal(mid.targets[0].gap.toFixed(1), '12.5');
-for (const s of [before, mid, scoreOf(fin, {}, '2027-07-01'), scoreOf(fin, bars, '2028-02-01')]) assert.ok(!/undefined|NaN/.test(scoreHtml(b, s)));
+for (const s of [before, auto, scoreOf(base, {}, '2027-07-01'), mid, scoreOf(fin, {}, '2027-07-01'), scoreOf(fin, bars, '2028-02-01')]) assert.ok(!/undefined|NaN/.test(scoreHtml(b, s)));
 
 // --- the trade check shows it, never counts it, and never reads a draft
 const read = READERS.find((r) => r.id === 'yearahead').read;

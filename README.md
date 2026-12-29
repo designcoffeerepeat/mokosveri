@@ -136,8 +136,8 @@ A view counts for a time frame only when its own words name one ("by May", "in 2
 - **Claims:** every figure is one claim with a desk, a date, a source link, our own wording and a fingerprint (sha256) of the words it was read from. This repo is public, so report text and quotes never go in it. A changed forecast is a new claim that `supersedes` the old one.
 - **Sources:** A is the firm itself, B a news organization, C a blog or roundup, which can never back a claim. Forecasts made after December 31 do not count.
 - **Checks:** `node scripts/yearahead.mjs FILE --texts DIR --quotes FILE` compares each quote with the saved source texts, kept outside the repo. `test/yearahead.mjs` runs the rest on every deploy: the middle figures, one figure per desk, no typed numbers in prose, and the five shortlist tests.
-- **Draft or published:** a draft has a banner, is not in the menu and is not read by the paper trading checks. To publish, set `startLevel` to the last close of the old year with `final: true`, `status` in both files, `publishedAt` and `review`, and add the menu link.
-- **Scoreboard:** targets and ideas are scored in the browser from `/api/chart`.
+- **Draft or published:** a draft has a banner, is not in the menu and is not read by the paper trading checks. To publish, set `status` in both files, `publishedAt` and `review`, and update the year in the menu link.
+- **Scoreboard:** targets and ideas are scored in the browser from `/api/chart`, starting from the last close of the old year. `startLevel` only fixes that close when `final` is true.
 
 ## Paper trading simulator
 
