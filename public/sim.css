@@ -127,4 +127,4 @@
   .sm-log li { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; }
   .sm-log .sm-val { grid-column: 2; display: flex; gap: 10px; }
 }
-.sim-link { display: inline-block; margin-top: 8px; font: 500 13px var(--sans); color: var(--ink-2); text-underline-offset: 3px; }
+.sim-link { display: inline-block; font: 500 13px var(--sans); color: var(--ink-2); text-underline-offset: 3px; }

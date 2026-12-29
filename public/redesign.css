@@ -19,9 +19,8 @@ html[data-look='new'] {
   /* Solid signal fills, always with black text. */
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #c4a1ff; --sky: #a1eeff; --tint: #efe6ff; --hover: #dff8ff; --focus: #7c3aed;
-  /* The strip along the top of every section. In dark mode the outline above it
-     stays gray, so the black strip still has an edge. */
-  --cap: #000; --cap-edge: #000;
+  /* Section top strips and the side column headers: black, or white in dark mode. */
+  --cap: #000; --cap-ink: #fff;
   --band: #ececea; --dot: #cdcdc9;
   --sh: rgb(0 0 0 / 0.07); --shadow: 3px 3px 0 var(--sh); --shadow-s: 2px 2px 0 var(--sh);
   --accent: #000; --radius: 8px;
@@ -37,7 +36,7 @@ html[data-look='new'][data-mode='dark'], html[data-look='new'] body.desk-mode, h
   --up: #4ade80; --up-soft: #17392a; --down: #ff8f7d; --down-soft: #43221f; --warn: #ffd84d;
   --go: #4ade80; --stop: #ff8a75; --wait: #ffd84d; --on: #000;
   --lav: #b78cff; --sky: #7fdcf2; --tint: #352c4c; --hover: #2f3a49; --focus: #c4a1ff;
-  --cap: #000; --cap-edge: var(--edge);
+  --cap: #f7f5fb; --cap-ink: #000;
   --band: #1f1d28; --dot: #3b3749;
   --sh: rgb(255 255 255 / 0.05); --shadow: 3px 3px 0 var(--sh); --shadow-s: 2px 2px 0 var(--sh);
   --accent: #f7f5fb;
@@ -115,7 +114,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] .totop:hover { background: var(--sky); color: #000; }
 
 /* ---------- sections: outline, with the section's color as a band on top ---------- */
-[data-look='new'] :is(#app h2.section, .sec-box, .ox-pl) { border: 1px solid var(--line); border-top-color: var(--cap-edge); border-radius: 8px; background: linear-gradient(var(--cap) 0 9px, var(--line) 9px 10px, var(--surface) 10px); box-shadow: var(--shadow); }
+[data-look='new'] :is(#app h2.section, .sec-box, .ox-pl) { border: 1px solid var(--line); border-top-color: var(--cap); border-radius: 8px; background: linear-gradient(var(--cap) 0 9px, var(--line) 9px 10px, var(--surface) 10px); box-shadow: var(--shadow); }
 [data-look='new'] #app h2.section { padding: 26px 18px 14px; }
 [data-look='new'] #app h2.section:has(+ .card) { border-bottom: 0; border-radius: 8px 8px 0 0; }
 [data-look='new'] #app h2.section + .card { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
@@ -218,7 +217,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] .wl-tab.on .wl-count { background: #fff; color: #000; border-color: var(--line); }
 [data-look='new'] .wl-add button { border-radius: 0 8px 8px 0; font-weight: 700; }
 [data-look='new'] :is(.verdict, .move-level, .rd-score b, .lw-sp b, .dv-yield, .ap-bal b, .mk-score-lbl, .ec-title, .err h2, .ln-headline) { font-weight: 700; letter-spacing: -0.03em; }
-[data-look='new'] .sim-link { padding: 7px 12px; text-decoration: none; }
+[data-look='new'] .sim-link { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; text-decoration: none; }
 [data-look='new'] :is(.dk-x, .ox-x, .handle, .rm, .side-x, .pin-x) { font-family: var(--sans); }
 [data-look='new'] .ec-cell.today { border-color: var(--line); background: var(--sky); color: #000; }
 [data-look='new'] .ec-cell.today :is(.ec-count, .ec-more, .ec-none, .ec-wdm) { color: #000; }
@@ -278,9 +277,10 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
   [data-look='new'] .mn-col[data-col='social'] { grid-column: auto; }
 }
 [data-look='new'] .side-card { padding: 0; }
-[data-look='new'] .side-h { padding: 13px 16px; border-bottom: 1px solid var(--line); background: var(--lav); color: #000; font: 700 18px var(--sans); letter-spacing: -0.02em; }
-[data-look='new'] .side-h :is(.muted, a) { color: #000; font-size: 13px; }
-[data-look='new'] .side-h .live-dot.on { --up: #0a7a4b; }
+[data-look='new'] .side-h { padding: 13px 16px; border-bottom: 1px solid var(--line); background: var(--cap); color: var(--cap-ink); font: 700 18px var(--sans); letter-spacing: -0.02em; }
+[data-look='new'] .side-h :is(.muted, a) { color: var(--cap-ink); font-size: 13px; }
+[data-look='new'] .side-h .live-dot { --up: #4ade80; --warn: #ffd84d; }
+[data-look='new'][data-mode='dark'] .side-h .live-dot, [data-look='new'] body.desk-mode .side-h .live-dot { --up: #0a7a4b; --warn: #8a5a00; }
 [data-look='new'] .side-h a { font-weight: 700; }
 [data-look='new'] .side-item { border-top: 1px solid var(--line); }
 [data-look='new'] .side-item:first-of-type { border-top: 0; }
@@ -309,7 +309,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
    Solid = at the entry now: filled, dark outline, hard shadow.
    Outlined = wait: empty, a colored outline and no shadow. */
 [data-look='new'] .rg { --rg-green: var(--up); --rg-red: var(--down); --rg-yellow: var(--wait); }
-[data-look='new'] .card.rg { padding-top: 24px; border-top-color: var(--cap-edge); background: linear-gradient(var(--cap) 0 9px, var(--line) 9px 10px, var(--surface) 10px); }
+[data-look='new'] .card.rg { padding-top: 24px; border-top-color: var(--cap); background: linear-gradient(var(--cap) 0 9px, var(--line) 9px 10px, var(--surface) 10px); }
 [data-look='new'] .rg-banner { border: 2px solid var(--line); border-radius: 8px; }
 [data-look='new'] .rg-banner:not(.wait) { box-shadow: var(--shadow-s); }
 [data-look='new'] .rg-light { border-radius: 6px; }
@@ -443,7 +443,7 @@ html[data-look='new']:has(.y-top) {
 [data-look='new'] .y-next .ow-strip { --surface: inherit; --surface-2: inherit; --ink-2: inherit; --muted: inherit; --up: inherit; --down: inherit; --up-soft: inherit; --down-soft: inherit; border: 1px solid var(--edge); }
 [data-look='new'] .y-next :is(.ow-sg, .ow-sg > div, .ow-sn) { --line: var(--hair); }
 [data-look='new'] .y-next .skel { background: var(--hair); }
-[data-look='new'] body:has(.y-top) h2.section { --surface: inherit; --muted: inherit; --sec-blue: inherit; --sec-slate: inherit; padding: 26px 18px 14px; border: 1px solid var(--edge); border-top-color: var(--cap-edge); border-radius: 8px; background: linear-gradient(var(--cap) 0 9px, var(--edge) 9px 10px, var(--surface) 10px); box-shadow: var(--shadow); font: 700 22px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
+[data-look='new'] body:has(.y-top) h2.section { --surface: inherit; --muted: inherit; --sec-blue: inherit; --sec-slate: inherit; padding: 26px 18px 14px; border: 1px solid var(--edge); border-top-color: var(--cap); border-radius: 8px; background: linear-gradient(var(--cap) 0 9px, var(--edge) 9px 10px, var(--surface) 10px); box-shadow: var(--shadow); font: 700 22px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
 [data-look='new'] .y-modal { box-shadow: var(--shadow); }
 [data-look='new'] .y-modal-head h2 { font: 700 24px/1.3 var(--display); letter-spacing: -0.03em; text-transform: uppercase; }
 
