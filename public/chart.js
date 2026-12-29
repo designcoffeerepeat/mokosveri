@@ -284,7 +284,7 @@ function build(data, prefs, width, read) {
     });
     return d;
   };
-  const mono = 'font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--muted)"';
+  const mono = 'font-family="Space Mono, monospace" font-size="10.5" fill="var(--muted)"';
   const out = [];
 
   // Extended hours shading (behind everything).
