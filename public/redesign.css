@@ -103,7 +103,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] body.menu-open .sbar { z-index: 14; }
 [data-look='new'] .sbar-list { gap: 8px; }
 [data-look='new'] :is(.sbar-list a, .sbar-more-btn) { border: 1px solid var(--line); border-radius: 6px; background: var(--tint); color: var(--ink); font-weight: 700; }
-[data-look='new'] .sbar-list a { line-height: 28px; }
+[data-look='new'] .sbar-list a { line-height: 31px; }
 [data-look='new'] :is(.sbar-list a, .sbar-more-btn):hover { background: var(--sky); color: #000; }
 [data-look='new'] :is(.sbar-list a[aria-current], .sbar-more-btn.on, .sbar-more-btn[aria-expanded='true']) { background: var(--lav); color: #000; box-shadow: none; }
 [data-look='new'] .sbar-menu { border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
@@ -229,6 +229,15 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] :is(.uoa-chip, .uoa-new, .ec-when, .ln-badge, .ln-align span, .rg-act-w, .tr-n, .sc-badge, .wl-cp-mv, .wl-cp-rm) { border-radius: 4px; }
 [data-look='new'] .wl-cp-shown li[data-k] { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 [data-look='new'] .uoa-new { background: var(--lav); color: #000; }
+/* Text centering. A line height that leaves an odd or part pixel rounds upward and
+   the letters sit high, so these small labels get whole pixel ones. */
+[data-look='new'] :is(.uoa-more, button.chip, .uoa-chip) { line-height: 20px; }
+[data-look='new'] :is(.uoa-tag, .dk-badge) { line-height: 18px; }
+[data-look='new'] .dk-pill { line-height: 16px; }
+[data-look='new'] :is(.dk-capb, .ext-tag) { line-height: 15px; }
+[data-look='new'] .ow-src button.chip { line-height: 21px; }
+[data-look='new'] .uoa:not(.uoa-calm) .uoa-ico { padding-top: 1px; }
+.nl-bar { line-height: 19px; }
 [data-look='new'] .sc-badge { border: 1px solid var(--line); }
 [data-look='new'] .sm-light { border: 1px solid var(--line); border-top: 9px solid var(--c); border-radius: 8px; }
 [data-look='new'] .sm-light .sm-bulb { border: 1px solid var(--line); }
