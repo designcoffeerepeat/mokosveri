@@ -80,15 +80,15 @@ export function ordersHtml(d) {
   if (!d.orders.length) return '<div class="empty">No orders are waiting.</div>';
   return `<ul class="sm-list">${d.orders.map((o) => `<li><div><b>${esc(tradeText(o))}</b><div class="muted small">${esc(TIFS[o.tif])} order, placed ${esc(stamp(o.at))}. ${d.at < d.session.open && !d.session.on ? `The market opens ${esc(opens(d.session.open))}.` : o.blank ? esc(blankText(d.at, d.session.open)) : `Now ${money(o.last)}.`}</div></div><button type="button" class="btn-ghost sm" data-cancel="${o.id}">Cancel order</button></li>`).join('')}</ul>`;
 }
-export function holdingsHtml(d) {
-  if (!d.positions.length) return '<div class="empty">Nothing held yet. Trades you complete show up here.</div>';
+export function holdingsHtml(d, past = false) {
+  if (!d.positions.length) return `<div class="empty">${past ? 'Nothing was held when this account was closed.' : 'Nothing held yet. Trades you complete show up here.'}</div>`;
   return `<ul class="sm-list pos">${d.positions.map((p) => {
     const short = p.qty < 0;
     const close = p.kind === 'stock' ? (short ? 'cover' : 'sell') : short ? 'btc' : 'stc';
     const tag = p.kind === 'option' && short ? (p.type === 'C' ? (p.covered ? 'covered call' : 'uncovered call') : 'cash secured put') : short ? 'sold short' : '';
-    return `<li><div class="sm-id"><b>${p.kind === 'stock' ? link(p.ticker) : esc(p.label)}</b>${tag ? ` <span class="chip">${tag}</span>` : ''}<div class="muted small">${short ? 'Short ' : ''}${esc(qtyText(p, Math.abs(p.qty)))} at ${money(p.avg)}, now ${money(p.px)}${p.late ? ' (last known)' : ''}</div></div>
+    return `<li><div class="sm-id"><b>${p.kind === 'stock' ? link(p.ticker) : esc(p.label)}</b>${tag ? ` <span class="chip">${tag}</span>` : ''}<div class="muted small">${short ? 'Short ' : ''}${esc(qtyText(p, Math.abs(p.qty)))} at ${money(p.avg)}, ${past ? 'last' : 'now'} ${money(p.px)}${p.late ? ' (last known)' : ''}</div></div>
       <div class="sm-val"><b>${money(p.value)}</b><span class="${tone(p.gain)}">${gainText(p.gain)} (${pctText(p.gainPct)})</span></div>
-      <div class="sm-btns"><button type="button" class="btn-ghost sm" data-close="${esc(p.key)}" data-act="${close}">${ACTIONS[close].label}</button>${p.kind === 'stock' && p.qty >= 100 ? `<button type="button" class="btn-ghost sm" data-call="${esc(p.ticker)}">Sell a call</button>` : ''}</div></li>`;
+      ${past ? '' : `<div class="sm-btns"><button type="button" class="btn-ghost sm" data-close="${esc(p.key)}" data-act="${close}">${ACTIONS[close].label}</button>${p.kind === 'stock' && p.qty >= 100 ? `<button type="button" class="btn-ghost sm" data-call="${esc(p.ticker)}">Sell a call</button>` : ''}</div>`}</li>`;
   }).join('')}</ul>`;
 }
 export function watchHtml(d) {
@@ -153,7 +153,69 @@ const RULES = `<div class="pp-rules"><ul>
 const opt = (v, label, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(label)}</option>`;
 const fld = (label, inner, cls = '') => `<label class="fld ${cls}"><span>${label}</span>${inner}</label>`;
 
+// ---------- starting over and past accounts ----------
+const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// What starting over does to this account, said before it happens.
+export function warnHtml(d, cash) {
+  const has = [d.positions.length && many(d.positions.length, 'position'), d.orders.length && many(d.orders.length, 'waiting order')].filter(Boolean).join(' and ');
+  return `<div class="sm-warn" role="alertdialog" aria-labelledby="smWarnT"><h3 id="smWarnT" tabindex="-1">Close this account and start over?</h3>
+    <p>This account is worth <b>${money(d.value)}</b>${has ? ` and has <b>${has}</b>` : ''}. You will start again with <b>${money(cash, 0)}</b> and no holdings.</p>
+    <ul>${d.positions.length ? '<li>Positions are not sold. They are kept as they are now, at their last prices, and stop following the market.</li>' : ''}
+      ${d.orders.length ? '<li>Waiting orders are canceled.</li>' : ''}
+      <li>Nothing is deleted. You can look at this account any time under Past accounts, but you cannot trade in it again.</li>
+      <li>Your watchlist, past analyses and the record of the lights carry over.</li></ul>
+    <div class="sm-acts"><button type="button" class="btn-primary" data-keep>Keep this account</button><button type="button" class="btn-ghost danger" data-over="${cash}">Close it and start over</button></div><p class="auth-err" role="alert"></p></div>`;
+}
+export function pastHtml(past) {
+  if (!past.length) return '<div class="empty">None yet. If you start over, the account you close is kept here.</div>';
+  return `<ul class="sm-list">${past.map((p) => {
+    const gain = p.closed_value - p.start_cash;
+    return `<li><div><b><a href="#/sim/past/${p.id}">${esc(stamp(p.created_at))} to ${esc(stamp(p.closed_at))}</a></b><div class="muted small">Holdings, activity and performance</div></div><div class="sm-val"><b>${money(p.closed_value)}</b><span class="${tone(gain)}">${gainText(gain)} (${pctText((gain / p.start_cash) * 100)})</span></div></li>`;
+  }).join('')}</ul>`;
+}
+async function renderPast(app, id) {
+  const back = '<p class="sm-back"><a href="#/sim">Back to your current account</a></p>';
+  app.innerHTML = '<div class="empty"><div class="spinner"></div></div>';
+  const mark = app.firstElementChild;
+  const say = (html) => (app.innerHTML = `<section class="hero"><h1>Past account</h1></section><div class="card empty">${html}</div>${back}`);
+  await getMe();
+  if (!mark.isConnected) return;
+  if (!me()) return say(`<a href="#/login?next=${encodeURIComponent(`#/sim/past/${id}`)}">Log in</a> to see your past accounts.`);
+  let d;
+  try {
+    d = await req('GET', `/api/sim/past/${id}`);
+  } catch (e) {
+    return mark.isConnected && say(esc(e.message));
+  }
+  if (!mark.isConnected) return;
+  const gain = d.value - d.startCash;
+  const s = d.stats || {};
+  const shown = { log: 30, checks: 10 };
+  app.innerHTML = `<section class="hero"><h1>Past account</h1><p>Open from ${esc(stamp(d.startedAt))} to ${esc(stamp(d.closedAt))}. You closed it by starting over, so it can be viewed but not traded.</p></section>${back}
+    <div class="sm-tiles">
+      <div class="sm-tile main"><small>Final value</small><b>${money(d.value)}</b><span class="${tone(gain)}">${gainText(gain)} (${pctText((gain / d.startCash) * 100)})</span></div>
+      <div class="sm-tile"><small>Started with</small><b>${money(d.startCash)}</b><span class="muted">${money(d.cash)} cash at the end</span></div>
+      <div class="sm-tile"><small>Closed trades</small><b>${s.closed || 0}</b><span class="muted">${s.closed ? `${s.won} made money` : many(d.positions.length, 'position') + ' still held'}</span></div>
+      <div class="sm-tile"><small>Same money in S&amp;P 500</small><b>${ok(d.spyValue) ? money(d.spyValue) : 'n/a'}</b><span class="muted">over the same days</span></div>
+    </div>
+    <h2 class="section">Holdings <small class="muted">as they were on the last day</small></h2><div class="card">${holdingsHtml(d, true)}</div>
+    <h2 class="section">Performance <small class="muted">account value each day</small></h2><div class="card sm-chart" id="smPastChart"></div>
+    <h2 class="section">Activity <small class="muted">orders and fills, newest first</small></h2><div class="card" id="smLog">${logHtml(d, shown.log)}</div>
+    <h2 class="section">Past analyses</h2><div class="card" id="smChecks">${d.checks.length ? checksHtml(d, shown.checks) : '<div class="empty">None from that time.</div>'}</div>`;
+  const box = app.querySelector('#smPastChart');
+  box.innerHTML = chartHtml(d.days, d.startCash, Math.max(280, Math.floor(box.clientWidth) - 36), 'This account');
+  for (const [sel, k, html] of [['#smLog', 'log', logHtml], ['#smChecks', 'checks', checksHtml]]) {
+    app.querySelector(sel).addEventListener('click', (e) => {
+      if (!e.target.closest('[data-more]')) return;
+      shown[k] += 30;
+      e.currentTarget.innerHTML = html(d, shown[k]);
+    });
+  }
+}
+
 export async function renderSim(app, api) {
+  const old = location.hash.match(/^#\/sim\/past\/(\d+)/);
+  if (old) return renderPast(app, old[1]);
   const q0 = new URLSearchParams((location.hash.split('?')[1] || ''));
   const wantAct = ACTIONS[q0.get('a')] ? q0.get('a') : null;
   // The ticket. Strings where the person types.
@@ -520,7 +582,7 @@ export async function renderSim(app, api) {
 
   // ---------- account ----------
   function paintAccount(full) {
-    $('#smAcct').innerHTML = `${tilesHtml(acct)}<p class="muted small sm-since"><span class="live-dot${acct.session.on ? ' on' : ''}"></span>${acct.session.on ? 'Market open' : `Market closed, opens ${esc(opens(acct.session.open))}`}. Pretend money, started ${esc(stamp(acct.startedAt))} with ${money(acct.startCash, 0)}.</p>`;
+    $('#smAcct').innerHTML = `${tilesHtml(acct)}<p class="muted small sm-since"><span class="live-dot${acct.session.on ? ' on' : ''}"></span>${acct.session.on ? 'Market open' : `Market closed, opens ${esc(opens(acct.session.open))}`}. Pretend money, started ${esc(stamp(acct.startedAt))} with ${money(acct.startCash, 0)}.${acct.past && acct.past.length ? ' <a href="#/sim" data-past>Past accounts</a>' : ''}</p>`;
     if (!full) {
       $('#smOrders').innerHTML = ordersHtml(acct);
       $('#smHold').innerHTML = holdingsHtml(acct);
@@ -538,8 +600,8 @@ export async function renderSim(app, api) {
       <h2 class="section">Activity <small class="muted">newest first</small></h2><div class="card" id="smLog">${logHtml(acct, shown.log)}</div>
       <h2 class="section">Past analyses</h2><div class="card" id="smChecks">${checksHtml(acct, shown.checks)}</div>
       <h2 class="section">How it works</h2><div class="card">${RULES}</div>
-      <details class="card sm-reset"><summary>Start over with a new account</summary><form><label class="fld"><span>Starting money</span><input name="cash" inputmode="numeric" value="${Math.round(acct.startCash)}" /></label><button type="submit" class="btn-ghost danger">Start a new account</button><p class="muted small">Closes this account. Its final value stays listed here. Your watchlist and past analyses are kept.</p><p class="auth-err" role="alert"></p></form>
-        ${acct.past.length ? `<ul class="sm-list">${acct.past.map((p) => `<li><div>Account from ${esc(stamp(p.created_at))} to ${esc(stamp(p.closed_at))}</div><div class="sm-val"><b>${money(p.closed_value)}</b><span class="muted">from ${money(p.start_cash, 0)}</span></div></li>`).join('')}</ul>` : ''}</details>`;
+      <h2 class="section">Past accounts</h2><div class="card" id="smPast">${pastHtml(acct.past)}</div>
+      <details class="card sm-reset"><summary>Start over with a new account</summary><form><label class="fld"><span>Starting money</span><input name="cash" inputmode="numeric" value="${Math.round(acct.startCash)}" /></label><button type="submit" class="btn-ghost danger">Start over</button><p class="muted small">You get a warning first. This account is then closed and kept under Past accounts.</p><p class="auth-err" role="alert"></p></form><div id="smWarn"></div></details>`;
   }
   async function loadAccount(live = false) {
     clearTimeout(timer);
@@ -562,7 +624,25 @@ export async function renderSim(app, api) {
     const b = e.target.closest('button');
     if (!b || !acct) return;
     const d = b.dataset;
-    if (d.more) {
+    if ('keep' in d) {
+      $('#smWarn').innerHTML = '';
+      app.querySelector('.sm-reset form').hidden = false;
+    } else if (d.over) {
+      b.disabled = true;
+      try {
+        const r = await req('POST', '/api/sim/reset', { cash: Number(d.over), account: acct.id });
+        acct = null;
+        clearReport();
+        await loadAccount();
+        if (!alive()) return;
+        window.scrollTo({ top: 0 });
+        $('#smAcct').insertAdjacentHTML('afterbegin', `<p class="sm-new" role="status">Your new account is open.${r.past ? ` <a href="#/sim/past/${r.past}">View the account you closed</a>` : ''}</p>`);
+      } catch (x) {
+        b.disabled = false;
+        const box = $('#smWarn .auth-err');
+        if (box) box.textContent = x.message;
+      }
+    } else if (d.more) {
       shown[d.more] += 30;
       if (d.more === 'log') $('#smLog').innerHTML = logHtml(acct, shown.log);
       else $('#smChecks').innerHTML = checksHtml(acct, shown.checks);
@@ -587,16 +667,22 @@ export async function renderSim(app, api) {
       loadAccount();
     }
   });
-  $('#smBook').addEventListener('submit', async (e) => {
+  // The first button only shows the warning. Closing takes a second, separate tap.
+  $('#smBook').addEventListener('submit', (e) => {
     e.preventDefault();
-    const box = e.target.querySelector('.auth-err');
-    try {
-      await req('POST', '/api/sim/reset', { cash: Number(e.target.cash.value.replace(/[$,\s]/g, '')) });
-      window.scrollTo({ top: 0 });
-      loadAccount();
-    } catch (x) {
-      if (box) box.textContent = x.message;
-    }
+    const form = e.target;
+    const cash = Math.round(Number(form.cash.value.replace(/[$,\s]/g, '')));
+    const ok = cash >= 100 && cash <= 1e8;
+    form.querySelector('.auth-err').textContent = ok ? '' : 'Pick a starting amount from $100 to $100,000,000.';
+    if (!ok || !acct) return;
+    form.hidden = true;
+    $('#smWarn').innerHTML = warnHtml(acct, cash);
+    $('#smWarnT').focus();
+  });
+  $('#smAcct').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-past]')) return;
+    e.preventDefault();
+    $('#smPast').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
   paintTicket();

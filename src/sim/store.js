@@ -227,6 +227,13 @@ async function current(env, uid, now = Date.now()) {
 // ---------- the page ----------
 const watchRows = async (env, uid) => ((await env.DB.prepare('SELECT * FROM sim_watch WHERE user_id = ? ORDER BY added_at DESC, id DESC').bind(uid).all()).results || []).map((w) => ({ ...w, trade: JSON.parse(w.trade), lights: w.lights ? JSON.parse(w.lights) : null }));
 
+function positionView(s, p) {
+  const m = p.kind === 'option' ? p.mult || 100 : 1;
+  const gain = p.qty * ((ok(p.px) ? p.px : p.avg) - p.avg) * m - (p.fees || 0);
+  const sh = p.kind === 'option' && p.type === 'C' && p.qty < 0 ? sharesFor(s, p.ticker) : null;
+  return { ...p, key: itemKey(p), label: itemLabel(p), value: r2(worth(p)), gain: r2(gain), gainPct: r2((gain / Math.abs(p.avg * p.qty * m)) * 100), covered: sh ? sh.held >= sh.calls : null };
+}
+
 async function valued(env, acct, watch) {
   const s = acct.state;
   const live = watch.filter((w) => !w.ended_at).map((w) => w.trade);
@@ -237,10 +244,7 @@ async function valued(env, acct, watch) {
     const q = quotes.get(p.ticker);
     if (ok(px)) p.px = px;
     if (q) p.spot = q.price;
-    const m = p.kind === 'option' ? p.mult || 100 : 1;
-    const value = worth(p);
-    const gain = p.qty * ((ok(p.px) ? p.px : p.avg) - p.avg) * m - (p.fees || 0);
-    return { ...p, key: itemKey(p), label: itemLabel(p), value: r2(value), gain: r2(gain), gainPct: r2((gain / Math.abs(p.avg * p.qty * m)) * 100), late: !ok(px), change1d: p.kind === 'stock' && q ? q.change1d : null, covered: p.kind === 'option' && p.type === 'C' && p.qty < 0 ? sharesFor(s, p.ticker).held >= sharesFor(s, p.ticker).calls : null };
+    return { ...positionView(s, p), late: !ok(px), change1d: p.kind === 'stock' && q ? q.change1d : null };
   });
   const spy = quotes.get('SPY');
   return { positions, quotes, chains, spy: spy ? spy.price : null };
@@ -263,7 +267,7 @@ export async function simPage(env, uid, full, now = Date.now()) {
   const s = acct.state;
   const sess = sessionAt(now);
   const out = {
-    seq: acct.seq, startCash: acct.start_cash, startedAt: acct.created_at, cash: s.cash, value: valueOf(s), available: available(s), reserved: reserved(s), stats: s.stats,
+    id: acct.id, seq: acct.seq, startCash: acct.start_cash, startedAt: acct.created_at, cash: s.cash, value: valueOf(s), available: available(s), reserved: reserved(s), stats: s.stats,
     spyValue: acct.start_spy && v.spy ? r2((acct.start_cash * v.spy) / acct.start_spy) : null, spy: v.spy,
     positions: v.positions, orders: s.orders.map((o) => ({ ...o, text: tradeText(o), last: r4(priceOf(o, v.quotes, v.chains)), blank: sess.on && noQuote(o, chainOf(v.chains, o)) })),
     watch: watch.map((w) => watchView(w, priceOf(w.trade, v.quotes, v.chains))),
@@ -275,7 +279,7 @@ export async function simPage(env, uid, full, now = Date.now()) {
     env.DB.prepare('SELECT day, account_id, value, spy, watch FROM sim_days WHERE user_id = ? ORDER BY day DESC LIMIT 500').bind(uid),
     env.DB.prepare('SELECT id, at, ticker, trade, report, decision, results FROM sim_checks WHERE user_id = ? ORDER BY id DESC LIMIT 60').bind(uid),
     env.DB.prepare('SELECT report, results FROM sim_checks WHERE user_id = ? AND results IS NOT NULL ORDER BY id DESC LIMIT 500').bind(uid),
-    env.DB.prepare('SELECT id, start_cash, created_at, closed_at, closed_value FROM sim_accounts WHERE user_id = ? AND closed_at IS NOT NULL ORDER BY id DESC LIMIT 10').bind(uid),
+    env.DB.prepare('SELECT id, start_cash, created_at, closed_at, closed_value FROM sim_accounts WHERE user_id = ? AND closed_at IS NOT NULL AND seq > 0 ORDER BY id DESC LIMIT 100').bind(uid),
   ]);
   const byDay = (days.results || []).reverse();
   return {
@@ -283,10 +287,58 @@ export async function simPage(env, uid, full, now = Date.now()) {
     log: ev.results || [],
     days: byDay.filter((d) => d.account_id === acct.id).map((d) => ({ day: d.day, value: d.value, spy: acct.start_spy && d.spy ? r2((acct.start_cash * d.spy) / acct.start_spy) : null })),
     watchDays: byDay.filter((d) => d.watch).map((d) => ({ day: d.day, spy: d.spy, px: JSON.parse(d.watch) })),
-    checks: (checks.results || []).map((c) => ({ ...c, trade: JSON.parse(c.trade), report: JSON.parse(c.report), results: c.results ? JSON.parse(c.results) : null })),
+    checks: checkRows(checks),
     score: scoreboard((score.results || []).map((c) => ({ lights: JSON.parse(c.report).lights, results: JSON.parse(c.results) }))),
     past: past.results || [],
   };
+}
+
+const checkRows = (r) => (r.results || []).map((c) => ({ ...c, trade: JSON.parse(c.trade), report: JSON.parse(c.report), results: c.results ? JSON.parse(c.results) : null }));
+
+// An account that was closed by starting over: everything as it stood that day.
+// Nothing is priced or settled any more, so this only reads.
+export async function pastPage(env, uid, id) {
+  const row = await env.DB.prepare('SELECT * FROM sim_accounts WHERE id = ? AND user_id = ? AND closed_at IS NOT NULL').bind(id, uid).first();
+  if (!row) return null;
+  const acct = parse(row);
+  const s = acct.state;
+  const [ev, days, checks] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM sim_events WHERE account_id = ? ORDER BY seq DESC LIMIT 1000').bind(id),
+    env.DB.prepare('SELECT day, value, spy FROM sim_days WHERE user_id = ? AND account_id = ? ORDER BY day').bind(uid, id),
+    env.DB.prepare('SELECT id, at, ticker, trade, report, decision, results FROM sim_checks WHERE user_id = ? AND at >= ? AND at <= ? ORDER BY id DESC LIMIT 200').bind(uid, acct.created_at, acct.closed_at),
+  ]);
+  const same = (spy) => (acct.start_spy && spy ? r2((acct.start_cash * spy) / acct.start_spy) : null);
+  const list = (days.results || []).map((d) => ({ day: d.day, value: d.value, spy: same(d.spy) }));
+  const endSpy = s.endSpy ? same(s.endSpy) : list.length ? list[list.length - 1].spy : null;
+  // The day it was closed may have no saved value of its own.
+  const last = nyDay(acct.closed_at);
+  if (list.length && list[list.length - 1].day < last) list.push({ day: last, value: acct.closed_value, spy: endSpy });
+  return {
+    id, startCash: acct.start_cash, startedAt: acct.created_at, closedAt: acct.closed_at, cash: s.cash, value: acct.closed_value, stats: s.stats, spyValue: endSpy,
+    positions: s.pos.map((p) => positionView(s, p)), log: ev.results || [], days: list, checks: checkRows(checks),
+  };
+}
+
+// Closes the account and opens a new one. Nothing is deleted: the old account
+// keeps its holdings at their last prices, its log and its daily values.
+async function startOver(env, uid, body, now) {
+  const cash = Math.round(Number(body.cash));
+  if (!(cash >= 100 && cash <= 1e8)) return { error: 'Pick a starting amount from $100 to $100,000,000.' };
+  let acct = await current(env, uid, now);
+  // Named by the page, so an old tab or a second tap cannot close the new one.
+  if (acct.id !== Number(body.account)) return { error: 'This account was already closed. Reload the page.' };
+  const s = copy(acct.state);
+  if (acct.seq || s.pos.length || s.orders.length) {
+    const v = await valued(env, { ...acct, state: s }, []);
+    if (v.spy) s.endSpy = v.spy;
+    const events = s.orders.map((o) => ({ at: now, kind: 'cancelled', ticker: o.ticker, text: `${tradeText(o)}: canceled because you started a new account`, order_id: o.id, check_id: o.check }));
+    s.orders = [];
+    acct = await save(env, acct, s, events);
+  }
+  const done = await env.DB.prepare('UPDATE sim_accounts SET closed_at = ?, closed_value = ? WHERE id = ? AND seq = ? AND closed_at IS NULL').bind(now, valueOf(acct.state), acct.id, acct.seq).run();
+  if (!done.meta.changes) throw new Busy('The account changed at the same moment. Try again.');
+  await ensureAccount(env, uid, cash);
+  return { ok: true, past: acct.seq ? acct.id : null };
 }
 
 // How often the trades behind each color made money, per time frame.
@@ -462,7 +514,9 @@ export async function handleSim(request, env, path) {
   if (!u) return json({ error: 'Please log in to use the simulator.' }, 401);
   if (method === 'GET') {
     if (path === '/api/sim' || path === '/api/sim/live') return json(await simPage(env, u.id, path === '/api/sim', now));
-    return json({ error: 'Not found' }, 404);
+    const pm = path.match(/^\/api\/sim\/past\/(\d{1,12})$/);
+    const old = pm && (await pastPage(env, u.id, Number(pm[1])));
+    return old ? json(old) : json({ error: pm ? 'That account was not found.' : 'Not found' }, 404);
   }
   if (!(await rateLimit(env, `sim:${u.id}`, 60, 60))) return json({ error: 'Slow down a little.' }, 429);
   const body = await readJson(request);
@@ -515,16 +569,7 @@ export async function handleSim(request, env, path) {
       await env.DB.prepare('DELETE FROM sim_watch WHERE id = ? AND user_id = ?').bind(Number(body.id) || 0, u.id).run();
       return json({ ok: true });
     }
-    if (path === '/api/sim/reset' && method === 'POST') {
-      const cash = Math.round(Number(body.cash));
-      if (!(cash >= 100 && cash <= 1e8)) return reply({ error: 'Pick a starting amount from $100 to $100,000,000.' });
-      const acct = await current(env, u.id, now);
-      await valued(env, acct, []);
-      // The old account stays saved, with its log, under Earlier accounts.
-      const done = await env.DB.prepare('UPDATE sim_accounts SET closed_at = ?, closed_value = ? WHERE id = ? AND closed_at IS NULL').bind(now, valueOf(acct.state), acct.id).run();
-      if (done.meta.changes) await ensureAccount(env, u.id, cash);
-      return json({ ok: true });
-    }
+    if (path === '/api/sim/reset' && method === 'POST') return reply(await startOver(env, u.id, body, now));
   } catch (e) {
     if (e instanceof Busy) return json({ error: e.message }, 409);
     throw e;

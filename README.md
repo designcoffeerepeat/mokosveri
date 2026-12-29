@@ -135,6 +135,7 @@ A view counts for a time frame only when its own words name one ("by May", "in 2
 - **Lights** (`public/tradecheck.js`): evidence is grouped so each kind counts once, it nudges a price range taken from option prices, and the exact trade is valued across that range, with strike, time decay, bid and ask and fees. The weights are judgment calls, not fitted. Time frames past an option's expiration say Ended. An uncovered call is never green, and chart patterns are shown but not counted.
 - **Account** (`src/sim/engine.js`, `src/sim/store.js`): market orders buy at the ask and sell at the bid, waiting orders are matched against 5 minute bars since they were placed, options cost $0.65 a contract, covered calls lock shares, and splits, dividends, expirations and assignments are applied. Every change is a row in `sim_events`, whose numbering also stops two requests from filling the same order twice.
 - **Record:** one run after the close (4:43 PM New York time, on an existing cron) saves the account value and watchlist prices and scores lights whose date has come, for completed and passed trades alike.
+- **Starting over** deletes nothing. The page warns first, then the account is closed with waiting orders canceled and positions frozen at their last prices. It stays viewable, read only, at `#/sim/past/ID` (`GET /api/sim/past/ID`). The watchlist, past analyses and light record carry over.
 - **Limits:** no multi-leg spreads, no early assignment, no margin interest or taxes.
 
 ## Long-term options check
