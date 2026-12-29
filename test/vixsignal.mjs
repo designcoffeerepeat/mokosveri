@@ -8,7 +8,9 @@ const q = (price, ageMin = 5, marketState = 'REGULAR') => ({ ticker: 'VIX', pric
 const st = (...a) => vixState(q(...a), NOW).state;
 
 assert.equal(st(14.82), 'calm');
-assert.equal(st(29.99), 'calm');
+assert.equal(st(24.99), 'calm');
+assert.equal(st(25), 'near');
+assert.equal(st(29.99), 'near');
 assert.equal(st(30), 'buy', '30 exactly counts');
 assert.equal(st(29.9999), 'buy', 'reads 30.00 on the page');
 assert.equal(st(45.1), 'buy');
@@ -21,11 +23,11 @@ assert.equal(st(40, 97 * 60, 'CLOSED'), 'none');
 
 const buy = vixHtml(q(34.2), NOW);
 assert.ok(buy.includes('vix-buy') && buy.includes('Buy signal') && buy.includes('34.20') && buy.includes('broad market'));
-const calm = vixHtml(q(14.82), NOW);
-assert.ok(!calm.includes('vix-buy') && calm.includes('14.82'));
-const none = vixHtml(null, NOW);
-assert.ok(!none.includes('vix-buy'));
-for (const h of [buy, calm, none]) assert.ok(!h.includes('\u2014'));
+const near = vixHtml(q(26.4), NOW);
+assert.ok(!near.includes('vix-buy') && near.includes('26.40') && near.includes('Getting close'));
+assert.equal(vixHtml(q(14.82), NOW), '', 'nothing when not close');
+assert.equal(vixHtml(null, NOW), '', 'nothing without data');
+for (const h of [buy, near]) assert.ok(!h.includes('\u2014'));
 
 // The trade check shows it without moving a light.
 const read = READERS.find((r) => r.id === 'vix').read;

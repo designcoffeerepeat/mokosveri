@@ -14,7 +14,6 @@ body.desk-mode {
   color: #e6e9ef;
   color-scheme: dark;
 }
-body.desk-mode .disclaimer-strip { background: #0f131b; color: #6f7888; border-color: #1b202b; }
 .desk {
   --dk-bg: #0b0e14;
   --dk-card: #151922;
