@@ -56,6 +56,11 @@ export const FEEDS = {
   radar: { label: 'Under the radar', url: () => '/api/radar' },
   winners: { label: 'Lasting winners', url: () => '/api/winners?list=breakout' },
   strategies: { label: 'AI strategies', url: () => '/api/aipicks' },
+  // The newest edition, once it is published. A draft is never read.
+  yearahead: { label: 'Year-ahead outlook', load: async (t, api) => {
+    const ed = (await api('/year-ahead/index.json')).editions[0];
+    return ed.status === 'published' ? api(`/year-ahead/${ed.year}.json`) : {};
+  } },
   regime: { label: 'Market regime', load: (t, api) => regimeRead(api) },
 };
 
@@ -196,6 +201,11 @@ export const READERS = [
       const who = [...new Set(by)];
       return who.length ? [{ at: ['mid', 'long'], dir: Math.min(0.5, 0.15 * who.length), text: `Held by the ${list(who)} strateg${who.length === 1 ? 'y' : 'ies'}` }] : [];
     },
+  },
+  {
+    // A once a year list written by hand, so it is shown and never counted.
+    id: 'yearahead', label: 'Year-ahead outlook', feed: 'yearahead', family: 'views',
+    read: (d, { ticker }) => (d.ideas || []).filter((x) => x.instruments.some((i) => i.ticker === ticker)).map((x) => ({ at: ['mid', 'long'], text: `On the ${d.year} year-ahead shortlist: ${x.title}. ${x.wrongIf.text}` })),
   },
   {
     // Says how big the swings may be, not which way.

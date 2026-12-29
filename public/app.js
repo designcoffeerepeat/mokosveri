@@ -693,6 +693,7 @@ function route() {
   else if (/^#\/sim\b/.test(location.hash)) import('/sim.js').then((o) => o.renderSim(app, api));
   else if (/^#\/ai-picks\b/.test(location.hash)) import('/aipicks.js').then((o) => o.renderAiPicks(app, api));
   else if (/^#\/outlook\b/.test(location.hash)) import('/outlookpage.js').then((o) => o.renderOutlook(app, api));
+  else if (/^#\/year-ahead\b/.test(location.hash)) import('/yearahead.js').then((o) => o.renderYearAhead(app, api));
   else if (/^#\/radar\b/.test(location.hash)) import('/radar.js').then((o) => o.renderRadar(app, api));
   else if (/^#\/dividends\b/.test(location.hash)) import('/dividends.js').then((o) => o.renderDividends(app, api));
   else if (/^#\/events\b/.test(location.hash)) import('/events.js').then((o) => o.renderEvents(app, api));

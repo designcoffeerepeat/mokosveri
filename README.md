@@ -127,6 +127,15 @@ Each stock has five parts, one request each (`/api/outlook/TICKER/PART`), kept i
 
 A view counts for a time frame only when its own words name one ("by May", "in 2027"). The rest is kept under "No date given". Each part also fills a small row per stock (`olrow:v3:TICKER`), which is all the outlook page loads. That page then rereads the rows that are out of date, a few at a time, and skips a source that fails four times in a row. What Strategies holds is saved apart for five days (`aipicks:held:v1`), because its own page is kept only 20 minutes. The hourly run searches four of the people, reads one fund's filings and refreshes the two stocks that have waited longest, counting from the last try, so a stock that keeps failing does not hold up the rest. Tests: `test/outlook.mjs` (the readers and the math) and `test/outlookbuild.mjs` (storage, routes and pages).
 
+## Year-ahead outlook
+`#/year-ahead` (newest edition) and `#/year-ahead/2027`: what banks and fund managers expect from the coming year, where they disagree, what to ignore, a shortlist and a scoreboard. One file per year in `public/year-ahead/`, listed newest first in `index.json`. No API route, no AI on the site and no cron: an edition is written by hand each December.
+
+- **Claims:** every figure is one claim with a desk, a date, a source link, our own wording and a fingerprint (sha256) of the words it was read from. This repo is public, so report text and quotes never go in it. A changed forecast is a new claim that `supersedes` the old one.
+- **Sources:** A is the firm itself, B a news organization, C a blog or roundup, which can never back a claim. Forecasts made after December 31 do not count.
+- **Checks:** `node scripts/yearahead.mjs FILE --texts DIR --quotes FILE` compares each quote with the saved source texts, kept outside the repo. `test/yearahead.mjs` runs the rest on every deploy: the middle figures, one figure per desk, no typed numbers in prose, and the five shortlist tests.
+- **Draft or published:** a draft has a banner, is not in the menu and is not read by the paper trading checks. To publish, set `startLevel` to the last close of the old year with `final: true`, `status` in both files, `publishedAt` and `review`, and add the menu link.
+- **Scoreboard:** targets and ideas are scored in the browser from `/api/chart`.
+
 ## Paper trading simulator
 
 `#/sim` is a broker style order ticket for stocks, ETFs and single options, with pretend money. Before anything can be placed, the trade is analyzed with everything on the site and gets a green, yellow or red light for about a month, four months and a year out.
