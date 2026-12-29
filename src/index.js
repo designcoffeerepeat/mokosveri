@@ -18,7 +18,6 @@ import { topStrikes } from './topstrikes.js';
 import { priceHistory, RANGES, customPlan } from './sources/history.js';
 import { cryptoLong } from './sources/cryptolong.js';
 import { handleAuth } from './auth.js';
-import { isPreview, previewPage } from './preview.js';
 import { handleWatchlist, handlePins, rememberScore } from './watchlist.js';
 import { buildSentiment } from './market.js';
 import { buildEvents } from './events.js';
@@ -889,7 +888,8 @@ export default {
         ctx.waitUntil(flushLater());
       }
     }
-    if (isPreview(url.pathname)) return previewPage(request, env, url);
+    // The new look was previewed at /new before it went live; keep those links working.
+    if (/^\/new(\/|$)/.test(url.pathname)) return Response.redirect(`${url.origin}${url.pathname.startsWith('/new/yolo') ? '/yolo' : '/'}${url.search}`, 302);
     return env.ASSETS.fetch(request);
   },
 

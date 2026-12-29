@@ -26,8 +26,8 @@ for (const [re, icon, tone] of RULES) {
   assert.ok(['blue', 'violet', 'cyan', 'magenta', 'slate'].includes(tone), `${re} tone ${tone}`);
 }
 // Page stylesheets must not restyle section titles: one shared style only.
-// redesign.css is the redesign preview (/new), one sheet for every page, so its
-// one title style applies everywhere too. The live site never loads it.
+// redesign.css is the site's look, one sheet for every page, so its one title
+// style applies everywhere too.
 for (const f of readdirSync(dir).filter((n) => n.endsWith('.css') && n !== 'sectionicons.css' && n !== 'redesign.css')) {
   for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n')) {
     if (/(h2\.section|\.rg-title|\.bo-head h2|\.pp-head h2|\.lw-method h2|\.wi-head h2|\.ox-pl-h h3|\.desk h2)[^{]*\{[^}]*font/.test(line)) assert.fail(`${f} restyles section titles: ${line.trim().slice(0, 90)}`);

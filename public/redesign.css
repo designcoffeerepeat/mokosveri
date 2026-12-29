@@ -1,4 +1,4 @@
-/* The redesign (preview at /new, see src/preview.js). Loads after every page
+/* The site's look, on every page (with redesign.js). Loads after every page
    stylesheet and changes how things look, not where they are: layouts, section
    order and navigation stay in the page stylesheets. After the "17 Screens
    NeoBrutalism Admin Dashboard" Figma kit: off-white page, 8px corners, thin
@@ -46,10 +46,6 @@ html[data-look='new'][data-mode='dark'], html[data-look='new'] body.desk-mode, h
 html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] :is(button, a, summary, tr, input, select, [tabindex]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [data-look='new'] ::selection { background: var(--lav); color: #000; }
-
-/* ---------- preview strip ---------- */
-.nl-bar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px; background: #000; color: #d4d4d8; font: 500 13px/1.4 'Space Grotesk', system-ui, sans-serif; }
-.nl-bar a { color: #fff; font-weight: 700; }
 
 /* ---------- header, menu, search ---------- */
 [data-look='new'] .top { background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -219,6 +215,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] :is(.verdict, .move-level, .rd-score b, .lw-sp b, .dv-yield, .ap-bal b, .mk-score-lbl, .ec-title, .err h2, .ln-headline) { font-weight: 700; letter-spacing: -0.03em; }
 [data-look='new'] .sim-link { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; text-decoration: none; }
 [data-look='new'] :is(.dk-x, .ox-x, .handle, .rm, .side-x, .pin-x) { font-family: var(--sans); }
+[data-look='new'] .watch-btn.on .caret { color: inherit; }
 [data-look='new'] .ec-cell.today { border-color: var(--line); background: var(--sky); color: #000; }
 [data-look='new'] .ec-cell.today :is(.ec-count, .ec-more, .ec-none, .ec-wdm) { color: #000; }
 [data-look='new'] .ec-cell.today .ec-num { background: #000; color: #fff; }
@@ -235,9 +232,8 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 [data-look='new'] :is(.uoa-tag, .dk-badge) { line-height: 18px; }
 [data-look='new'] .dk-pill { line-height: 16px; }
 [data-look='new'] :is(.dk-capb, .ext-tag) { line-height: 15px; }
-[data-look='new'] .ow-src button.chip { line-height: 21px; }
+[data-look='new'] .ow-src button.chip { display: inline-flex; align-items: center; gap: 0.35em; line-height: 21px; }
 [data-look='new'] .uoa:not(.uoa-calm) .uoa-ico { padding-top: 1px; }
-.nl-bar { line-height: 19px; }
 [data-look='new'] .sc-badge { border: 1px solid var(--line); }
 [data-look='new'] .sm-light { border: 1px solid var(--line); border-top: 9px solid var(--c); border-radius: 8px; }
 [data-look='new'] .sm-light .sm-bulb { border: 1px solid var(--line); }
