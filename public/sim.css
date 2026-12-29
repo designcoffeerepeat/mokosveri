@@ -90,6 +90,7 @@
 .sm-list li > div:first-child, .sm-log li > div:nth-child(2) { flex: 1 1 240px; min-width: 0; }
 .sm-val { display: grid; justify-items: end; font-size: 13px; font-variant-numeric: tabular-nums; }
 .sm-val b { font-size: 14px; }
+.sm-list .sm-val { margin-left: auto; }
 .sm-btns { display: flex; gap: 6px; }
 .sm-list .btn-ghost.sm { height: 34px; }
 .pos .sm-btns { min-width: 176px; justify-content: flex-end; }
@@ -100,6 +101,13 @@
 .sm-chart p { margin: 0 0 6px; }
 .sm-reset { margin-top: 24px; padding: 14px 18px; }
 .sm-reset form { margin-top: 12px; max-width: 420px; }
+.sm-warn { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--down); border-radius: 12px; background: color-mix(in srgb, var(--down) 6%, var(--surface)); font-size: 14px; }
+.sm-warn h3 { margin: 0 0 8px; font: 600 16px/1.3 var(--sans); outline: none; }
+.sm-warn p { margin: 0 0 8px; }
+.sm-warn ul { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 5px; line-height: 1.45; }
+.sm-warn .auth-err { margin: 8px 0 0; }
+.sm-new { margin: 16px 0 0; font-weight: 600; }
+.sm-back { margin: 14px 0 0; }
 @media (max-width: 860px) { .sm-lights { grid-template-columns: 1fr; } .sm-tiles { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) {
   .sm-tile { padding: 12px; }

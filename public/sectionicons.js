@@ -120,6 +120,7 @@ export const RULES = [
   [/^were the lights right/, 'target', 'magenta'],
   [/^activity/, 'list', 'blue'],
   [/^past analyses/, 'lens', 'violet'],
+  [/^past accounts/, 'clock', 'slate'],
   [/^what if i had invested/, 'coins', 'violet'],
   [/^change password/, 'key', 'blue'],
   [/^members/, 'people', 'violet'],

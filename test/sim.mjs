@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as sqlite from 'node:sqlite';
-import { cleanTrade, tradeText, itemLabel, optValue, impliedVol, optDelta, profileOf, markOf, expDay, tradable } from '../public/simcommon.js';
+import { cleanTrade, tradeText, itemLabel, optValue, impliedVol, optDelta, profileOf, markOf, expDay, tradable, ok } from '../public/simcommon.js';
 import { newState, copy, review, applyFill, fillFromBars, fillFromQuote, available, reserved, valueOf, sharesFor, corporate, expire, heldQty } from '../src/sim/engine.js';
 import { sessionAt, lastClosed, openOf, closeOf } from '../src/sim/clock.js';
 import { occ, scoreboard, cleanReport, START_CASH } from '../src/sim/store.js';
@@ -13,7 +13,7 @@ import { runSim } from '../src/sim/store.js';
 
 globalThis.window = { addEventListener() {} };
 globalThis.document = { getElementById: () => null, addEventListener() {} };
-const { tilesHtml, ordersHtml, holdingsHtml, watchHtml, watchTrack, logHtml, checksHtml, scoreHtml } = await import('../public/sim.js');
+const { tilesHtml, ordersHtml, holdingsHtml, watchHtml, watchTrack, logHtml, checksHtml, scoreHtml, warnHtml, pastHtml } = await import('../public/sim.js');
 
 const dash = String.fromCharCode(0x2014);
 for (const f of ['public/sim.js', 'public/sim.css', 'public/simcommon.js', 'migrations/0016_paper_simulator.sql', ...readdirSync(new URL('../src/sim/', import.meta.url)).map((x) => `src/sim/${x}`)]) assert.ok(!readFileSync(new URL('../' + f, import.meta.url), 'utf8').includes(dash), `${f} has no em dash`);
@@ -388,9 +388,31 @@ for (const h of [tilesHtml(d), ordersHtml(d), holdingsHtml(d), watchHtml(d), log
 }
 
 // Starting over keeps the old account on record.
-assert.ok((await call('POST', '/api/sim/reset', { cash: 5 })).error);
-assert.ok((await call('POST', '/api/sim/reset', { cash: 25000 })).ok);
+assert.ok((await call('POST', '/api/sim/reset', { cash: 5, account: d.id })).error);
+r = await place(S('buy', 1, { otype: 'limit', limit: 50 }));
+assert.ok(r.ok, r.error);
+const before = await call('GET', '/api/sim');
+const warn = warnHtml(before, 25000);
+assert.ok(warn.includes('1 position and 1 waiting order') && /Nothing is deleted/.test(warn) && /not sold/.test(warn));
+assert.match((await call('POST', '/api/sim/reset', { cash: 25000 })).error, /already closed/);
+r = await call('POST', '/api/sim/reset', { cash: 25000, account: before.id });
+assert.deepEqual([r.ok, r.past], [true, before.id]);
+assert.ok((await call('POST', '/api/sim/reset', { cash: 25000, account: before.id })).error, 'a second tap cannot close the new account');
 d = await call('GET', '/api/sim');
 assert.deepEqual([d.cash, d.positions.length, d.log.length, d.past.length, d.watch.length], [25000, 0, 0, 1, 2]);
+assert.ok(pastHtml(d.past).includes(`#/sim/past/${before.id}`));
+M.px.AAA = 1;
+const old = await call('GET', `/api/sim/past/${before.id}`);
+assert.deepEqual([old.value, old.cash, old.positions.length, old.positions[0].px, old.log.length], [before.value, before.cash, 1, before.positions[0].px, before.log.length + 1], 'frozen as it stood');
+assert.match(old.log[0].text, /canceled because you started a new account/);
+assert.equal(old.days[old.days.length - 1].value, old.value);
+assert.ok(old.checks.length && ok(old.spyValue));
+assert.ok(!/<button/.test(holdingsHtml(old, true)) && !/undefined|NaN/.test(holdingsHtml(old, true)));
+assert.equal((await call('GET', `/api/sim/past/${before.id}`, null, 'two')).status, 404, 'only your own');
+assert.equal((await call('GET', `/api/sim/past/${d.id}`)).status, 404, 'an open account is not a past one');
+// An account nothing happened in is not worth listing.
+r = await call('POST', '/api/sim/reset', { cash: 5000, account: d.id });
+assert.equal(r.past, null);
+assert.equal((await call('GET', '/api/sim')).past.length, 1);
 Date.now = realNow;
 console.log('Simulator: account rules, fills, API and daily run passed');
