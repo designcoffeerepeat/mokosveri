@@ -122,17 +122,19 @@ const noiseHtml = (b, x) => `<li><div class="ya-nh"><b>${esc(x.theme)}</b><span 
 // ---------- scoreboard ----------
 const closeOn = (bars, day) => (bars || []).filter((x) => new Date(x.t * 1000).toISOString().slice(0, 10) <= day).at(-1);
 const EPS = 1e-9;
-// bars: { ticker: daily bars }. Nothing is scored until the start level is final.
+// bars: { ticker: daily bars }. Nothing is scored until the old year has closed.
+// The start is that last close, read from the prices unless the edition fixes it.
 export function scoreOf(d, bars, today) {
   const end = `${d.year}-12-31`;
   const day = today < end ? today : end;
-  const live = d.startLevel.final && today > d.cutoff;
   const at = (t, on) => (closeOn(bars[t], on) || {}).c;
+  const start = (today > d.cutoff && (d.startLevel.final ? d.startLevel.value : at('^GSPC', d.cutoff))) || null;
+  const live = start != null;
   const now = at('^GSPC', day);
   const claims = new Map(d.claims.map((c) => [c.id, c]));
   const targets = d.calls.filter((c) => c.check === 'auto' && c.rule === 'distance').map((c) => {
     const target = midOf(claims.get(c.from));
-    return { from: c.from, target, move: (target / d.startLevel.value - 1) * 100, gap: live && now ? (target / now - 1) * 100 : null };
+    return { from: c.from, target, move: (target / (start ?? d.startLevel.value) - 1) * 100, gap: live && now ? (target / now - 1) * 100 : null };
   }).sort((a, b) => b.target - a.target);
   const ideas = d.ideas.map((x) => {
     const t = x.instruments[0].ticker;
@@ -151,13 +153,13 @@ export function scoreOf(d, bars, today) {
     });
     return { id: x.id, title: x.title, ticker: t, benchmark: x.benchmark, ret, edge: ret == null || vs == null ? null : ret - vs, wrongOn: hit ? new Date(hit.t * 1000).toISOString().slice(0, 10) : null, done: live && today > x.timeframe.to };
   });
-  return { live, over: today > end, now: now ?? null, targets, ideas };
+  return { live, start, over: today > end, now: now ?? null, targets, ideas };
 }
 
 export function scoreHtml(b, s) {
   const { d } = b;
   const intro = s.live
-    ? `Forecasts were frozen on ${fmtDay(d.cutoff)}, when the S&P 500 closed at ${int(d.startLevel.value)}. ${s.now ? `It ${s.over ? `ended ${d.year}` : 'is now'} at ${int(s.now)}.` : ''}`
+    ? `Forecasts are as we last checked them on ${fmtDay(d.checkedAt)}, and scoring starts from the last close of ${d.year - 1}: ${int(s.start)} for the S&P 500. ${s.now ? `It ${s.over ? `ended ${d.year}` : 'is now'} at ${int(s.now)}.` : ''}`
     : `Scoring starts from the last close of ${d.year - 1}. Until then, this shows how far each target is from ${int(d.startLevel.value)}, the close on ${fmtDay(d.startLevel.date)}.`;
   const status = (x) => (x.ret == null ? 'Not started' : x.wrongOn ? `Proved wrong on ${shortDay(x.wrongOn)}` : x.done ? (x.edge > 0 ? 'Worked' : 'Did not work') : x.edge > 0 ? 'Ahead' : 'Behind');
   return `<div class="card ya-score"><p>${intro}</p>
@@ -261,7 +263,7 @@ export async function renderYearAhead(app, api) {
   const today = new Date().toISOString().slice(0, 10);
   const paint = (bars) => { if (box.isConnected) box.innerHTML = scoreHtml(b, scoreOf(d, bars, today)); };
   paint({});
-  if (!d.startLevel.final || today <= d.cutoff) return;
+  if (today <= d.cutoff) return;
   const need = [...new Set(['^GSPC', ...d.ideas.flatMap((x) => [x.instruments[0].ticker, x.benchmark, ...x.wrongIf.series.split('/')])].filter(Boolean))];
   const bars = {};
   const to = today < `${d.year}-12-31` ? '' : `&to=${d.year}-12-31`;

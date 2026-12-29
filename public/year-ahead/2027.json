@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
  "year": 2027,
- "status": "draft",
+ "status": "published",
  "cutoff": "2026-12-31",
- "publishedAt": null,
- "checkedAt": "2026-12-29",
+ "publishedAt": "2026-12-28",
+ "checkedAt": "2026-12-28",
  "startLevel": {
   "series": "^GSPC",
   "value": 7418.97,
@@ -502,7 +502,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -526,7 +526,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -550,7 +550,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -574,7 +574,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -598,7 +598,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -622,7 +622,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -646,7 +646,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -670,7 +670,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -694,7 +694,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -718,7 +718,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -742,7 +742,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -766,7 +766,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -790,7 +790,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -814,7 +814,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -838,7 +838,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -862,7 +862,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -886,7 +886,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -910,7 +910,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -934,7 +934,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -958,7 +958,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -982,7 +982,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1006,7 +1006,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1030,7 +1030,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1054,7 +1054,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1078,7 +1078,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1102,7 +1102,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1126,7 +1126,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1150,7 +1150,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1174,7 +1174,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1198,7 +1198,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1222,7 +1222,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1246,7 +1246,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1270,7 +1270,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1294,7 +1294,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1318,7 +1318,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1342,7 +1342,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1366,7 +1366,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1390,7 +1390,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1414,7 +1414,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1438,7 +1438,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1462,7 +1462,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1486,7 +1486,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1510,7 +1510,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1534,7 +1534,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1558,7 +1558,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1582,7 +1582,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1606,7 +1606,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1630,7 +1630,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1654,7 +1654,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1678,7 +1678,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1702,7 +1702,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1726,7 +1726,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1750,7 +1750,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1774,7 +1774,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1798,7 +1798,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1822,7 +1822,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1846,7 +1846,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1870,7 +1870,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1894,7 +1894,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1918,7 +1918,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1942,7 +1942,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1966,7 +1966,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -1990,7 +1990,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2014,7 +2014,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2038,7 +2038,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2062,7 +2062,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2086,7 +2086,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2110,7 +2110,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2134,7 +2134,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2158,7 +2158,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2182,7 +2182,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2206,7 +2206,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2230,7 +2230,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2254,7 +2254,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2278,7 +2278,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2302,7 +2302,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2326,7 +2326,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2350,7 +2350,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2374,7 +2374,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2398,7 +2398,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2422,7 +2422,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2446,7 +2446,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2470,7 +2470,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2494,7 +2494,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2518,7 +2518,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2542,7 +2542,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2566,7 +2566,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2590,7 +2590,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2614,7 +2614,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2638,7 +2638,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2662,7 +2662,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2686,7 +2686,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2710,7 +2710,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2734,7 +2734,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2758,7 +2758,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2782,7 +2782,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2806,7 +2806,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2830,7 +2830,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2854,7 +2854,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   },
   {
@@ -2878,7 +2878,7 @@
    "check": {
     "quoteFound": true,
     "secondRead": true,
-    "checkedAt": "2026-12-29"
+    "checkedAt": "2026-12-28"
    }
   }
  ],
@@ -3762,5 +3762,8 @@
    "plain": "One team at a firm. A big bank can have two desks that disagree."
   }
  ],
- "review": null
+ "review": {
+  "by": "MK",
+  "at": "2026-12-28"
+ }
 }
