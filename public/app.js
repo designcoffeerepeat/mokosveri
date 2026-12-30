@@ -165,12 +165,12 @@ async function renderHome() {
   const listsEl = document.createElement('aside');
   listsEl.className = 'home-side';
   listsEl.setAttribute('aria-label', 'Watchlists and market watch');
-  // Breakout watch panels sit above everything else and load on their own.
+  // Breakout watch panels sit right below the market news and load on their own.
   const breakEl = document.createElement('section');
   breakEl.className = 'breakout sec-box';
   breakEl.setAttribute('aria-label', 'Breakout watch');
   import('/breakout.js').then((m) => m.mountBreakout(breakEl));
-  // Market moving news sits right below the breakout watch, also on its own.
+  // Market moving news leads the page, also on its own.
   const newsEl = document.createElement('section');
   newsEl.className = 'mnews sec-box';
   newsEl.setAttribute('aria-label', 'What is moving the market');
@@ -178,7 +178,7 @@ async function renderHome() {
   const placeLists = () => {
     const main = document.createElement('div');
     main.className = 'home-main';
-    main.append(breakEl, newsEl, ...app.childNodes);
+    main.append(newsEl, breakEl, ...app.childNodes);
     const grid = document.createElement('div');
     grid.className = 'home-grid';
     grid.append(main, listsEl);
