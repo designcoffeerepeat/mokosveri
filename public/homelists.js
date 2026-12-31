@@ -1,8 +1,11 @@
 // Home page sidebar: the signed-in user's watchlists as a compact accordion
 // (ticker, price, today's change), with live prices for the open sections.
-// Open sections and each list's sort are remembered in this browser.
+// Open sections and each list's sort are remembered in this browser. Dragging a
+// ticker by its handle saves "My order" to the account, the same order the
+// Watchlist page uses.
 import { esc, req, getMe, me } from './session.js';
 import { quiet } from './idle.js';
+import { GRIP } from './grip.js';
 
 const OPEN_KEY = 'homeListsOpen';
 const SORT_KEY = 'homeListsSort';
@@ -122,6 +125,7 @@ async function mountLists(el) {
         (l) => `<details class="side-item" data-id="${l.id}"${open[l.id] ? ' open' : ''}>
           <summary><span class="acc-chev" aria-hidden="true"></span><span class="acc-name">${esc(l.name)}</span><span class="wl-count">${l.tickers.length}</span></summary>
           <div class="side-body"></div>
+          <p class="side-msg muted" role="status"></p>
         </details>`
       )
       .join('')}
@@ -142,28 +146,166 @@ async function mountLists(el) {
     return list;
   };
 
+  const section = (l) => el.querySelector(`.side-item[data-id="${l.id}"]`);
+  const gripLabel = (t, i, n) => `Move ${t}, ${i + 1} of ${n}. Use the arrow keys.`;
+
   function paint(l, moved = new Map()) {
-    const body = el.querySelector(`.side-item[data-id="${l.id}"] .side-body`);
-    if (!body) return;
+    const body = section(l) && section(l).querySelector('.side-body');
+    if (!body || (drag && drag.l === l)) return; // a held row is redrawn when it is let go
     if (!l.tickers.length) {
       body.innerHTML = '<p class="side-empty muted">Empty. Add tickers from any ticker page.</p>';
       return;
     }
+    // Prices refresh by redrawing, so a handle in use keeps its focus.
+    const held = body.contains(document.activeElement) && document.activeElement.closest('.side-grip');
+    const heldT = held && held.closest('tr').dataset.t;
     const s = sorts[l.id];
+    const grips = !s && l.tickers.length > 1; // a column sort would hide any move
     const arrow = (k) => (s && s.key === k ? (s.dir > 0 ? ' ▲' : ' ▼') : '');
-    body.innerHTML = `<table class="side-tbl"><thead><tr>${COLS.map(
+    body.innerHTML = `<table class="side-tbl${grips ? ' side-mv' : ''}"><thead><tr>${COLS.map(
       (c) => `<th${c.key === 'ticker' ? '' : ' class="num"'} aria-sort="${s && s.key === c.key ? (s.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-btn" data-k="${c.key}">${c.label}${arrow(c.key)}</button></th>`
     ).join('')}</tr></thead><tbody>${rows(l)
-      .map((r) => {
+      .map((r, i) => {
         const f = moved.has(r.ticker) ? (moved.get(r.ticker) ? ' flash-up' : ' flash-down') : '';
         const x = r.ext;
         const t = x ? ` title="${esc(extTitle(x))}"` : '';
         const xPx = x ? `<div class="ext"${t}><span class="ext-tag ext-${x.session}">${EXT_TAG[x.session]}</span>${fmt(x.price)}</div>` : '';
         const xCh = x ? `<div class="ext ${cls(x.changePct)}"${t}>${pct(x.changePct)}</div>` : '';
-        return `<tr><td class="mono"><a href="#/t/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td><td class="num${f}">${r.price != null ? fmt(r.price) : '<span class="muted">...</span>'}${xPx}</td><td class="num${f}"><span class="${cls(r.change1d)}">${pct(r.change1d)}</span>${xCh}</td></tr>`;
+        const grip = grips ? `<button type="button" class="side-grip" aria-label="${esc(gripLabel(r.ticker, i, l.tickers.length))}" title="Drag to rearrange">${GRIP}</button>` : '';
+        return `<tr data-t="${esc(r.ticker)}"><td class="mono">${grip}<a href="#/t/${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td><td class="num${f}">${r.price != null ? fmt(r.price) : '<span class="muted">...</span>'}${xPx}</td><td class="num${f}"><span class="${cls(r.change1d)}">${pct(r.change1d)}</span>${xCh}</td></tr>`;
       })
-      .join('')}</tbody></table>`;
+      .join('')}</tbody></table>${s && l.tickers.length > 1 ? `<p class="side-sorted muted">Sorted by ${{ ticker: 'ticker', price: 'price', change1d: 'change' }[s.key]}. <button type="button" class="side-unsort">Use my order</button> to rearrange.</p>` : ''}`;
+    if (heldT) {
+      const again = body.querySelector(`tr[data-t="${CSS.escape(heldT)}"] .side-grip`);
+      if (again) again.focus({ preventScroll: true });
+    }
   }
+
+  // ---------- rearranging ----------
+  // Pointer events cover mouse, touch and pen. Only the handle starts a drag,
+  // so tapping a ticker still opens it and swiping a row still scrolls.
+  let drag = null;
+  const say = (l, m) => section(l) && (section(l).querySelector('.side-msg').textContent = m);
+  const trs = (tbody) => [...tbody.children];
+
+  // One save at a time per list; moves made meanwhile go out as one more save.
+  const saving = new Map(); // list id -> true when the order changed again
+  async function saveOrder(l) {
+    if (saving.has(l.id)) return saving.set(l.id, true);
+    let ok;
+    do {
+      saving.set(l.id, false);
+      ok = await req('PUT', '/api/watchlist/order', { list: l.id, tickers: l.tickers }).then(() => true, () => false);
+    } while (saving.get(l.id));
+    saving.delete(l.id);
+    if (!ok) say(l, 'Could not save the new order to your account.');
+  }
+
+  // Shift the neighbours around the row. The row itself never leaves the page,
+  // so the finger holding it is not dropped.
+  function moveRow(row, to) {
+    const list = trs(row.parentElement);
+    const from = list.indexOf(row);
+    if (to > from) row.before(...list.slice(from + 1, to + 1));
+    else if (to < from) row.after(...list.slice(to, from));
+  }
+
+  function place() {
+    const { row, dy, y } = drag;
+    const tbody = row.parentElement;
+    row.style.transform = ''; // measure its slot, not where it is being held
+    const h = row.offsetHeight;
+    const box = tbody.getBoundingClientRect();
+    const top = Math.min(Math.max(y - dy, box.top), box.bottom - h);
+    const mid = top + h / 2;
+    const others = trs(tbody).filter((r) => r !== row);
+    // Rows differ in height, so compare against where the others sit without this one.
+    let edge = box.top;
+    let to = 0;
+    for (const r of others) {
+      if (mid < edge + (r.offsetHeight + h) / 2) break;
+      edge += r.offsetHeight;
+      to++;
+    }
+    moveRow(row, to);
+    row.style.transform = `translateY(${top - row.getBoundingClientRect().top}px)`;
+  }
+
+  // Near the top or bottom of the screen the page scrolls along, for long lists.
+  function autoScroll() {
+    if (!drag) return;
+    if (!drag.row.isConnected) return dragEnd(false);
+    const EDGE = 60;
+    const TOP = 120; // clear of the sticky header
+    const box = drag.row.parentElement.getBoundingClientRect();
+    const over = drag.y - (window.innerHeight - EDGE);
+    const under = TOP - drag.y;
+    const by = drag.moved && over > 0 && box.bottom > window.innerHeight - EDGE ? over : drag.moved && under > 0 && box.top < TOP ? -under : 0;
+    if (by) {
+      window.scrollBy({ top: Math.max(-12, Math.min(12, by / 4)), behavior: 'instant' });
+      place();
+    }
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+
+  function dragMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.row.isConnected) return dragEnd(false);
+    drag.moved = true;
+    drag.y = e.clientY;
+    place();
+  }
+  const dragUp = (e) => drag && e.pointerId === drag.id && dragEnd(e.type === 'pointerup');
+  const dragKey = (e) => e.key === 'Escape' && dragEnd(false); // put it back
+
+  function dragEnd(keep) {
+    if (!drag) return;
+    const { l, row, raf } = drag;
+    const next = trs(row.parentElement).map((r) => r.dataset.t);
+    cancelAnimationFrame(raf);
+    drag = null;
+    window.removeEventListener('pointermove', dragMove);
+    window.removeEventListener('pointerup', dragUp);
+    window.removeEventListener('pointercancel', dragUp);
+    window.removeEventListener('keydown', dragKey);
+    if (!row.isConnected) return;
+    if (keep && next.join() !== l.tickers.join()) {
+      l.tickers = next;
+      say(l, '');
+      saveOrder(l);
+    }
+    paint(l);
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.side-grip');
+    if (!grip || drag || e.button !== 0) return;
+    const row = grip.closest('tr');
+    const l = lists.find((x) => x.id === +grip.closest('.side-item').dataset.id);
+    drag = { l, row, id: e.pointerId, y: e.clientY, dy: e.clientY - row.getBoundingClientRect().top };
+    row.classList.add('moving');
+    window.addEventListener('pointermove', dragMove);
+    window.addEventListener('pointerup', dragUp);
+    window.addEventListener('pointercancel', dragUp);
+    window.addEventListener('keydown', dragKey);
+    drag.raf = requestAnimationFrame(autoScroll);
+  });
+
+  el.addEventListener('keydown', (e) => {
+    const grip = e.target.closest('.side-grip');
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!grip || !step || drag) return;
+    e.preventDefault();
+    const l = lists.find((x) => x.id === +grip.closest('.side-item').dataset.id);
+    const t = grip.closest('tr').dataset.t;
+    const to = l.tickers.indexOf(t) + step;
+    if (to < 0 || to >= l.tickers.length) return;
+    l.tickers = l.tickers.filter((x) => x !== t);
+    l.tickers.splice(to, 0, t);
+    paint(l);
+    say(l, `${t} is now ${to + 1} of ${l.tickers.length}.`);
+    saveOrder(l);
+  });
 
   function paintLive() {
     const s = el.querySelector('.side-live');
@@ -209,6 +351,13 @@ async function mountLists(el) {
   }, true); // toggle does not bubble, so listen in the capture phase
 
   el.addEventListener('click', (e) => {
+    const un = e.target.closest('.side-unsort');
+    if (un) {
+      const l = lists.find((x) => x.id === +un.closest('.side-item').dataset.id);
+      delete sorts[l.id];
+      save(SORT_KEY, sorts);
+      return paint(l);
+    }
     const th = e.target.closest('.th-btn');
     if (!th) return;
     const id = +th.closest('.side-item').dataset.id;
@@ -218,6 +367,7 @@ async function mountLists(el) {
     else if (s.dir === col.first) sorts[id] = { key: col.key, dir: -col.first };
     else delete sorts[id];
     save(SORT_KEY, sorts);
+    say(lists.find((l) => l.id === id), '');
     paint(lists.find((l) => l.id === id));
   });
 
