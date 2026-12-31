@@ -3,6 +3,7 @@
 // the account when logged in (local pins move to the account on first login).
 import { esc, req, getMe, me } from './session.js';
 import { quiet } from './idle.js';
+import { GRIP } from './grip.js';
 
 const MAX = 6;
 const KEY = 'pins';
@@ -130,8 +131,6 @@ function updateFades() {
   el.classList.toggle('fade-l', el.scrollLeft > 2);
   el.classList.toggle('fade-r', max - el.scrollLeft > 2);
 }
-
-const GRIP = '<svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
 
 const gripLabel = (t, i, n) => `Move ${t}, ${i + 1} of ${n}. Use the arrow keys.`;
 
