@@ -1,17 +1,44 @@
 // Homepage redesign tests (src/looktests.js). Loads in <head>, before every
 // other script, on the test pages only.
 //
-// 1. The tests cover the homepage, so any other route opens on the real site.
-// 2. Adds the opening block of each test above the page's own sections. Its
+// 1. Tests 1 and 2 cover the homepage, so any other route opens on the real
+//    site. Test 3 covers every page and keeps its links inside the test.
+// 2. Adds the opening block of each test above the homepage's own sections. Its
 //    numbers come from the same feeds the page reads, fetched once.
 (() => {
-  const isHome = (h) => !h || h === '#' || h === '#/' || /^#\/\?/.test(h);
-  if (!isHome(location.hash)) return location.replace(`/${location.hash}`);
-  window.addEventListener('hashchange', (e) => {
-    if (isHome(location.hash)) return;
-    e.stopImmediatePropagation(); // the page's own router must not draw it here
-    location.replace(`/${location.hash}`);
-  });
+  const root = document.documentElement;
+  const n = root.dataset.test;
+  const yolo = /\/yolo\/?$/.test(location.pathname);
+  const isHome = (h) => !yolo && (!h || h === '#' || h === '#/' || /^#\/\?/.test(h));
+  const mark = () => { root.dataset.page = yolo ? 'yolo' : isHome(location.hash) ? 'home' : location.hash.slice(2).split(/[/?]/)[0]; };
+  if (n === '3') {
+    const base = '/test-3';
+    // The site's router sends #/yolo to the live page.
+    const toYolo = () => /^#\/yolo\b/.test(location.hash) && (location.replace(`${base}/yolo`), true);
+    toYolo();
+    mark();
+    window.addEventListener('hashchange', (e) => { if (toYolo()) e.stopImmediatePropagation(); else mark(); });
+    // Links the pages write to / and /yolo, fixed before the click so a new tab
+    // is right too. "Current" opens the live version of the page on screen.
+    const fix = (e) => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      const to = a.getAttribute('href');
+      if (a.hasAttribute('data-live')) a.href = `${yolo ? '/yolo' : '/'}${location.search}${location.hash}`;
+      else if (/^\/yolo(?=$|[?#])/.test(to)) a.setAttribute('href', base + to);
+      else if (/^\/(?=$|[?#])/.test(to)) a.setAttribute('href', base + to.slice(1));
+    };
+    for (const type of ['pointerover', 'pointerdown', 'focusin', 'click']) document.addEventListener(type, fix, true);
+  } else {
+    if (!isHome(location.hash)) return location.replace(`/${location.hash}`);
+    mark();
+    window.addEventListener('hashchange', (e) => {
+      if (isHome(location.hash)) return;
+      e.stopImmediatePropagation(); // the page's own router must not draw it here
+      location.replace(`/${location.hash}`);
+    });
+  }
+  if (yolo) return;
 
   // The opening block and the page ask for the same feeds while loading.
   const SHARED = ['/api/buzz', '/api/breakout', '/api/events', '/api/homedefault'];
@@ -33,7 +60,7 @@
     setTimeout(ok, 2000);
     window.addEventListener('DOMContentLoaded', () => {
       const f = ["500 14px Inter", "400 13px 'Roboto Mono'"].map((x) => document.fonts.load(x));
-      Promise.allSettled(f).then(ok);
+      Promise.allSettled(f).then(() => { ok(); window.dispatchEvent(new Event('resize')); });
     });
   });
   const get = (u) => window.fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -187,11 +214,10 @@
     return el;
   }
 
-  const n = document.documentElement.dataset.test;
-  const main = { buzz: get('/api/buzz'), breakout: get('/api/breakout') };
-  const extra = n === '2' ? { events: get('/api/events'), markets: get('/api/homedefault') } : {};
   const all = async (o) => Object.fromEntries(await Promise.all(Object.entries(o).map(async ([k, p]) => [k, await p])));
-  document.addEventListener('DOMContentLoaded', async () => {
+  const open = async () => {
+    const main = { buzz: get('/api/buzz'), breakout: get('/api/breakout') };
+    const extra = n === '2' ? { events: get('/api/events'), markets: get('/api/homedefault') } : {};
     const box = document.createElement('section');
     box.className = `wrap lt-hero lt-wait`;
     box.setAttribute('aria-label', 'Today at a glance');
@@ -207,5 +233,10 @@
     box.innerHTML = { 1: hero1, 2: hero2, 3: hero3 }[n](d);
     const run = n === '3' && strip(d.buzz);
     if (run) document.querySelector('.top-area').before(run);
-  });
+  };
+  // Drawn the first time the homepage is on screen; the stylesheet hides it elsewhere.
+  let drawn = false;
+  const draw = () => { if (!drawn && isHome(location.hash)) { drawn = true; open(); } };
+  document.addEventListener('DOMContentLoaded', draw);
+  window.addEventListener('hashchange', draw);
 })();

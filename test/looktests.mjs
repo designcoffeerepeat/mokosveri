@@ -18,4 +18,13 @@ for (const n of Object.keys(TESTS)) {
   assert.match(html, /class="lt-bar"/);
   assert.match(html, /noindex/);
 }
+// Test 3 covers every page, the YOLO page included.
+const yolo = readFileSync(new URL('../public/yolo.html', import.meta.url), 'utf8');
+assert.ok(!yolo.includes('looktest'), 'the live YOLO page loads none of it');
+assert.equal(testOf('/test-3/yolo'), '3/yolo');
+assert.equal(testOf('/test-1/yolo'), null);
+const y = testHtml(yolo, '3/yolo');
+assert.match(y, /<html data-test="3" [^>]*data-look="new"/);
+assert.match(y, /src="\/looktest\.js"/);
+assert.match(y, /looktest-3\.css[^]*class="lt-bar"/);
 console.log('looktests ok');

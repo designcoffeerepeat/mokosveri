@@ -11,3 +11,4 @@
 #app h2.section small::first-letter { text-transform: uppercase; }
 @media (max-width: 640px) { html[data-test] .top .brand { font-size: 0; } }
 #app :is(.mnews, .breakout) { scroll-margin-top: 140px; }
+html[data-test]:not([data-page='home']) :is(.lt-hero, .lt-strip) { display: none; }
