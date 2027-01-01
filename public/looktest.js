@@ -29,6 +29,15 @@
       else if (/^\/(?=$|[?#])/.test(to)) a.setAttribute('href', base + to.slice(1));
     };
     for (const type of ['pointerover', 'pointerdown', 'focusin', 'click']) document.addEventListener(type, fix, true);
+    // The section nav's links get the icon of the section they lead to.
+    if (!yolo) document.addEventListener('DOMContentLoaded', async () => {
+      const { styleFor, iconSvg } = await import('/sectionicons.js');
+      const add = () => document.querySelectorAll(':is(.sbar-list, .sbar-menu, .snav-sheet) a[data-i]:not(:has(> .nic))').forEach((a) => {
+        a.insertAdjacentHTML('afterbegin', iconSvg(styleFor(a.textContent).icon).replace('"sic"', '"nic"'));
+      });
+      for (const box of document.querySelectorAll('.sbar, .snav-sheet')) new MutationObserver(add).observe(box, { childList: true, subtree: true });
+      add();
+    });
   } else {
     if (!isHome(location.hash)) return location.replace(`/${location.hash}`);
     mark();
