@@ -50,7 +50,7 @@ html[data-look='new'] body { background: var(--bg); color: var(--ink); }
 /* ---------- header, menu, search ---------- */
 [data-look='new'] .top { background: var(--surface); border-bottom: 1px solid var(--line); }
 [data-look='new'] .brand { font-weight: 700; letter-spacing: -0.04em; text-transform: uppercase; }
-[data-look='new'] .mark { width: 28px; height: 28px; border: 1px solid var(--line); background-color: var(--lav); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%23000' stroke-width='3.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+[data-look='new'] .mark { width: 28px; height: 28px; border: 1px solid var(--line); background-color: #ff4f1f; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%23000' stroke-width='3.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 [data-look='new'] .search input { height: 42px; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; font-weight: 500; }
 [data-look='new'] .search input:focus { background: var(--tint); border-color: var(--line); outline: 0; }
 [data-look='new'] .search button { height: 42px; border-radius: 0 8px 8px 0; font-weight: 700; }
