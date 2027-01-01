@@ -1,0 +1,13 @@
+/* Homepage tests: the switcher, the same on every test. */
+.lt-bar { position: fixed; z-index: 18; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; border: 1px solid var(--ink); background: var(--bg); font: 500 13px var(--sans, sans-serif); }
+.lt-bar a { padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.lt-bar a:hover { text-decoration: underline; }
+.lt-bar a[aria-current] { background: var(--ink); color: var(--bg); }
+@media (max-width: 760px) { .lt-bar { left: 12px; transform: none; } .lt-bar span { display: none; } }
+
+/* Titles here are columns or flex rows, so the hover link must take no room. */
+#app :is(h2.section, .bo-head > h2) { position: relative; }
+#app :is(h2.section, .bo-head > h2) > .hlink { position: absolute; right: 100%; margin: 0 4px 0 0; }
+#app h2.section small::first-letter { text-transform: uppercase; }
+@media (max-width: 640px) { html[data-test] .top .brand { font-size: 0; } }
+#app :is(.mnews, .breakout) { scroll-margin-top: 140px; }

@@ -7,7 +7,7 @@ workers_dev = true
 directory = "./public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/new", "/new/*"]
+run_worker_first = ["/api/*", "/new", "/new/*", "/test-*"]
 
 [[kv_namespaces]]
 binding = "CACHE"

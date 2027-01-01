@@ -40,6 +40,7 @@ import { runCongressBoard, readBoard } from './congressboard.js';
 import { scanUnusual, readState as unusualState, alertsFrom, marketOpen as optionsMarketOpen } from './unusual.js';
 import { outlookBoard, outlookPart, outlookRow, rowOf, runOutlook, PARTS as OUTLOOK_PARTS } from './outlook/build.js';
 import { runBigAlert, readAlert, readHistory, addToHistory, alertView, historyView, alertPhase, cronAlertJobs } from './bigalert.js';
+import { testOf, testPage } from './looktests.js';
 import { meterEnv, flushMeter, overJobBudget, readsToday, writesToday, jobReadBudget, jobWriteBudget, pruneReadCounters, ensureIndexes } from './d1meter.js';
 
 const BUZZ_KEY = 'buzz:v1';
@@ -890,6 +891,8 @@ export default {
     }
     // The new look was previewed at /new before it went live; keep those links working.
     if (/^\/new(\/|$)/.test(url.pathname)) return Response.redirect(`${url.origin}${url.pathname.startsWith('/new/yolo') ? '/yolo' : '/'}${url.search}`, 302);
+    const test = testOf(url.pathname);
+    if (test) return testPage(test, env, url);
     return env.ASSETS.fetch(request);
   },
 
