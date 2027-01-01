@@ -102,7 +102,6 @@ html[data-test='3'] #app .home-main h2.section { padding: 48px var(--pad) 20px; 
 html[data-test='3'] #app .home-main h2.section:has(+ .card) { border-radius: 0; }
 html[data-test='3'] #app .home-main h2.section + .card { margin: 0 var(--pad) 56px; border-radius: 0; }
 html[data-test='3'] #app :is(h2.section, .bo-head > h2) { font: 400 38px/1.15 var(--sans); letter-spacing: -0.03em; text-transform: none; }
-html[data-test='3'] #app :is(h2.section, .bo-head > h2) .sic { display: none; }
 html[data-test='3'] #app .bo-head { padding: 0; }
 html[data-test='3'] #app .bo-head > h2 { margin-bottom: 16px; }
 html[data-test='3'] #app .sec-box .bo-head p { font-size: 15px; line-height: 1.7; }
@@ -203,7 +202,6 @@ html[data-test='3'] #app :is(.hero h1, .tk-head h1, .acct-head h1, .pp-head h1, 
 html[data-test='3'] #app .hero p { font-size: 16px; line-height: 1.6; }
 html[data-test='3'] #app :is(.rg-title, .pp-head h2, .lw-method > h2, .wi-head h2, .ox-pl-h > h3, .ccx-head > h3) { font: 400 27px/1.2 var(--sans); letter-spacing: -0.025em; text-transform: none; }
 html[data-test='3'] #app .desk h2 { font: 400 21px/1.25 var(--sans); letter-spacing: -0.02em; text-transform: none; }
-html[data-test='3'] #app :is(.rg-title, .pp-head h2, .lw-method > h2, .wi-head h2, .ox-pl-h > h3, .ccx-head > h3, .desk h2) .sic { display: none; }
 html[data-test='3'] #app :is(.verdict, .move-level, .rd-score b, .lw-sp b, .dv-yield, .ap-bal b, .mk-score-lbl, .ec-title, .err h2) { font-weight: 500; }
 
 /* square corners, except what is round because it is a dot or a dial */
@@ -255,7 +253,6 @@ html[data-test='3'] :is(.m-green, .m-red, .m-yellow) .y-mkt-tag { color: #000; }
 html[data-test='3'] .y-tile-go:hover { background: var(--ink); color: var(--bg); }
 html[data-test='3'] .y-col li::before { border-radius: 0; }
 html[data-test='3'] body:has(.y-top) h2.section { padding: 26px 0 20px; border: 0; border-top: 9px solid var(--cap); background: none; font: 400 30px/1.15 var(--sans); letter-spacing: -0.03em; text-transform: none; }
-html[data-test='3'] body:has(.y-top) h2.section .sic { display: none; }
 @media (max-width: 820px) { html[data-test='3'] .y-how li + li { margin: -1px 0 0; } }
 @media (max-width: 640px) {
   html[data-test='3'] #app .hero { padding: 32px 0 16px; }
@@ -265,3 +262,21 @@ html[data-test='3'] body:has(.y-top) h2.section .sic { display: none; }
 html[data-test='3'] #yModalTitle { font-weight: 400; text-transform: none; }
 html[data-test='3'] .y-form input::placeholder { text-transform: none; }
 html[data-test='3'] #app .auth-card h1 { font-weight: 400; letter-spacing: -0.03em; }
+
+/* ---------- icons: hairlines, the same thickness at every size ---------- */
+html[data-test='3'] .sic { width: 27px; height: 27px; margin: 0 12px 0 0; vertical-align: -0.13em; color: var(--ink); }
+html[data-test='3'] :is(#app .desk h2, .rg-title, .ox-pl-h > h3, .ccx-head > h3) > .sic { width: 23px; height: 23px; }
+html[data-test='3'] .desk h2 > .sic { margin-right: 2px; }
+html[data-test='3'] :is(.sic, .nic, .menu svg, .acct-btn svg, .snav-btn svg, .totop svg) :is(path, rect, circle, ellipse) { vector-effect: non-scaling-stroke; }
+html[data-test='3'] :is(.sic, .nic, .menu svg, .acct-btn svg, .totop svg) :is(path, rect, circle, ellipse) { stroke-width: 1.3px; }
+html[data-test='3'] .snav-btn svg path { stroke-width: 1.5px; }
+/* Section nav links. The room for the icon is padding, because the nav measures
+   its links before looktest.js can add the drawing. */
+html[data-test='3'] .sbar-list { gap: 26px; }
+html[data-test='3'] .sbar-list a { position: relative; padding-left: 23px; }
+html[data-test='3'] :is(.sbar-menu, .snav-sheet) a { position: relative; padding-left: 42px; }
+html[data-test='3'] .nic { position: absolute; left: 0; top: 50%; width: 16px; height: 16px; margin: 0; transform: translateY(-50%); color: inherit; }
+html[data-test='3'] :is(.sbar-menu, .snav-sheet) .nic { left: 14px; width: 18px; height: 18px; }
+@media (min-width: 1280px) {
+  html[data-test='3'] #app .home-main :is(h2.section, .bo-head > h2) > .sic { display: block; width: 34px; height: 34px; margin: 0 0 18px -2px; }
+}
