@@ -1,12 +1,12 @@
 /* Test 3, on every page: one ruled grid from edge to edge, light type, mono labels
-   and a single acid strip. Section titles sit in their own column on wide
+   and a single moss strip. Section titles sit in their own column on wide
    screens. Loads after redesign.css, whose tokens it replaces.
 
-   The acid color is decoration only. "Wait" on this site is amber, so the two
-   are kept apart: acid never fills a grade, a score or a signal. */
+   The moss green is decoration only. Buy on this site is mint and wait is amber,
+   so it stays apart from both: it never fills a grade, a score or a signal. */
 html[data-test='3'] {
   --bg: #fff; --surface: #fff; --surface-2: #f6f6f6; --ink: #242424; --ink-2: #474747; --muted: #6a6a6a;
-  --edge: #c8c8c8; --line: #c8c8c8; --hair: #e6e6e6; --acid: #e9fb43; --pan-a: #e4e5e8; --pan-b: #f7f7f8;
+  --edge: #c8c8c8; --line: #c8c8c8; --hair: #e6e6e6; --moss: #a8b56b; --pan-a: #e4e5e8; --pan-b: #f7f7f8;
   --up: #11734a; --up-soft: #d8f2e5; --down: #b5213c; --down-soft: #fbdfe3; --go: #8fe0b7; --stop: #ffa3b0; --wait: #ffc83d;
   --lav: #242424; --sky: #f0f0f0; --tint: #f6f6f6; --hover: #f6f6f6; --focus: #242424;
   --cap: #242424; --cap-ink: #fff; --sh: transparent; --shadow: none; --shadow-s: none; --radius: 0px; --pad: 32px;
@@ -43,7 +43,7 @@ html[data-test='3'] .menu .menu-list a[aria-current='page'], html[data-test='3']
 html[data-test='3'] .menu .menu-list a[aria-current='page'], html[data-test='3'] .menu .menu-list a[aria-current='page'] :is(small, svg) { color: var(--ink); }
 
 /* the moving strip */
-html[data-test='3'] .lt-strip { display: flex; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--acid); }
+html[data-test='3'] .lt-strip { display: flex; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--moss); }
 html[data-test='3'] .lt-run { flex: none; display: flex; animation: lt-run 70s linear infinite; }
 html[data-test='3'] .lt-strip:is(:hover, :focus-within) .lt-run { animation-play-state: paused; }
 html[data-test='3'] .lt-run a { padding: 11px 6px; color: #242424; font: 400 13px/18px var(--mono); text-decoration: none; white-space: nowrap; }
@@ -66,9 +66,9 @@ html[data-test='3'] .lt-pan-h b { font: 400 clamp(56px, 5.6vw, 88px)/0.95 var(--
 html[data-test='3'] .lt-panel svg { grid-area: 1 / 2; width: 100%; height: 100%; min-height: 0; }
 html[data-test='3'] .lt-panel polyline { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 html[data-test='3'] .lt-panel marker path { fill: var(--ink); }
-html[data-test='3'] .lt-panel .tr { fill: none; stroke: var(--acid); stroke-width: 7; }
+html[data-test='3'] .lt-panel .tr { fill: none; stroke: var(--moss); stroke-width: 7; }
 html[data-test='3'] .lt-pan-f { grid-column: 1 / -1; padding-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 28px; font: 400 13.5px var(--mono); }
-html[data-test='3'] .lt-pan-f i { display: inline-block; width: 18px; height: 7px; margin-right: 8px; vertical-align: 1px; background: var(--acid); }
+html[data-test='3'] .lt-pan-f i { display: inline-block; width: 18px; height: 7px; margin-right: 8px; vertical-align: 1px; background: var(--moss); }
 html[data-test='3'] .lt-say { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); min-width: 0; }
 html[data-test='3'] .lt-glyph { width: 64px; height: 64px; margin: 32px 0 0 32px; }
 html[data-test='3'] .lt-glyph > path { stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
@@ -154,7 +154,7 @@ html[data-test='3'] #app :is(.btn-ghost, .bo-more, .mn-chip) { border-radius: 0;
 html[data-test='3'] #app :is(.btn-ghost, .bo-more, .mn-chip):hover, html[data-test='3'] #app .mn-chip.on { border-color: var(--ink); background: var(--ink); color: var(--bg); }
 html[data-test='3'] #app :is(.lw-link, .tbl-foot a) { display: inline; padding: 0 0 2px; border: 0; border-bottom: 1px solid currentColor; border-radius: 0; background: none; color: var(--ink); font: 400 13px/1.7 var(--mono); text-decoration: none; }
 html[data-test='3'] #app .lw-link::after { margin-left: 8px; }
-html[data-test='3'] #app .lw-link:hover { background: var(--acid); color: #242424; }
+html[data-test='3'] #app .lw-link:hover { background: var(--moss); color: #242424; }
 html[data-test='3'] #app .lw-below { display: grid; gap: 12px; justify-items: start; margin-top: 28px; }
 html[data-test='3'] #app :is(.pill, td.num, .bo-stats) { font-family: var(--mono); letter-spacing: 0; }
 html[data-test='3'] #app .card thead th { background: none; font: 400 12.5px var(--mono); }
@@ -233,14 +233,14 @@ html[data-test='3'] :is(.y-blob, .y-star) { display: none; }
 html[data-test='3'] .y-hero { max-width: none; padding: 48px var(--pad) 40px; }
 html[data-test='3'] .y-title { font-weight: 400; font-size: clamp(64px, 11vw, 150px); line-height: 0.95; text-transform: none; }
 html[data-test='3'] .y-scribble { color: inherit; -webkit-text-stroke: 0; }
-html[data-test='3'] .y-scribble path { stroke: var(--acid); stroke-width: 9; stroke-linecap: butt; }
+html[data-test='3'] .y-scribble path { stroke: var(--moss); stroke-width: 9; stroke-linecap: butt; }
 html[data-test='3'] .y-scribble svg { z-index: -1; }
 html[data-test='3'] :is(.y-lede, .y-bt-lede) { font-weight: 400; }
 html[data-test='3'] .y-lede b { font-weight: 500; }
 html[data-test='3'] :is(.y-form input, .y-form button) { font-weight: 400; }
 html[data-test='3'] :is(.y-form button, .y-all-btn, .y-more, .y-x, .y-seg button.on:not(.green, .yellow, .red)) { background: var(--ink); color: var(--bg); }
 html[data-test='3'] .y-chips button { font-weight: 500; }
-html[data-test='3'][data-page='yolo'][data-look] body .y-marquee { transform: none; margin: 0 0 56px; background: var(--acid); }
+html[data-test='3'][data-page='yolo'][data-look] body .y-marquee { transform: none; margin: 0 0 56px; background: var(--moss); }
 html[data-test='3'][data-page='yolo'][data-look] body .y-marquee span { padding: 11px 0; color: #242424; font: 400 13px/18px var(--mono); text-transform: none; }
 html[data-test='3'][data-page='yolo'][data-look] body .y-marquee span::after { content: '+++'; color: inherit; margin: 0 14px; }
 html[data-test='3'] .y-word h2 { font-weight: 400; font-size: clamp(56px, 8vw, 112px); text-transform: none; }
